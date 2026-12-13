@@ -1,0 +1,2670 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WorkPlatform · 个人创意与执行工作台</title>
+  <link rel="stylesheet" href="/assets/core/app.css" />
+</head>
+<body>
+  <!-- ==================== VIEW 1: DASHBOARD ==================== -->
+  <div id="app-dashboard">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">
+          <div class="brand-title">✦ WorkPlatform</div>
+          <div class="brand-sub">Personal Atelier & Ops</div>
+        </div>
+        <button class="btn btn-xs" onclick="openRootFolder()" title="打开本地根目录">📁</button>
+      </div>
+      <div class="sidebar-scroll">
+        <div class="nav-item active" data-cat="ALL" onclick="selectCategory('ALL')">
+          <span class="nav-left"><span>◈</span><span class="nav-name">工作台总览</span></span>
+          <span class="nav-count" id="count-ALL">0</span>
+        </div>
+
+        <div class="nav-item" data-cat="__PERSONAL__" onclick="selectCategory('__PERSONAL__')" onmouseenter="window.WP?.plugins?.prefetchCategory('__PERSONAL__')">
+          <span class="nav-left"><span>✦</span><span class="nav-name">个人看板</span></span>
+          <span class="nav-count" style="font-size:10px;">ME</span>
+        </div>
+
+        <div class="nav-item" data-cat="__WORKBENCH_3D__" onclick="selectCategory('__WORKBENCH_3D__')" onmouseenter="window.WP?.plugins?.prefetchCategory('__WORKBENCH_3D__')">
+          <span class="nav-left"><span>🏛️</span><span class="nav-name">3D 工作台</span></span>
+          <span class="nav-count" style="font-size:10px;">3D</span>
+        </div>
+
+        <div class="nav-item" data-cat="__TOOLS__" onclick="selectCategory('__TOOLS__')" onmouseenter="window.WP?.plugins?.prefetchCategory('__TOOLS__')">
+          <span class="nav-left"><span>🛠️</span><span class="nav-name">共享工具库</span></span>
+          <span class="nav-count" id="count-TOOLS">0</span>
+        </div>
+
+        <div class="nav-item" data-cat="__ASSETS__" onclick="selectCategory('__ASSETS__')" onmouseenter="window.WP?.plugins?.prefetchCategory('__ASSETS__')">
+          <span class="nav-left"><span>🎨</span><span class="nav-name">素材中心</span></span>
+          <span class="nav-count" id="count-ASSETS">0</span>
+        </div>
+
+        <div class="nav-label">9 大任务领域</div>
+        <div id="category-nav"></div>
+
+        <div class="nav-label">跨分类标签汇总</div>
+        <div class="tag-cloud" id="tag-cloud"></div>
+      </div>
+      <div class="sidebar-footer">
+        <button class="btn btn-sm" style="flex:1;justify-content:center;" onclick="openAiConfigModal()">⚙️ AI 设置</button>
+        <button class="btn btn-sm btn-ochre" style="flex:1;justify-content:center;" onclick="quickCreateIdea()">💡 速记</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <h1 class="page-title" id="page-title">◈ 工作台总览</h1>
+        <div class="topbar-right">
+          <input type="text" class="input" id="search-input" placeholder="搜索编码 / 标题 / 目标 / 标签..." style="width:210px;" oninput="renderDashboard()" />
+          <button class="btn btn-sm" id="wp-jobs-badge" onclick="WP.jobs.openDrawer()" title="查看后台异步任务队列">⚡ 后台任务</button>
+          <button class="btn btn-sm" onclick="forceRefreshWorkspace()" title="强制重扫磁盘并刷新缓存">🔄 刷新</button>
+          <button class="btn" onclick="openParentModal()">📂 新建父目录</button>
+          <button class="btn btn-primary" onclick="openCreateModal()">＋ 新建 / 初始化任务</button>
+        </div>
+      </header>
+
+      <div class="content" id="dashboard-content">
+        <!-- Overview Hero & Bento (only shown when ALL) -->
+        <div id="overview-section"></div>
+
+        <!-- Personal Profile & Media Showcase Board (only shown when __PERSONAL__) -->
+        <div id="personal-board-view" style="display:none;"></div>
+
+        <!-- Shared Tool Library View (only shown when __TOOLS__) -->
+        <div id="tools-library-view" style="display:none;"></div>
+
+        <!-- Shared Asset & Model Library View (only shown when __ASSETS__) -->
+        <div id="asset-library-view" style="display:none;"></div>
+
+        <!-- Global Wealth Bill Analytics Hub (only shown when 08_财富记录) -->
+        <div id="wealth-hub-view" style="display:none;"></div>
+
+        <!-- Local Reading Management Hub (only shown when 02_阅读计划) -->
+        <div id="reading-hub-view" style="display:none;"></div>
+
+        <!-- Video Creation Studio Hub (only shown when 03_视频制作) -->
+        <div id="video-studio-view" style="display:none;"></div>
+
+        <!-- V2 Dynamic Plugin Hub Container -->
+        <div id="plugin-hub-view" style="display:none;"></div>
+
+        <!-- 01_idea记录 头脑风暴与快速录入工作台 -->
+        <div id="idea-brainstorm-hub" style="display:none;"></div>
+
+        <!-- Filter Bar & Task Board -->
+        <div id="task-board-section">
+        <div class="filterbar">
+          <div class="status-pills" id="status-pills">
+            <span class="pill active" data-status="ALL" onclick="selectStatus('ALL')">全部状态</span>
+            <span class="pill" data-status="todo" onclick="selectStatus('todo')">待启动</span>
+            <span class="pill" data-status="in_progress" onclick="selectStatus('in_progress')">进行中</span>
+            <span class="pill" data-status="done" onclick="selectStatus('done')">已完成</span>
+            <span class="pill" data-status="archived" onclick="selectStatus('archived')">已搁置</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <select class="select" id="parent-filter" onchange="selectParent(this.value)"></select>
+            <button class="btn btn-sm" id="btn-view-kanban" onclick="setView('kanban')">看板</button>
+            <button class="btn btn-sm" id="btn-view-list" onclick="setView('list')">列表</button>
+          </div>
+        </div>
+        <div class="parents-strip" id="parents-strip"></div>
+        <div id="tasks-container"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== VIEW 2: FULL-PAGE TASK WORKSPACE ==================== -->
+  <div id="app-workspace">
+    <header class="ws-header">
+      <div class="ws-header-left">
+        <button class="btn btn-sm" onclick="exitWorkspace()">← 返回工作台</button>
+        <span class="id-badge" id="ws-id"></span>
+        <span class="status-badge status-todo" id="ws-cat-badge"></span>
+        <input type="text" class="ws-title-input" id="ws-title" onchange="markDirty()" />
+        <span id="ws-promote-badge"></span>
+      </div>
+      <div class="ws-header-right">
+        <button class="btn btn-sm" id="ws-jobs-badge" onclick="WP.jobs.openDrawer()" title="查看后台异步任务队列">⚡ 后台任务</button>
+        <button class="btn btn-sm btn-ochre" id="ws-btn-plugin-mode" style="display:none;" onclick="WP.plugins.toggleTaskWorkspaceMode()">📄 切回通用工作区</button>
+        <button class="btn btn-sm" onclick="WP.resources.openDrawer()" title="关联 Idea、共享工具或素材中心">🔗 联动资源</button>
+        <button class="btn btn-sm btn-ghost" id="btn-ws-left" onclick="toggleWsPane('left')" title="折叠/展开左侧控制栏">◧ 控制栏</button>
+        <button class="btn btn-sm btn-ghost" id="btn-ws-right" onclick="toggleWsPane('right')" title="折叠/展开右侧 AI 面板">◨ AI 对话</button>
+        <button class="btn btn-sm btn-cobalt" onclick="copyAgentContext()">📋 复制 Agent 上下文</button>
+        <button class="btn btn-sm" onclick="openCurrentTaskFolder()">📁 打开目录</button>
+        <button class="btn btn-sm" id="btn-fullscreen" onclick="toggleBrowserFullscreen()" title="中间工作台在浏览器内全屏专注">⛶ 浏览器全屏</button>
+        <button class="btn btn-sm btn-primary" onclick="saveWorkspace()">💾 保存</button>
+      </div>
+    </header>
+
+    <div class="ws-focus-exit-bar" id="ws-focus-exit-bar">
+      <button class="btn btn-xs" style="background:transparent;color:#e2e8f0;border-color:rgba(255,255,255,0.2);" onclick="toggleBrowserFullscreen(false);toggleWsPane('left',false);">◧ 控制栏</button>
+      <button class="btn btn-xs" style="background:transparent;color:#e2e8f0;border-color:rgba(255,255,255,0.2);" onclick="toggleBrowserFullscreen(false);toggleWsPane('right',false);">◨ AI 对话</button>
+      <button class="btn btn-xs btn-primary" onclick="toggleBrowserFullscreen(false)">✕ 退出浏览器全屏</button>
+    </div>
+
+    <div class="ws-body" id="ws-body">
+      <button class="ws-edge-restore left" id="ws-restore-left" onclick="toggleWsPane('left', false)" title="恢复左侧控制栏">◧ 展开控制栏</button>
+      <button class="ws-edge-restore right" id="ws-restore-right" onclick="toggleWsPane('right', false)" title="恢复右侧 AI 对话框">◨ 展开 AI 对话</button>
+      <!-- Left Rail: Meta, Progress, Goal, Todos, Closure -->
+      <aside class="ws-left">
+        <div id="ws-error" style="display:none;padding:9px 11px;border-radius:8px;background:var(--danger-soft);color:var(--danger);font-size:12px;border:1px solid #fecaca;"></div>
+
+        <div class="panel-card">
+          <div class="panel-title">
+            <span>状态与进度</span>
+            <span id="ws-progress-label" style="font-family:var(--font-mono);color:var(--accent);">0%</span>
+          </div>
+          <input type="range" min="0" max="100" id="ws-progress" style="width:100%;margin-bottom:10px;" oninput="document.getElementById('ws-progress-label').textContent=this.value+'%'" />
+          <div class="two-col" style="gap:8px;margin-bottom:8px;">
+            <select class="select" id="ws-status" style="width:100%;">
+              <option value="todo">待启动</option>
+              <option value="in_progress">进行中</option>
+              <option value="done">已完成（需闭环）</option>
+              <option value="archived">已搁置/放弃</option>
+            </select>
+            <select class="select" id="ws-parent" style="width:100%;"></select>
+          </div>
+          <input type="text" class="input" id="ws-tags" style="width:100%;" placeholder="标签（逗号分隔，如 AI, 重点）" />
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-title"><span>🎯 当前目标</span></div>
+          <textarea class="textarea" id="ws-goal" rows="3" style="width:100%;" placeholder="这个任务要达成的核心目标..."></textarea>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-title">
+            <span>📝 待办事项</span>
+            <span id="ws-todo-count" style="font-family:var(--font-mono);">0/0</span>
+          </div>
+          <div id="ws-todos-list"></div>
+          <div style="display:flex;gap:5px;margin-top:6px;">
+            <input type="text" class="input" id="ws-new-todo" style="flex:1;padding:5px 8px;font-size:12px;" placeholder="新待办，回车添加..." onkeydown="if(event.key==='Enter'){event.preventDefault();addWsTodo();}" />
+            <button class="btn btn-xs" onclick="addWsTodo()">＋</button>
+          </div>
+        </div>
+
+        <div class="panel-card" id="ws-closure-card" style="border-color:#c5dcf3;">
+          <div class="panel-title">
+            <span>✅ 闭环标准</span>
+            <span id="ws-closure-count" style="font-family:var(--font-mono);">0/0</span>
+          </div>
+          <div id="ws-closure-list"></div>
+          <div style="display:flex;gap:5px;margin:6px 0 8px;">
+            <input type="text" class="input" id="ws-new-closure" style="flex:1;padding:5px 8px;font-size:12px;" placeholder="补充闭环验收项..." onkeydown="if(event.key==='Enter'){event.preventDefault();addWsClosure();}" />
+            <button class="btn btn-xs" onclick="addWsClosure()">＋</button>
+          </div>
+          <textarea class="textarea" id="ws-closure-summary" rows="2" style="width:100%;font-size:12px;" placeholder="闭环总结 / 交付物说明（闭环必填）..."></textarea>
+          <div style="display:flex;gap:6px;margin-top:8px;">
+            <button class="btn btn-sm btn-pine" style="flex:1;justify-content:center;" onclick="completeWsClosure()">✓ 校验并闭环完成</button>
+            <button class="btn btn-sm btn-danger" onclick="deleteCurrentTask()" title="删除此任务">🗑️</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Canvas: Key Conclusions + Category-Specific Files/Drafts/Refs/Ledger -->
+      <section class="ws-center">
+        <!-- Key Conclusions -->
+        <div class="conclusions-strip">
+          <div class="panel-title" style="margin-bottom:6px;color:var(--ochre);">
+            <span>💎 关键结论与阶段共识（自动同步至 CONTEXT.md 供 Agent 读取）</span>
+            <span id="ws-conclusions-count" style="font-family:var(--font-mono);">0 条</span>
+          </div>
+          <div id="ws-conclusions-list"></div>
+          <div style="display:flex;gap:6px;margin-top:6px;">
+            <input type="text" class="input" id="ws-new-conclusion" style="flex:1;padding:5px 9px;font-size:12.5px;" placeholder="沉淀一条关键结论或决策，回车添加..." onkeydown="if(event.key==='Enter'){event.preventDefault();addWsConclusion();}" />
+            <button class="btn btn-sm btn-ochre" onclick="addWsConclusion()">＋ 记录结论</button>
+          </div>
+        </div>
+
+        <!-- Dynamic Category Tabs -->
+        <div class="ws-tabs" id="ws-tabs"></div>
+
+        <!-- Dynamic Stage -->
+        <div class="ws-stage" id="ws-stage"></div>
+      </section>
+
+      <!-- V2 Pluggable Task Workspace Slot -->
+      <section id="ws-plugin-stage"></section>
+
+      <!-- Right Panel: Built-in AI Divergence Chat + Agent Handoff -->
+      <aside class="ws-right">
+        <div class="ai-header">
+          <div style="display:flex;align-items:center;gap:7px;font-weight:700;font-size:13.5px;min-width:0;overflow:hidden;">
+            <span style="white-space:nowrap;">🤖 AI 深度对话</span>
+            <span id="ai-model-badge" class="id-badge" style="font-size:10.5px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">未配置</span>
+          </div>
+          <div style="display:flex;gap:4px;align-items:center;flex-shrink:0;">
+            <button class="btn btn-xs" onclick="openAiConfigModal()">⚙️ 配置</button>
+            <button class="btn btn-xs btn-ghost" onclick="clearTaskChat()" title="清空对话记录">清空</button>
+            <button class="btn btn-xs btn-ghost" id="btn-ws-ai-full" onclick="toggleWsAiFullscreen()" title="AI 对话框全屏/还原">⛶</button>
+            <button class="btn btn-xs btn-ghost" onclick="toggleWsPane('right', true)" title="隐藏右侧 AI 对话框（可从右侧边缘或顶栏恢复）">隐藏 ▸</button>
+          </div>
+        </div>
+        <div class="ai-prompts" id="ai-prompts"></div>
+        <div class="ai-messages" id="ai-messages"></div>
+        <div class="ai-composer">
+          <textarea class="textarea" id="ai-input" rows="3" placeholder="输入想法和 AI 发散探讨（Ctrl+Enter 发送）...&#10;也可点击上方「复制 Agent 上下文」粘贴到 Antigravity 续聊" onkeydown="if(event.ctrlKey&&event.key==='Enter'){event.preventDefault();sendAiChat();}"></textarea>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <button class="btn btn-sm btn-cobalt" onclick="copyAgentContext()">📋 复制给 Antigravity</button>
+            <button class="btn btn-sm btn-primary" id="btn-ai-send" onclick="sendAiChat()">发送对话 ↵</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Create Task Modal -->
+  <div class="modal-backdrop" id="create-modal" onclick="if(event.target===this) closeCreateModal()">
+    <div class="modal">
+      <div class="modal-header">
+        <span>✦ 新建 / 初始化任务</span>
+        <button class="btn btn-xs btn-ghost" onclick="closeCreateModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="two-col">
+          <div class="field">
+            <div class="field-label">所属分类</div>
+            <select class="select" id="c-category" onchange="onCreateCategoryChange()"></select>
+          </div>
+          <div class="field">
+            <div class="field-label">所属父目录（可选）</div>
+            <select class="select" id="c-parent"></select>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label">任务标题 *</div>
+          <input type="text" class="input" id="c-title" placeholder="例如：AI 自动化工作流灵感 / 12月账单规划" />
+        </div>
+        <div class="field">
+          <div class="field-label">标签（逗号分隔）</div>
+          <input type="text" class="input" id="c-tags" placeholder="例如：AI, 核心, 灵感" />
+        </div>
+        <div class="field">
+          <div class="field-label">🎯 任务目标</div>
+          <textarea class="textarea" id="c-goal" rows="2" placeholder="期望达成的核心目标..."></textarea>
+        </div>
+        <div class="field">
+          <div class="field-label">📝 初始待办（每行一条，可选）</div>
+          <textarea class="textarea" id="c-todos" rows="2" placeholder="搜集参考资料&#10;完成初版草稿"></textarea>
+        </div>
+        <div class="field">
+          <div class="field-label">✅ 闭环标准（每行一条，已自动带入分类模板）</div>
+          <textarea class="textarea" id="c-closure" rows="3"></textarea>
+        </div>
+        <div id="c-subfolders-hint" style="font-size:12px;color:var(--ink-3);"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeCreateModal()">取消</button>
+        <button class="btn btn-primary" onclick="submitCreateTask()">立即创建并进入工作区</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Parent Dir Modal -->
+  <div class="modal-backdrop" id="parent-modal" onclick="if(event.target===this) closeParentModal()">
+    <div class="modal" style="width:420px;">
+      <div class="modal-header">
+        <span>📂 新建父目录（合集汇总）</span>
+        <button class="btn btn-xs btn-ghost" onclick="closeParentModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <div class="field-label">所属分类</div>
+          <select class="select" id="p-category"></select>
+        </div>
+        <div class="field">
+          <div class="field-label">父目录名称 *</div>
+          <input type="text" class="input" id="p-name" placeholder="例如：AI教程系列 / 独立游戏Demo" />
+        </div>
+        <div class="field">
+          <div class="field-label">合集说明（可选）</div>
+          <textarea class="textarea" id="p-desc" rows="2"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeParentModal()">取消</button>
+        <button class="btn btn-primary" onclick="submitCreateParent()">创建父目录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Promote Idea Modal -->
+  <div class="modal-backdrop" id="promote-modal" onclick="if(event.target===this) closePromoteModal()">
+    <div class="modal" style="width:440px;">
+      <div class="modal-header">
+        <span>🚀 将 Idea 转化为正式任务</span>
+        <button class="btn btn-xs btn-ghost" onclick="closePromoteModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <div class="field-label">目标执行分类</div>
+          <select class="select" id="pr-category"></select>
+        </div>
+        <div class="field">
+          <div class="field-label">新任务标题</div>
+          <input type="text" class="input" id="pr-title" />
+        </div>
+        <p style="font-size:12px;color:var(--ink-2);margin:0;">
+          转化后将在目标分类下初始化为「进行中」的正式任务，自动继承目标、标签、待办、关键结论与参考来源，并将原 Idea 自动闭环。
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closePromoteModal()">取消</button>
+        <button class="btn btn-primary" onclick="submitPromote()">确认转化</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Config Modal -->
+  <div class="modal-backdrop" id="ai-config-modal" onclick="if(event.target===this) closeAiConfigModal()">
+    <div class="modal" style="width:520px;">
+      <div class="modal-header">
+        <span>⚙️ 多厂商 AI 模型配置与切换</span>
+        <button class="btn btn-xs btn-ghost" onclick="closeAiConfigModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <div class="field-label" style="display:flex;justify-content:space-between;align-items:center;">
+            <span>当前配置 / 切换厂商（支持多厂商独立保存）</span>
+            <button class="btn btn-xs" onclick="addCustomAiProfile()">+ 新增自定义厂商</button>
+          </div>
+          <select class="select" id="ai-cfg-profile" onchange="onAiProfileSelect()" style="width:100%;"></select>
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <div class="field-label">协议类型</div>
+            <select class="select" id="ai-cfg-provider" onchange="onAiProviderChange()">
+              <option value="openai">OpenAI 兼容接口（DeepSeek / Kimi / Qwen 等）</option>
+              <option value="gemini">Google Gemini API</option>
+              <option value="ollama">本地 Ollama</option>
+            </select>
+          </div>
+          <div class="field">
+            <div class="field-label" style="display:flex;justify-content:space-between;align-items:center;">
+              <span>模型名称</span>
+              <button class="btn btn-xs" id="btn-fetch-models" onclick="fetchAiModels()" title="根据当前协议/URL/Key 从服务商拉取模型列表">🔄 拉取模型</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px;">
+              <select class="select" id="ai-cfg-model-select" onchange="onAiModelSelectChange()" style="width:100%;">
+                <option value="">（点击右上角「🔄 拉取模型」或下方手动输入）</option>
+              </select>
+              <input type="text" class="input" id="ai-cfg-model" placeholder="deepseek-chat / gpt-4o-mini / gemini-2.5-flash" />
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label">API Base URL</div>
+          <input type="text" class="input" id="ai-cfg-url" placeholder="https://api.deepseek.com/v1" />
+        </div>
+        <div class="field">
+          <div class="field-label">API Key（支持自动读取 config/.env 或保存在本地 ai-config.json）</div>
+          <input type="password" class="input" id="ai-cfg-key" placeholder="sk-... 或 AIza..." />
+        </div>
+        <div class="field">
+          <div class="field-label">系统协作人设</div>
+          <textarea class="textarea" id="ai-cfg-sys" rows="3"></textarea>
+        </div>
+        <div id="ai-capabilities-box"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeAiConfigModal()">取消</button>
+        <button class="btn btn-primary" onclick="saveAiConfig()">保存并设为当前厂商</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tool Create Modal -->
+  <div class="modal-backdrop" id="tool-create-modal" onclick="if(event.target===this) this.classList.remove('open')">
+    <div class="modal" style="width:500px;">
+      <div class="modal-header">
+        <span>🛠️ 登记新共享工具（10_工具目录）</span>
+        <button class="btn btn-xs btn-ghost" onclick="document.getElementById('tool-create-modal').classList.remove('open')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="two-col">
+          <div class="field"><div class="field-label">工具名称 *</div><input type="text" class="input" id="t-name" placeholder="例如：PDF 发票批量提取器" /></div>
+          <div class="field"><div class="field-label">目录标识 ID（英文，可选）</div><input type="text" class="input" id="t-id" placeholder="例如：pdf-invoice-extractor" /></div>
+        </div>
+        <div class="two-col">
+          <div class="field"><div class="field-label">图标 Emoji</div><input type="text" class="input" id="t-icon" value="🛠️" /></div>
+          <div class="field">
+            <div class="field-label">工具形态</div>
+            <select class="select" id="t-type">
+              <option value="script">效率脚本 (script)</option>
+              <option value="builtin+mcp">内置引擎 + MCP (builtin+mcp)</option>
+              <option value="mcp">独立 MCP Server (mcp)</option>
+              <option value="cli">命令行工具 (cli)</option>
+              <option value="app">外部软件 / 配置 (app)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field"><div class="field-label">功能说明</div><textarea class="textarea" id="t-desc" rows="2" placeholder="简述这个工具解决什么问题..."></textarea></div>
+        <div class="field"><div class="field-label">标签（逗号分隔）</div><input type="text" class="input" id="t-tags" placeholder="例如：效率, 自动化, MCP" /></div>
+        <div class="field"><div class="field-label">关联的业务领域（将在对应领域顶部显示快捷入口）</div><div id="t-cats" style="padding:6px 0;line-height:2;"></div></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="document.getElementById('tool-create-modal').classList.remove('open')">取消</button>
+        <button class="btn btn-primary" onclick="submitCreateTool()">创建工具目录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tool README Viewer Modal -->
+  <div class="modal-backdrop" id="tool-readme-modal" onclick="if(event.target===this) this.classList.remove('open')">
+    <div class="modal" style="width:780px;">
+      <div class="modal-header">
+        <span id="tool-readme-title">📖 工具使用说明</span>
+        <button class="btn btn-xs btn-ghost" onclick="document.getElementById('tool-readme-modal').classList.remove('open')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="tool-readme-content" class="md-body"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" onclick="document.getElementById('tool-readme-modal').classList.remove('open')">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Asset Library: Register External Model / Open-Source Asset Modal -->
+  <div class="modal-backdrop" id="asset-external-modal" onclick="if(event.target===this) this.classList.remove('open')">
+    <div class="modal" style="width:540px;">
+      <div class="modal-header">
+        <span>🧠 登记大语言模型 / 开源项目素材</span>
+        <button class="btn btn-xs btn-ghost" onclick="document.getElementById('asset-external-modal').classList.remove('open')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="two-col">
+          <div class="field">
+            <div class="field-label">素材分类</div>
+            <select class="select" id="ae-category"></select>
+          </div>
+          <div class="field">
+            <div class="field-label">素材来源</div>
+            <select class="select" id="ae-source-type">
+              <option value="opensource">🌐 开源项目/模型</option>
+              <option value="self">✨ 自创素材</option>
+              <option value="commercial">💼 商用/采购</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label">名称 *</div>
+          <input class="input" id="ae-title" placeholder="例如：Qwen2.5-14B-Instruct / Blender 赛博朋克场景包" />
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <div class="field-label">规格 / 参数 / 量化格式</div>
+            <input class="input" id="ae-specs" placeholder="如：14B · Q4_K_M · Ollama / 4K 60fps" />
+          </div>
+          <div class="field">
+            <div class="field-label">开源协议 / 版权</div>
+            <input class="input" id="ae-license" placeholder="如：Apache-2.0 / MIT / CC0 / 自创" />
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label">来源链接（GitHub / HuggingFace / ModelScope 等）</div>
+          <input class="input" id="ae-url" placeholder="https://..." />
+        </div>
+        <div class="field">
+          <div class="field-label">本地磁盘路径（可选，大体积模型可直接索引原盘路径）</div>
+          <input class="input" id="ae-local-path" placeholder="例如：E:\Models\qwen2.5-14b-q4_k_m.gguf" />
+        </div>
+        <div class="field">
+          <div class="field-label">标签（逗号分隔）</div>
+          <input class="input" id="ae-tags" placeholder="例如：LLM, 本地推理, 中文, Qwen" />
+        </div>
+        <div class="field">
+          <div class="field-label">使用说明 / 备注</div>
+          <textarea class="textarea" id="ae-note" rows="3" placeholder="记录启动命令、适用场景、显存占用或使用注意事项..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="document.getElementById('asset-external-modal').classList.remove('open')">取消</button>
+        <button class="btn btn-primary" onclick="submitAssetExternal()">保存登记</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Asset Library: Edit Metadata Modal -->
+  <div class="modal-backdrop" id="asset-edit-modal" onclick="if(event.target===this) this.classList.remove('open')">
+    <div class="modal" style="width:520px;">
+      <div class="modal-header">
+        <span>✏️ 编辑素材与模型信息</span>
+        <button class="btn btn-xs btn-ghost" onclick="document.getElementById('asset-edit-modal').classList.remove('open')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="two-col">
+          <div class="field">
+            <div class="field-label">名称</div>
+            <input class="input" id="amed-title" />
+          </div>
+          <div class="field">
+            <div class="field-label">来源类型</div>
+            <select class="select" id="amed-source-type">
+              <option value="opensource">🌐 开源</option>
+              <option value="self">✨ 自创</option>
+              <option value="commercial">💼 商用/外部</option>
+            </select>
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <div class="field-label">规格 / 参数</div>
+            <input class="input" id="amed-specs" />
+          </div>
+          <div class="field">
+            <div class="field-label">协议 / 版权</div>
+            <input class="input" id="amed-license" />
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label">来源链接</div>
+          <input class="input" id="amed-url" />
+        </div>
+        <div class="field">
+          <div class="field-label">本地路径</div>
+          <input class="input" id="amed-local-path" />
+        </div>
+        <div class="field">
+          <div class="field-label">标签（逗号分隔）</div>
+          <input class="input" id="amed-tags" />
+        </div>
+        <div class="field">
+          <div class="field-label">备注</div>
+          <textarea class="textarea" id="amed-note" rows="3"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="document.getElementById('asset-edit-modal').classList.remove('open')">取消</button>
+        <button class="btn btn-primary" onclick="submitAssetEdit()">💾 保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Personal Media Edit Modal (Album / Tags / Meta) -->
+  <div class="modal-backdrop" id="pb-media-edit-modal" onclick="if(event.target===this) this.classList.remove('open')">
+    <div class="modal" style="width:500px;">
+      <div class="modal-header">
+        <span>✏️ 编辑媒体分类、标签与说明</span>
+        <button class="btn btn-xs btn-ghost" onclick="document.getElementById('pb-media-edit-modal').classList.remove('open')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <div class="field-label">标题</div>
+          <input class="input" id="pb-me-title" />
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <div class="field-label">所属分类 / 相册（切换将自动移动文件）</div>
+            <select class="select" id="pb-me-album"></select>
+          </div>
+          <div class="field">
+            <div class="field-label">或直接新建并移入分类</div>
+            <input class="input" id="pb-me-new-album" placeholder="留空则使用左侧选择" />
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label">标签（逗号分隔）</div>
+          <input class="input" id="pb-me-tags" placeholder="例如：旅行, 日本, 风景" />
+          <div id="pb-me-tag-hints" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;"></div>
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <div class="field-label">日期</div>
+            <input type="date" class="input" id="pb-me-date" />
+          </div>
+          <div class="field">
+            <div class="field-label">地点（可选）</div>
+            <input class="input" id="pb-me-location" placeholder="如：京都 / 上海" />
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label">记忆说明 / 备注</div>
+          <textarea class="textarea" id="pb-me-caption" rows="3"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="document.getElementById('pb-media-edit-modal').classList.remove('open')">取消</button>
+        <button class="btn btn-primary" onclick="submitMediaMetaEdit()">💾 保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Personal Photo Lightbox Modal -->
+  <div class="modal-backdrop" id="pb-lightbox-modal" onclick="if(event.target===this) this.classList.remove('open')">
+    <div class="modal" style="width:880px;max-width:95vw;">
+      <div class="modal-header">
+        <span id="pb-lb-title">📷 照片预览</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button class="btn btn-xs" onclick="if(pbState.lightboxPhoto) openMediaFolder(pbState.lightboxPhoto, true)">📁 打开所在文件夹</button>
+          <button class="btn btn-xs btn-ghost" onclick="document.getElementById('pb-lightbox-modal').classList.remove('open')">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" style="text-align:center;background:#171513;padding:16px;">
+        <img id="pb-lb-img" src="" style="max-width:100%;max-height:70vh;border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,0.4);" />
+        <div id="pb-lb-meta" style="color:#dfd8cc;font-size:13px;margin-top:12px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Personal Favorite Edit Modal -->
+  <div class="modal-backdrop" id="pb-fav-modal" onclick="if(event.target===this) this.classList.remove('open')">
+    <div class="modal" style="width:560px;max-width:94vw;">
+      <div class="modal-header">
+        <span>✏️ 编辑收藏条目</span>
+        <button class="btn btn-xs btn-ghost" onclick="document.getElementById('pb-fav-modal').classList.remove('open')">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+        <input type="hidden" id="pb-fav-edit-id" />
+        <div class="two-col">
+          <div class="field">
+            <div class="field-label">收藏类型</div>
+            <select class="select" id="pb-fav-edit-kind" style="width:100%;">
+              <option value="article">📄 文章</option>
+              <option value="website">🌐 网站链接</option>
+              <option value="video">🎬 视频链接</option>
+              <option value="file">📎 文件</option>
+            </select>
+          </div>
+          <div class="field">
+            <div class="field-label">标签（逗号分隔）</div>
+            <input class="input" id="pb-fav-edit-tags" style="width:100%;" placeholder="如 AI, 工具, 必看" />
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label">标题 *</div>
+          <input class="input" id="pb-fav-edit-title" style="width:100%;" />
+        </div>
+        <div class="field">
+          <div class="field-label">链接地址（URL）</div>
+          <input class="input" id="pb-fav-edit-url" style="width:100%;" placeholder="https://..." />
+        </div>
+        <div class="field">
+          <div class="field-label">文件路径（本地文件或已上传文件）</div>
+          <input class="input" id="pb-fav-edit-file" style="width:100%;" placeholder="favorites/xxx.pdf 或 D:\..." />
+        </div>
+        <div class="field">
+          <div class="field-label">收藏理由 / 备注</div>
+          <textarea class="textarea" id="pb-fav-edit-note" rows="3" style="width:100%;"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="document.getElementById('pb-fav-modal').classList.remove('open')">取消</button>
+        <button class="btn btn-primary" onclick="savePbFavoriteEdit()">💾 保存修改</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- V2 Background Jobs Drawer -->
+  <div class="wp-drawer-backdrop" id="wp-jobs-drawer" onclick="if(event.target===this) closeJobsDrawer()">
+    <div class="wp-drawer">
+      <div class="wp-drawer-head">
+        <span>⚡ 后台异步任务队列</span>
+        <button class="btn btn-xs btn-ghost" onclick="closeJobsDrawer()">✕</button>
+      </div>
+      <div class="wp-drawer-body" id="wp-jobs-drawer-body"></div>
+    </div>
+  </div>
+
+  <!-- V2 Cross-Module Resource Linkage Drawer -->
+  <div class="wp-drawer-backdrop" id="wp-resource-drawer" onclick="if(event.target===this) closeResourceDrawer()">
+    <div class="wp-drawer">
+      <div class="wp-drawer-head">
+        <span>🔗 跨模块资源联动（Idea / 工具 / 素材）</span>
+        <button class="btn btn-xs btn-ghost" onclick="closeResourceDrawer()">✕</button>
+      </div>
+      <div class="wp-drawer-tabs" id="wp-resource-tabs"></div>
+      <div class="wp-drawer-body" id="wp-resource-body"></div>
+    </div>
+  </div>
+
+  <!-- Global AI Floating Button & Drawer -->
+  <button id="global-ai-fab" class="global-ai-fab" onclick="IdeaBrainstorm.toggleGlobalDrawer(true)" title="打开全局 AI 助手">
+    <span>✦</span><span>全局 AI</span>
+  </button>
+  <aside id="global-ai-drawer" class="global-ai-drawer">
+    <div class="global-ai-header">
+      <span>✦ 全局 AI 助手</span>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <select class="select" id="global-ai-provider-switch" onchange="switchActiveAiProvider(this.value)" style="font-size:11px;padding:2px 6px;background:#1e293b;color:#fff;border-color:#334155;max-width:140px;" title="快速切换 AI 厂商"></select>
+        <button class="btn btn-xs" onclick="openAiConfigModal()" title="配置多厂商 API">⚙️</button>
+        <button class="btn btn-xs btn-ghost" style="color:#cbd5e1;" onclick="IdeaBrainstorm.clearGlobalChat()">清空</button>
+        <button class="btn btn-xs btn-ghost" id="btn-global-ai-full" style="color:#fff;" onclick="IdeaBrainstorm.toggleGlobalFullscreen()" title="全屏/还原">⛶</button>
+        <button class="btn btn-xs btn-ghost" style="color:#fff;" onclick="IdeaBrainstorm.toggleGlobalDrawer(false)" title="关闭全局 AI">✕</button>
+      </div>
+    </div>
+    <div class="global-ai-target-bar">
+      <select class="select" id="global-ai-target" onchange="IdeaBrainstorm.setGlobalTarget(this.value)"></select>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--ink-3);">
+        <label id="global-ai-grill-wrap" style="display:none;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="global-ai-grill-chk" onchange="IdeaBrainstorm.setGlobalGrillMode(this.checked)" />
+          <span>💡 /grill-me 挖掘模式（一次一问）</span>
+        </label>
+        <span>与任务工作台实时共享主会话</span>
+      </div>
+    </div>
+    <div class="global-ai-messages" id="global-ai-messages"></div>
+    <div class="global-ai-composer">
+      <textarea class="textarea" id="global-ai-input" rows="2" placeholder="输入问题或粘贴链接（Ctrl+Enter 发送）..." onkeydown="if(event.ctrlKey&&event.key==='Enter'){event.preventDefault();IdeaBrainstorm.sendGlobalMessage();}"></textarea>
+      <div style="display:flex;justify-content:flex-end;">
+        <button class="btn btn-sm btn-primary" onclick="IdeaBrainstorm.sendGlobalMessage()">发送对话 ↵</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STATUS_MAP = { todo: '待启动', in_progress: '进行中', done: '已完成', archived: '已搁置' };
+
+    var state = { categories: [], parents: [], tasks: [], tags: [], tools: [], toolIndex: [], plugins: [] };
+    var aiConfig = { provider: 'openai', baseUrl: '', apiKey: '', model: '' };
+    var selectedCategory = 'ALL';
+    var selectedStatus = 'ALL';
+    var selectedTag = '';
+    var selectedParent = 'ALL';
+    var currentView = 'kanban';
+
+    // Workspace state
+    var activeTask = null;
+    var wsTodos = [];
+    var wsClosure = [];
+    var wsConclusions = [];
+    var wsReferences = [];
+    let wsFiles = { folders: [], files: [] };
+    let wsActiveTab = '';
+    let wsActiveFile = null;
+    var wsChatHistory = [];
+    let wsLedger = { entries: [], summary: { totalIncome: 0, totalExpense: 0, balance: 0 } };
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function renderMarkdown(raw) {
+      const text = String(raw ?? '').replace(/\r\n?/g, '\n');
+      const codeBlocks = [];
+      const withCodeTokens = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+        const idx = codeBlocks.length;
+        const langAttr = lang ? ` class="lang-${escapeHtml(lang)}"` : '';
+        codeBlocks.push(`<pre><code${langAttr}>${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`);
+        return `\n@@CODEBLOCK_${idx}@@\n`;
+      });
+
+      function renderInline(str) {
+        const inlineCodes = [];
+        let s = str.replace(/`([^`\n]+)`/g, (_, code) => {
+          const idx = inlineCodes.length;
+          inlineCodes.push(`<code>${escapeHtml(code)}</code>`);
+          return `@@INLINECODE_${idx}@@`;
+        });
+        s = escapeHtml(s);
+        s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, url) => `<img src="${url}" alt="${alt}" />`);
+        s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => {
+          const safeUrl = /^https?:\/\/|^mailto:|^\//i.test(url) ? url : '#';
+          return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+        });
+        s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+        s = s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+        s = s.replace(/@@INLINECODE_(\d+)@@/g, (_, i) => inlineCodes[Number(i)] || '');
+        return s;
+      }
+
+      const lines = withCodeTokens.split('\n');
+      const out = [];
+      let i = 0;
+
+      while (i < lines.length) {
+        const line = lines[i];
+        const trimmed = line.trim();
+
+        if (!trimmed) { i++; continue; }
+
+        const codeMatch = trimmed.match(/^@@CODEBLOCK_(\d+)@@$/);
+        if (codeMatch) {
+          out.push(codeBlocks[Number(codeMatch[1])] || '');
+          i++;
+          continue;
+        }
+
+        if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+          out.push('<hr />');
+          i++;
+          continue;
+        }
+
+        const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
+        if (headingMatch) {
+          const lvl = headingMatch[1].length;
+          out.push(`<h${lvl}>${renderInline(headingMatch[2].trim())}</h${lvl}>`);
+          i++;
+          continue;
+        }
+
+        if (trimmed.startsWith('>')) {
+          const bqLines = [];
+          while (i < lines.length && lines[i].trim().startsWith('>')) {
+            bqLines.push(lines[i].trim().replace(/^>\s?/, ''));
+            i++;
+          }
+          out.push(`<blockquote>${bqLines.map((l) => renderInline(l)).join('<br />')}</blockquote>`);
+          continue;
+        }
+
+        // Table detection
+        if (line.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
+          const splitRow = (r) => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+          const headers = splitRow(line);
+          i += 2;
+          const rows = [];
+          while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+            rows.push(splitRow(lines[i]));
+            i++;
+          }
+          out.push(
+            `<table><thead><tr>${headers.map((h) => `<th>${renderInline(h)}</th>`).join('')}</tr></thead>` +
+            `<tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${renderInline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+          );
+          continue;
+        }
+
+        // Unordered list
+        if (/^\s*[-*+]\s+/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+            const rawItem = lines[i].replace(/^\s*[-*+]\s+/, '');
+            const taskMatch = rawItem.match(/^\[( |x|X)\]\s+(.*)$/);
+            if (taskMatch) {
+              const checked = taskMatch[1].toLowerCase() === 'x';
+              items.push(`<li style="list-style:none;margin-left:-16px;"><input type="checkbox" disabled ${checked ? 'checked' : ''} style="margin-right:6px;" />${renderInline(taskMatch[2])}</li>`);
+            } else {
+              items.push(`<li>${renderInline(rawItem)}</li>`);
+            }
+            i++;
+          }
+          out.push(`<ul>${items.join('')}</ul>`);
+          continue;
+        }
+
+        // Ordered list
+        if (/^\s*\d+\.\s+/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+            items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ''))}</li>`);
+            i++;
+          }
+          out.push(`<ol>${items.join('')}</ol>`);
+          continue;
+        }
+
+        // Paragraph
+        const pLines = [];
+        while (
+          i < lines.length &&
+          lines[i].trim() &&
+          !/^@@CODEBLOCK_\d+@@$/.test(lines[i].trim()) &&
+          !/^(#{1,6})\s+/.test(lines[i]) &&
+          !lines[i].trim().startsWith('>') &&
+          !/^\s*[-*+]\s+/.test(lines[i]) &&
+          !/^\s*\d+\.\s+/.test(lines[i]) &&
+          !/^(-{3,}|\*{3,}|_{3,})$/.test(lines[i].trim())
+        ) {
+          pLines.push(renderInline(lines[i].trim()));
+          i++;
+        }
+        out.push(`<p>${pLines.join('<br />')}</p>`);
+      }
+
+      return out.join('\n');
+    }
+
+    async function api(url, options = {}) {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '请求失败');
+      return data;
+    }
+
+    function getCategoryMeta(dir) {
+      return state.categories.find((c) => c.dir === dir) || { name: dir, icon: '📁', color: '#57534e', prefix: '', subfolders: [], quickPrompts: [] };
+    }
+
+    async function loadAll(opts = {}) {
+      const force = Boolean(opts && opts.force);
+      try {
+        const [boot, cfg] = await Promise.all([
+          api(`/api/bootstrap${force ? '?force=1' : ''}`),
+          api('/api/ai/config').catch(() => null)
+        ]);
+        const prevTools = state._toolsLoaded ? state.tools : null;
+        state = {
+          ...boot,
+          tools: prevTools || [],
+          _toolsLoaded: Boolean(prevTools)
+        };
+        if (cfg) aiConfig = cfg;
+      } catch (err) {
+        // Fallback to legacy /api/state if backend hasn't been restarted yet
+        try {
+          state = await api('/api/state');
+          state._toolsLoaded = true;
+          aiConfig = await api('/api/ai/config').catch(() => aiConfig);
+        } catch (err2) {
+          showToast('加载工作台数据失败：' + (err2?.message || err.message));
+          return;
+        }
+      }
+      updateAiBadge();
+      renderSidebar();
+      renderDashboard();
+      handleHashRoute();
+      if (window.WP?.jobs) window.WP.jobs.ensureStream();
+      if (window.WP?.plugins) window.WP.plugins.scheduleIdlePrefetch();
+    }
+
+    async function forceRefreshWorkspace() {
+      showToast('正在刷新磁盘索引与插件清单...');
+      try {
+        await api('/api/refresh', { method: 'POST' });
+        state._toolsLoaded = false;
+        await loadAll({ force: true });
+        showToast('已同步最新磁盘数据');
+      } catch (err) {
+        showToast('刷新失败：' + err.message);
+      }
+    }
+
+    function updateAiBadge() {
+      const el = document.getElementById('ai-model-badge');
+      const activeId = aiConfig.activeProvider || aiConfig.provider || 'openai';
+      if (el) {
+        if (aiConfig.provider === 'ollama' || aiConfig.apiKey) {
+          el.textContent = `${activeId} · ${aiConfig.model || aiConfig.provider}`;
+          el.style.background = 'var(--pine-soft)';
+          el.style.color = 'var(--pine)';
+        } else {
+          el.textContent = '待配置 Key';
+          el.style.background = '';
+          el.style.color = '';
+        }
+      }
+      const sw = document.getElementById('global-ai-provider-switch');
+      if (sw && aiConfig.providers) {
+        sw.innerHTML = Object.entries(aiConfig.providers).map(([id, p]) => {
+          const ready = p.type === 'ollama' || Boolean(p.apiKey);
+          return `<option value="${escapeHtml(id)}">${ready ? '● ' : '○ '}${escapeHtml(p.label || id)} (${escapeHtml(p.model || id)})</option>`;
+        }).join('');
+        sw.value = activeId;
+      }
+    }
+
+    async function switchActiveAiProvider(profileId) {
+      if (!profileId) return;
+      try {
+        const res = await api('/api/ai/config', {
+          method: 'POST',
+          body: JSON.stringify({ activeProvider: profileId })
+        });
+        aiConfig = res.config;
+        updateAiBadge();
+        showToast(`已切换 AI 厂商为：${aiConfig.providers?.[profileId]?.label || profileId} (${aiConfig.model})`);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function renderSidebar() {
+      document.getElementById('count-ALL').textContent = state.tasks.length;
+      document.getElementById('count-TOOLS').textContent = state.toolsCount ?? (state.tools || []).length;
+      const assetsBadge = document.getElementById('count-ASSETS');
+      if (assetsBadge && state.assetsCount !== undefined) assetsBadge.textContent = state.assetsCount;
+      document.querySelector('.nav-item[data-cat="ALL"]').classList.toggle('active', selectedCategory === 'ALL');
+      const pbNav = document.querySelector('.nav-item[data-cat="__PERSONAL__"]');
+      if (pbNav) pbNav.classList.toggle('active', selectedCategory === '__PERSONAL__');
+      const wb3dNav = document.querySelector('.nav-item[data-cat="__WORKBENCH_3D__"]');
+      if (wb3dNav) wb3dNav.classList.toggle('active', selectedCategory === '__WORKBENCH_3D__');
+      document.querySelector('.nav-item[data-cat="__TOOLS__"]').classList.toggle('active', selectedCategory === '__TOOLS__');
+      const alNav = document.querySelector('.nav-item[data-cat="__ASSETS__"]');
+      if (alNav) alNav.classList.toggle('active', selectedCategory === '__ASSETS__');
+      document.getElementById('category-nav').innerHTML = state.categories.map((cat) => {
+        const cnt = state.tasks.filter((t) => t.category === cat.dir).length;
+        return `
+          <div class="nav-item ${selectedCategory === cat.dir ? 'active' : ''}" onclick="selectCategory('${cat.dir}')" onmouseenter="window.WP?.plugins?.prefetchCategory('${cat.dir}')">
+            <span class="nav-left"><span>${cat.icon}</span><span class="nav-name">${cat.name}</span></span>
+            <span class="nav-count">${cnt}</span>
+          </div>
+        `;
+      }).join('');
+
+      const tagCloud = document.getElementById('tag-cloud');
+      tagCloud.innerHTML = state.tags.length
+        ? state.tags.map((t) => `<span class="tag-chip ${selectedTag === t ? 'active' : ''}" onclick="toggleTag('${escapeHtml(t)}')">#${escapeHtml(t)}</span>`).join('')
+        : '<span style="font-size:12px;color:var(--ink-3);">暂无标签</span>';
+    }
+
+    let _renderSeq = 0;
+    async function renderDashboard() {
+      const seq = ++_renderSeq;
+      const overviewEl = document.getElementById('overview-section');
+      const personalViewEl = document.getElementById('personal-board-view');
+      const toolsViewEl = document.getElementById('tools-library-view');
+      const assetViewEl = document.getElementById('asset-library-view');
+      const wealthHubEl = document.getElementById('wealth-hub-view');
+      const readingHubEl = document.getElementById('reading-hub-view');
+      const videoStudioEl = document.getElementById('video-studio-view');
+      const pluginHubEl = document.getElementById('plugin-hub-view');
+      const ideaHubEl = document.getElementById('idea-brainstorm-hub');
+      const taskBoardEl = document.getElementById('task-board-section');
+      if (ideaHubEl) ideaHubEl.style.display = 'none';
+
+      if (window.WP?.plugins) window.WP.plugins.unmountHub();
+
+      if (selectedCategory === '__WORKBENCH_3D__') {
+        if (typeof disposeWealthCharts === 'function') disposeWealthCharts();
+        if (typeof disposeReadingCharts === 'function') disposeReadingCharts();
+        overviewEl.style.display = 'none';
+        personalViewEl.style.display = 'none';
+        toolsViewEl.style.display = 'none';
+        if (assetViewEl) assetViewEl.style.display = 'none';
+        wealthHubEl.style.display = 'none';
+        if (readingHubEl) readingHubEl.style.display = 'none';
+        if (videoStudioEl) videoStudioEl.style.display = 'none';
+        taskBoardEl.style.display = 'none';
+        await window.WP?.plugins?.mountHubForCategory('__WORKBENCH_3D__');
+        return;
+      }
+
+      if (selectedCategory === '__PERSONAL__') {
+        if (typeof disposeWealthCharts === 'function') disposeWealthCharts();
+        if (typeof disposeReadingCharts === 'function') disposeReadingCharts();
+        overviewEl.style.display = 'none';
+        toolsViewEl.style.display = 'none';
+        if (assetViewEl) assetViewEl.style.display = 'none';
+        wealthHubEl.style.display = 'none';
+        if (readingHubEl) readingHubEl.style.display = 'none';
+        if (videoStudioEl) videoStudioEl.style.display = 'none';
+        if (pluginHubEl) pluginHubEl.style.display = 'none';
+        taskBoardEl.style.display = 'none';
+        personalViewEl.style.display = 'block';
+        if (typeof renderPersonalBoardView !== 'function') {
+          personalViewEl.innerHTML = window.WP?.plugins?.renderLoadingSkeleton?.('正在加载个人看板...') || '<div class="wp-loading-card">⏳ 正在加载个人看板...</div>';
+          try { await WPLoader.ensurePersonalBoard(); } catch (e) { personalViewEl.innerHTML = `<div class="wp-loading-card" style="color:var(--danger);">${escapeHtml(e.message)}</div>`; return; }
+          if (seq !== _renderSeq) return;
+        }
+        if (typeof renderPersonalBoardView === 'function') renderPersonalBoardView();
+        return;
+      }
+
+      if (personalViewEl) personalViewEl.style.display = 'none';
+
+      if (selectedCategory === '__TOOLS__') {
+        if (typeof disposeWealthCharts === 'function') disposeWealthCharts();
+        if (typeof disposeReadingCharts === 'function') disposeReadingCharts();
+        overviewEl.style.display = 'none';
+        if (assetViewEl) assetViewEl.style.display = 'none';
+        wealthHubEl.style.display = 'none';
+        if (readingHubEl) readingHubEl.style.display = 'none';
+        if (videoStudioEl) videoStudioEl.style.display = 'none';
+        if (pluginHubEl) pluginHubEl.style.display = 'none';
+        taskBoardEl.style.display = 'none';
+        toolsViewEl.style.display = 'block';
+        if (typeof renderToolsLibraryView !== 'function' || !state._toolsLoaded) {
+          toolsViewEl.innerHTML = window.WP?.plugins?.renderLoadingSkeleton?.('正在加载共享工具库...') || '<div class="wp-loading-card">⏳ 正在加载共享工具库...</div>';
+          try { await WPLoader.ensureWealthTools({ needCharts: false }); } catch (e) { toolsViewEl.innerHTML = `<div class="wp-loading-card" style="color:var(--danger);">${escapeHtml(e.message)}</div>`; return; }
+          if (seq !== _renderSeq) return;
+        }
+        if (typeof renderToolsLibraryView === 'function') renderToolsLibraryView();
+        return;
+      }
+
+      toolsViewEl.style.display = 'none';
+
+      if (selectedCategory === '__ASSETS__') {
+        if (typeof disposeWealthCharts === 'function') disposeWealthCharts();
+        if (typeof disposeReadingCharts === 'function') disposeReadingCharts();
+        overviewEl.style.display = 'none';
+        wealthHubEl.style.display = 'none';
+        if (readingHubEl) readingHubEl.style.display = 'none';
+        if (videoStudioEl) videoStudioEl.style.display = 'none';
+        if (pluginHubEl) pluginHubEl.style.display = 'none';
+        taskBoardEl.style.display = 'none';
+        if (assetViewEl) assetViewEl.style.display = 'block';
+        if (typeof renderAssetLibraryView !== 'function') {
+          if (assetViewEl) assetViewEl.innerHTML = window.WP?.plugins?.renderLoadingSkeleton?.('正在加载素材中心...') || '<div class="wp-loading-card">⏳ 正在加载素材中心...</div>';
+          try { await WPLoader.ensureAssetLibrary(); } catch (e) { if (assetViewEl) assetViewEl.innerHTML = `<div class="wp-loading-card" style="color:var(--danger);">${escapeHtml(e.message)}</div>`; return; }
+          if (seq !== _renderSeq) return;
+        }
+        if (typeof renderAssetLibraryView === 'function') renderAssetLibraryView();
+        return;
+      }
+
+      if (assetViewEl) assetViewEl.style.display = 'none';
+      overviewEl.style.display = 'block';
+      renderOverviewSection();
+
+      if (selectedCategory === '08_财富记录') {
+        if (typeof disposeReadingCharts === 'function') disposeReadingCharts();
+        if (readingHubEl) readingHubEl.style.display = 'none';
+        if (videoStudioEl) videoStudioEl.style.display = 'none';
+        if (pluginHubEl) pluginHubEl.style.display = 'none';
+        wealthHubEl.style.display = 'block';
+        if (typeof renderWealthHubView !== 'function' || typeof echarts === 'undefined') {
+          wealthHubEl.innerHTML = window.WP?.plugins?.renderLoadingSkeleton?.('正在加载财富账单分析与图表引擎...') || '<div class="wp-loading-card">⏳ 正在加载财富账单分析...</div>';
+          taskBoardEl.style.display = 'none';
+          try { await WPLoader.ensureWealthTools({ needCharts: true }); } catch (e) { wealthHubEl.innerHTML = `<div class="wp-loading-card" style="color:var(--danger);">${escapeHtml(e.message)}</div>`; return; }
+          if (seq !== _renderSeq) return;
+        }
+        const showTasks = typeof wtState !== 'undefined' && wtState.wealthMode === 'tasks';
+        taskBoardEl.style.display = showTasks ? 'block' : 'none';
+        if (typeof renderWealthHubView === 'function') renderWealthHubView();
+        if (showTasks) {
+          renderParentFilter();
+          renderTasksBoard();
+        }
+        return;
+      }
+
+      if (selectedCategory === '02_阅读计划') {
+        if (typeof disposeWealthCharts === 'function') disposeWealthCharts();
+        wealthHubEl.style.display = 'none';
+        if (videoStudioEl) videoStudioEl.style.display = 'none';
+        if (pluginHubEl) pluginHubEl.style.display = 'none';
+        if (readingHubEl) readingHubEl.style.display = 'block';
+        if (typeof renderReadingHubView !== 'function' || typeof echarts === 'undefined') {
+          if (readingHubEl) readingHubEl.innerHTML = window.WP?.plugins?.renderLoadingSkeleton?.('正在加载阅读管理中心...') || '<div class="wp-loading-card">⏳ 正在加载阅读管理中心...</div>';
+          taskBoardEl.style.display = 'none';
+          try { await WPLoader.ensureReadingHub(); } catch (e) { if (readingHubEl) readingHubEl.innerHTML = `<div class="wp-loading-card" style="color:var(--danger);">${escapeHtml(e.message)}</div>`; return; }
+          if (seq !== _renderSeq) return;
+        }
+        const showTasks = typeof rhState !== 'undefined' && rhState.mode === 'tasks';
+        taskBoardEl.style.display = showTasks ? 'block' : 'none';
+        if (typeof renderReadingHubView === 'function') renderReadingHubView();
+        if (showTasks) {
+          renderParentFilter();
+          renderTasksBoard();
+        }
+        return;
+      }
+
+      // Check V2 standard category Hub plugin first (prevents legacy hardcoded views from shadowing v2 plugins)
+      const v2Plugin = window.WP?.plugins?.findByCategory(selectedCategory);
+      if (v2Plugin && v2Plugin.hub && v2Plugin.hub.entry) {
+        if (typeof disposeWealthCharts === 'function') disposeWealthCharts();
+        if (typeof disposeReadingCharts === 'function') disposeReadingCharts();
+        wealthHubEl.style.display = 'none';
+        if (readingHubEl) readingHubEl.style.display = 'none';
+        if (videoStudioEl) videoStudioEl.style.display = 'none';
+        const showTasks = window.__pluginHubTaskMode?.[v2Plugin.id] === true;
+        taskBoardEl.style.display = showTasks ? 'block' : 'none';
+        await window.WP.plugins.mountHubForCategory(selectedCategory);
+        if (seq !== _renderSeq) return;
+        if (showTasks) {
+          renderParentFilter();
+          renderTasksBoard();
+        }
+        return;
+      }
+
+      if (selectedCategory === '03_视频制作') {
+        if (typeof disposeWealthCharts === 'function') disposeWealthCharts();
+        if (typeof disposeReadingCharts === 'function') disposeReadingCharts();
+        wealthHubEl.style.display = 'none';
+        if (readingHubEl) readingHubEl.style.display = 'none';
+        if (pluginHubEl) pluginHubEl.style.display = 'none';
+        if (videoStudioEl) videoStudioEl.style.display = 'block';
+        if (typeof renderVideoStudioView !== 'function') {
+          if (videoStudioEl) videoStudioEl.innerHTML = '<div class="wp-loading-card">⏳ 正在按需加载视频创作工作台...</div>';
+          taskBoardEl.style.display = 'none';
+          try { await WPLoader.ensureVideoStudio(); } catch (e) { if (videoStudioEl) videoStudioEl.innerHTML = `<div class="wp-loading-card" style="color:var(--danger);">${escapeHtml(e.message)}</div>`; return; }
+          if (seq !== _renderSeq) return;
+        }
+        const showTasks = typeof vsState !== 'undefined' && vsState.mode === 'tasks';
+        taskBoardEl.style.display = showTasks ? 'block' : 'none';
+        if (typeof renderVideoStudioView === 'function') renderVideoStudioView();
+        if (showTasks) {
+          renderParentFilter();
+          renderTasksBoard();
+        }
+        return;
+      }
+
+      if (typeof disposeWealthCharts === 'function') disposeWealthCharts();
+      if (typeof disposeReadingCharts === 'function') disposeReadingCharts();
+      wealthHubEl.style.display = 'none';
+      if (readingHubEl) readingHubEl.style.display = 'none';
+      if (videoStudioEl) videoStudioEl.style.display = 'none';
+      if (pluginHubEl) pluginHubEl.style.display = 'none';
+      if (window.IdeaBrainstorm) window.IdeaBrainstorm.renderHub();
+      taskBoardEl.style.display = 'block';
+      renderParentFilter();
+      renderTasksBoard();
+    }
+
+    function renderOverviewSection() {
+      const container = document.getElementById('overview-section');
+      if (selectedCategory !== 'ALL') {
+        const cat = getCategoryMeta(selectedCategory);
+        const catTasks = state.tasks.filter((t) => t.category === selectedCategory);
+        const inProg = catTasks.filter((t) => t.status === 'in_progress').length;
+        const done = catTasks.filter((t) => t.status === 'done').length;
+        const rate = catTasks.length ? Math.round((done / catTasks.length) * 100) : 0;
+        container.innerHTML = `
+          <div class="hero-banner" style="padding:18px 22px;">
+            <div class="hero-left">
+              <h2>${cat.icon} ${cat.name} <span style="font-family:var(--font-mono);font-size:13px;opacity:0.7;">(${cat.prefix})</span></h2>
+              <div class="hero-meta"><span>${escapeHtml(cat.description)}</span></div>
+            </div>
+            <div class="hero-kpis">
+              <div class="hero-kpi"><div class="hero-kpi-val">${catTasks.length}</div><div class="hero-kpi-lbl">分类任务</div></div>
+              <div class="hero-kpi"><div class="hero-kpi-val" style="color:#93c5fd;">${inProg}</div><div class="hero-kpi-lbl">进行中</div></div>
+              <div class="hero-kpi"><div class="hero-kpi-val" style="color:#86efac;">${rate}%</div><div class="hero-kpi-lbl">闭环率 (${done}/${catTasks.length})</div></div>
+            </div>
+          </div>
+          ${typeof renderCategoryToolsStrip === 'function' ? renderCategoryToolsStrip(selectedCategory) : ''}
+        `;
+        return;
+      }
+
+      const all = state.tasks;
+      const inProgTasks = all.filter((t) => t.status === 'in_progress');
+      const doneTasks = all.filter((t) => t.status === 'done');
+      const openIdeas = all.filter((t) => t.prefix === 'IDEA' && t.status !== 'done' && t.status !== 'archived');
+      const pendingClosure = all.filter((t) => t.status !== 'done' && t.status !== 'archived' && (t.progress || 0) >= 60);
+
+      // Aggregate unfinished todos across active tasks
+      const aggTodos = [];
+      for (const t of all) {
+        if (t.status === 'done' || t.status === 'archived') continue;
+        for (const td of (t.todos || [])) {
+          if (!td.done) aggTodos.push({ task: t, todo: td });
+        }
+      }
+
+      const rate = all.length ? Math.round((doneTasks.length / all.length) * 100) : 0;
+      const todayStr = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
+
+      const matrixHtml = state.categories.map((cat) => {
+        const list = all.filter((t) => t.category === cat.dir);
+        const done = list.filter((t) => t.status === 'done').length;
+        const active = list.filter((t) => t.status === 'in_progress').length;
+        const pct = list.length ? Math.round((done / list.length) * 100) : 0;
+        const latest = list[0];
+        return `
+          <div class="cat-card" onclick="selectCategory('${cat.dir}')">
+            <div class="cat-card-bar" style="background:${cat.color};"></div>
+            <div class="cat-card-top">
+              <div class="cat-card-name"><span>${cat.icon}</span><span>${cat.name}</span></div>
+              <div class="cat-card-num">${list.length}</div>
+            </div>
+            <div class="cat-card-sub">${latest ? escapeHtml(latest.title) : '暂无任务 · 点击进入'}</div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink-3);margin-bottom:5px;">
+              <span>进行中 ${active}</span><span>闭环 ${done}/${list.length}</span>
+            </div>
+            <div class="mini-bar"><div class="mini-bar-fill" style="width:${pct}%;background:${cat.color};"></div></div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="hero-banner">
+          <div class="hero-left">
+            <h2>个人工作台指挥中心</h2>
+            <div class="hero-meta">
+              <span>📅 ${todayStr}</span>
+              <span>·</span>
+              <span>点击任意任务进入全屏沉浸处理工作区</span>
+            </div>
+          </div>
+          <div class="hero-kpis">
+            <div class="hero-kpi"><div class="hero-kpi-val">${all.length}</div><div class="hero-kpi-lbl">总任务数</div></div>
+            <div class="hero-kpi"><div class="hero-kpi-val" style="color:#93c5fd;">${inProgTasks.length}</div><div class="hero-kpi-lbl">正在推进</div></div>
+            <div class="hero-kpi"><div class="hero-kpi-val" style="color:#fcd34d;">${openIdeas.length}</div><div class="hero-kpi-lbl">待孵化 Idea</div></div>
+            <div class="hero-kpi"><div class="hero-kpi-val" style="color:#fda4af;">${aggTodos.length}</div><div class="hero-kpi-lbl">未完成待办</div></div>
+            <div class="hero-kpi"><div class="hero-kpi-val" style="color:#86efac;">${rate}%</div><div class="hero-kpi-lbl">整体闭环率</div></div>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h3>◈ 领域全景矩阵（9 大任务领域 + 共享工具库）</h3>
+          <span class="section-sub">点击卡片进入对应领域视图</span>
+        </div>
+        <div class="cat-matrix">${matrixHtml}
+          <div class="cat-card" onclick="selectCategory('__TOOLS__')">
+            <div class="cat-card-bar" style="background:#0369a1;"></div>
+            <div class="cat-card-top">
+              <div class="cat-card-name"><span>🛠️</span><span>共享工具库</span></div>
+              <div class="cat-card-num">${(state.tools || []).length}</div>
+            </div>
+            <div class="cat-card-sub">${(state.tools || [])[0] ? escapeHtml(state.tools[0].name) : '沉淀所有领域共用工具与 MCP'}</div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink-3);margin-bottom:5px;">
+              <span>非任务目录</span><span>10_工具目录</span>
+            </div>
+            <div class="mini-bar"><div class="mini-bar-fill" style="width:100%;background:#0369a1;"></div></div>
+          </div>
+        </div>
+
+        <div class="bento-3">
+          <div class="bento-card">
+            <div class="bento-title">
+              <span>🔥 当前聚焦 · 进行中 (${inProgTasks.length})</span>
+              <span style="font-size:11px;color:var(--ink-3);">点击进入全屏处理</span>
+            </div>
+            <div class="bento-list">
+              ${inProgTasks.length ? inProgTasks.slice(0, 8).map((t) => {
+                const cat = getCategoryMeta(t.category);
+                const cDone = (t.closure || []).filter((c) => c.done).length;
+                const cAll = (t.closure || []).length;
+                return `
+                  <div class="focus-row" onclick="enterWorkspace('${t.id}')">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                      <span class="id-badge">${escapeHtml(t.id)}</span>
+                      <span style="font-size:11px;color:var(--ink-2);">${cat.icon} ${cat.name}</span>
+                    </div>
+                    <div style="font-weight:600;font-size:13.5px;margin-bottom:5px;">${escapeHtml(t.title)}</div>
+                    <div class="progress-bar" style="margin-bottom:4px;"><div class="progress-fill" style="width:${t.progress || 0}%"></div></div>
+                    <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink-3);">
+                      <span>进度 ${t.progress || 0}%</span>
+                      <span>闭环 ${cDone}/${cAll} · 结论 ${(t.conclusions || []).length}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('') : '<div style="color:var(--ink-3);font-size:12.5px;padding:18px 0;text-align:center;">当前暂无进行中任务</div>'}
+            </div>
+          </div>
+
+          <div class="bento-card">
+            <div class="bento-title">
+              <span>⚡ 跨任务待办聚合 (${aggTodos.length})</span>
+              <span style="font-size:11px;color:var(--ink-3);">直接勾选完成</span>
+            </div>
+            <div class="bento-list">
+              ${aggTodos.length ? aggTodos.slice(0, 12).map(({ task, todo }) => `
+                <div class="todo-agg-row">
+                  <input type="checkbox" onclick="quickToggleDashboardTodo('${task.id}','${todo.id}')" />
+                  <div style="flex:1;min-width:0;">
+                    <div style="color:var(--ink);">${escapeHtml(todo.text)}</div>
+                    <div style="font-size:11px;color:var(--ink-3);cursor:pointer;" onclick="enterWorkspace('${task.id}')">${escapeHtml(task.id)} · ${escapeHtml(task.title)}</div>
+                  </div>
+                </div>
+              `).join('') : '<div style="color:var(--ink-3);font-size:12.5px;padding:18px 0;text-align:center;">所有活跃任务均无积压待办 🎉</div>'}
+            </div>
+          </div>
+
+          <div class="bento-card">
+            <div class="bento-title">
+              <span>💡 灵感孵化池 & 🏁 待闭环雷达</span>
+            </div>
+            <div class="bento-list">
+              ${openIdeas.slice(0, 5).map((t) => `
+                <div class="focus-row" onclick="enterWorkspace('${t.id}')" style="border-left:3px solid var(--ochre);">
+                  <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px;">
+                    <span style="color:var(--ochre);font-weight:600;">💡 待孵化 Idea</span>
+                    <span class="id-badge">${escapeHtml(t.id)}</span>
+                  </div>
+                  <div style="font-weight:600;font-size:13px;">${escapeHtml(t.title)}</div>
+                  <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">关键结论 ${(t.conclusions || []).length} 条 · 参考 ${(t.references || []).length} 条</div>
+                </div>
+              `).join('')}
+              ${pendingClosure.slice(0, 4).map((t) => `
+                <div class="focus-row" onclick="enterWorkspace('${t.id}')" style="border-left:3px solid var(--pine);">
+                  <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px;">
+                    <span style="color:var(--pine);font-weight:600;">🏁 高进度待闭环 (${t.progress}%)</span>
+                    <span class="id-badge">${escapeHtml(t.id)}</span>
+                  </div>
+                  <div style="font-weight:600;font-size:13px;">${escapeHtml(t.title)}</div>
+                </div>
+              `).join('')}
+              ${(!openIdeas.length && !pendingClosure.length) ? '<div style="color:var(--ink-3);font-size:12.5px;padding:18px 0;text-align:center;">暂无待孵化 Idea 或高进度待闭环任务</div>' : ''}
+            </div>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h3>📋 全部任务看板与列表</h3>
+          <span class="section-sub">支持按状态、父目录、标签与关键词组合筛选</span>
+        </div>
+      `;
+    }
+
+    async function quickToggleDashboardTodo(taskId, todoId) {
+      const task = state.tasks.find((t) => t.id === taskId);
+      if (!task) return;
+      const nextTodos = (task.todos || []).map((td) => td.id === todoId ? { ...td, done: true } : td);
+      await api(`/api/tasks/${encodeURIComponent(taskId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ todos: nextTodos })
+      });
+      showToast('已完成待办');
+      await loadAll();
+    }
+
+    function renderParentFilter() {
+      const select = document.getElementById('parent-filter');
+      const relevantParents = state.parents.filter((p) => selectedCategory === 'ALL' || p.category === selectedCategory);
+      select.innerHTML = '<option value="ALL">全部父目录</option><option value="">（仅根目录任务）</option>' +
+        relevantParents.map((p) => `<option value="${escapeHtml(p.dirName)}">📂 ${escapeHtml(p.name)}</option>`).join('');
+      select.value = selectedParent;
+
+      const strip = document.getElementById('parents-strip');
+      if (!relevantParents.length) {
+        strip.innerHTML = '';
+      } else {
+        strip.innerHTML = '<span style="font-size:12px;color:var(--ink-3);">父目录汇总：</span>' +
+          `<span class="parent-chip ${selectedParent === 'ALL' ? 'active' : ''}" onclick="selectParent('ALL')">全部</span>` +
+          relevantParents.map((p) => {
+            const cnt = state.tasks.filter((t) => t.parentDir === p.dirName && (selectedCategory === 'ALL' || t.category === selectedCategory)).length;
+            return `<span class="parent-chip ${selectedParent === p.dirName ? 'active' : ''}" onclick="selectParent('${escapeHtml(p.dirName)}')">📂 ${escapeHtml(p.name)} (${cnt})</span>`;
+          }).join('');
+      }
+    }
+
+    function getFilteredTasks() {
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      return state.tasks.filter((t) => {
+        if (selectedCategory !== 'ALL' && t.category !== selectedCategory) return false;
+        if (selectedStatus !== 'ALL' && t.status !== selectedStatus) return false;
+        if (selectedTag && !(t.tags || []).includes(selectedTag)) return false;
+        if (selectedParent !== 'ALL' && (t.parentDir || '') !== selectedParent) return false;
+        if (q) {
+          const hay = `${t.id} ${t.title} ${t.goal} ${(t.tags || []).join(' ')} ${t.parentDir || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderTasksBoard() {
+      const tasks = getFilteredTasks();
+      const container = document.getElementById('tasks-container');
+      if (currentView === 'kanban') {
+        const cols = ['todo', 'in_progress', 'done', 'archived'];
+        container.innerHTML = `<div class="kanban">${cols.map((st) => {
+          const colTasks = tasks.filter((t) => t.status === st);
+          return `
+            <div class="kanban-col">
+              <div class="kanban-col-header">
+                <span>${STATUS_MAP[st]}</span>
+                <span class="nav-count">${colTasks.length}</span>
+              </div>
+              ${colTasks.length ? colTasks.map(renderTaskCard).join('') : '<div style="text-align:center;padding:24px 8px;color:var(--ink-3);font-size:12px;">暂无任务</div>'}
+            </div>
+          `;
+        }).join('')}</div>`;
+      } else {
+        if (!tasks.length) {
+          container.innerHTML = '<div style="text-align:center;padding:36px;color:var(--ink-3);">暂无符合条件的任务</div>';
+          return;
+        }
+        container.innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>编码</th><th>标题</th><th>分类</th><th>状态</th><th>进度</th><th>结论/闭环</th><th>转化/来源</th><th>标签</th></tr>
+              </thead>
+              <tbody>
+                ${tasks.map((t) => {
+                  const cat = getCategoryMeta(t.category);
+                  const cDone = (t.closure || []).filter((c) => c.done).length;
+                  const cAll = (t.closure || []).length;
+                  const linkText = t.promotedToTaskId ? `→ ${t.promotedToTaskId}` : (t.sourceTaskId ? `← ${t.sourceTaskId}` : '-');
+                  return `
+                    <tr class="clickable" onclick="enterWorkspace('${t.id}')">
+                      <td><span class="id-badge">${escapeHtml(t.id)}</span></td>
+                      <td style="font-weight:600;">${escapeHtml(t.title)}</td>
+                      <td>${cat.icon} ${cat.name}</td>
+                      <td><span class="status-badge status-${t.status}">${STATUS_MAP[t.status]}</span></td>
+                      <td style="font-family:var(--font-mono);">${t.progress || 0}%</td>
+                      <td style="font-family:var(--font-mono);">💎 ${(t.conclusions || []).length} · ✅ ${cDone}/${cAll}</td>
+                      <td style="font-family:var(--font-mono);font-size:11.5px;color:var(--cobalt);">${escapeHtml(linkText)}</td>
+                      <td>${(t.tags || []).map((tag) => `<span class="mini-tag">#${escapeHtml(tag)}</span>`).join(' ')}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+    }
+
+    function renderTaskCard(t) {
+      const cat = getCategoryMeta(t.category);
+      const tDone = (t.todos || []).filter((x) => x.done).length;
+      const tAll = (t.todos || []).length;
+      const cDone = (t.closure || []).filter((x) => x.done).length;
+      const cAll = (t.closure || []).length;
+      return `
+        <div class="task-card" onclick="enterWorkspace('${t.id}')">
+          <div class="task-card-top">
+            <span class="id-badge">${escapeHtml(t.id)}</span>
+            <span style="font-size:11px;color:var(--ink-2);">${cat.icon} ${cat.name}</span>
+          </div>
+          <div class="task-title">${escapeHtml(t.title)}</div>
+          ${t.parentDir ? `<div style="font-size:11px;color:var(--cobalt);margin-bottom:4px;">📂 ${escapeHtml(t.parentDir)}</div>` : ''}
+          ${t.promotedToTaskId ? `<div style="font-size:11px;color:var(--pine);margin-bottom:4px;">🚀 已转为 ${escapeHtml(t.promotedToTaskId)}</div>` : ''}
+          ${t.goal ? `<div class="task-goal">${escapeHtml(t.goal)}</div>` : ''}
+          <div class="progress-bar"><div class="progress-fill ${t.status === 'done' ? 'done' : ''}" style="width:${t.progress || 0}%"></div></div>
+          <div class="task-meta">
+            <span>${t.progress || 0}%</span>
+            <span>💎 ${(t.conclusions || []).length} · 待办 ${tDone}/${tAll} · 闭环 ${cDone}/${cAll}</span>
+          </div>
+          ${(t.tags || []).length ? `<div class="mini-tags">${t.tags.map((tag) => `<span class="mini-tag">#${escapeHtml(tag)}</span>`).join('')}</div>` : ''}
+        </div>
+      `;
+    }
+
+    function selectCategory(catDir) {
+      selectedCategory = catDir;
+      selectedParent = 'ALL';
+      const titleEl = document.getElementById('page-title');
+      if (catDir === 'ALL') titleEl.textContent = '◈ 工作台总览';
+      else if (catDir === '__PERSONAL__') titleEl.textContent = '✦ 个人看板（00_个人看板）';
+      else if (catDir === '__WORKBENCH_3D__') titleEl.textContent = '🏛️ 3D 个人工作台空间';
+      else if (catDir === '__TOOLS__') titleEl.textContent = '🛠️ 共享工具库（10_工具目录）';
+      else if (catDir === '__ASSETS__') titleEl.textContent = '🎨 素材中心（11_素材中心）';
+      else {
+        const meta = getCategoryMeta(catDir);
+        titleEl.textContent = `${meta.icon} ${meta.name}`;
+      }
+      renderSidebar();
+      renderDashboard();
+    }
+
+    function selectStatus(st) {
+      selectedStatus = st;
+      document.querySelectorAll('#status-pills .pill').forEach((el) => el.classList.toggle('active', el.dataset.status === st));
+      renderTasksBoard();
+    }
+
+    function toggleTag(tag) {
+      selectedTag = selectedTag === tag ? '' : tag;
+      renderSidebar();
+      renderTasksBoard();
+    }
+
+    function selectParent(p) {
+      selectedParent = p;
+      renderParentFilter();
+      renderTasksBoard();
+    }
+
+    function setView(v) {
+      currentView = v;
+      document.getElementById('btn-view-kanban').classList.toggle('btn-primary', v === 'kanban');
+      document.getElementById('btn-view-list').classList.toggle('btn-primary', v === 'list');
+      renderTasksBoard();
+    }
+
+    // ==================== FULL-PAGE TASK WORKSPACE ====================
+    function handleHashRoute() {
+      const m = location.hash.match(/^#\/task\/(.+)$/);
+      if (m) {
+        const id = decodeURIComponent(m[1]);
+        if (!activeTask || activeTask.id !== id) enterWorkspace(id, false);
+      } else if (activeTask) {
+        exitWorkspace(false);
+      }
+    }
+    window.addEventListener('hashchange', handleHashRoute);
+
+    async function enterWorkspace(taskId, pushHash = true) {
+      const found = state.tasks.find((t) => t.id === taskId);
+      if (!found) return;
+      activeTask = found;
+      if (pushHash) location.hash = `#/task/${encodeURIComponent(taskId)}`;
+
+      document.getElementById('app-dashboard').style.display = 'none';
+      document.getElementById('app-workspace').classList.add('active');
+      document.getElementById('ws-error').style.display = 'none';
+
+      const cat = getCategoryMeta(activeTask.category);
+      document.getElementById('ws-id').textContent = activeTask.id;
+      const catBadge = document.getElementById('ws-cat-badge');
+      catBadge.textContent = `${cat.icon} ${cat.name}`;
+      catBadge.className = `status-badge status-${activeTask.status}`;
+      document.getElementById('ws-title').value = activeTask.title;
+      document.getElementById('ws-status').value = activeTask.status;
+      document.getElementById('ws-progress').value = activeTask.progress || 0;
+      document.getElementById('ws-progress-label').textContent = (activeTask.progress || 0) + '%';
+      document.getElementById('ws-tags').value = (activeTask.tags || []).join(', ');
+      document.getElementById('ws-goal').value = activeTask.goal || '';
+      document.getElementById('ws-closure-summary').value = activeTask.closureSummary || '';
+
+      const pSel = document.getElementById('ws-parent');
+      const catParents = state.parents.filter((p) => p.category === activeTask.category);
+      pSel.innerHTML = '<option value="">（分类根目录）</option>' +
+        catParents.map((p) => `<option value="${escapeHtml(p.dirName)}">📂 ${escapeHtml(p.name)}</option>`).join('');
+      pSel.value = activeTask.parentDir || '';
+
+      // Promote / Source status badge
+      const promEl = document.getElementById('ws-promote-badge');
+      if (activeTask.promotedToTaskId) {
+        promEl.innerHTML = `<button class="btn btn-xs btn-pine" onclick="enterWorkspace('${escapeHtml(activeTask.promotedToTaskId)}')">✅ 已转为 ${escapeHtml(activeTask.promotedToTaskId)} ↗</button>`;
+      } else if (activeTask.sourceTaskId) {
+        promEl.innerHTML = `<button class="btn btn-xs btn-ochre" onclick="enterWorkspace('${escapeHtml(activeTask.sourceTaskId)}')">🔗 源自 ${escapeHtml(activeTask.sourceTaskId)} ↗</button>`;
+      } else if (activeTask.prefix === 'IDEA') {
+        promEl.innerHTML = `<button class="btn btn-xs btn-ochre" onclick="openPromoteModal()">🚀 尚未转为任务 · 点击转化</button>`;
+      } else {
+        promEl.innerHTML = '';
+      }
+
+      wsTodos = (activeTask.todos || []).map((t) => ({ ...t }));
+      wsClosure = (activeTask.closure || []).map((c) => ({ ...c }));
+      wsConclusions = (activeTask.conclusions || []).map((c) => ({ ...c }));
+      wsReferences = (activeTask.references || []).map((r) => ({ ...r }));
+
+      renderWsLeftLists();
+      renderWsConclusions();
+
+      // Quick prompts for this category
+      document.getElementById('ai-prompts').innerHTML = (cat.quickPrompts || []).map((p) =>
+        `<span class="prompt-chip" onclick="useQuickPrompt('${escapeHtml(p)}')">${escapeHtml(p.slice(0, 18))}${p.length > 18 ? '…' : ''}</span>`
+      ).join('');
+
+      // Load files, chat, and ledger (if WLTH)
+      await Promise.all([
+        loadWsFiles(),
+        loadWsChat(),
+        activeTask.prefix === 'WLTH' ? loadWsLedger() : Promise.resolve()
+      ]);
+
+      // Default tab per category
+      if (activeTask.prefix === 'WLTH') wsActiveTab = '__LEDGER__';
+      else wsActiveTab = (cat.subfolders && cat.subfolders[0]) || '__REFS__';
+      wsActiveFile = null;
+      renderWsTabs();
+      renderWsStage();
+
+      // Mount V2 plugin task workspace slot if registered for this category
+      if (window.WP?.plugins) {
+        await window.WP.plugins.mountTaskWorkspace(activeTask);
+      }
+      if (window.IdeaBrainstorm) {
+        window.IdeaBrainstorm.syncWithActiveWorkspace(activeTask.id);
+      }
+      syncWsLayoutButtons();
+    }
+
+    function exitWorkspace(clearHash = true) {
+      toggleBrowserFullscreen(false);
+      toggleWsAiFullscreen(false);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      if (window.WP?.plugins) window.WP.plugins.unmountTaskWorkspace();
+      activeTask = null;
+      if (window.IdeaBrainstorm) {
+        window.IdeaBrainstorm.syncWithActiveWorkspace('__GLOBAL__');
+      }
+      document.getElementById('app-workspace').classList.remove('active');
+      document.getElementById('app-dashboard').style.display = 'flex';
+      if (clearHash && location.hash.startsWith('#/task/')) history.replaceState(null, '', '#');
+      loadAll();
+    }
+
+    function syncWsLayoutButtons() {
+      const ws = document.getElementById('app-workspace');
+      const body = document.getElementById('ws-body');
+      const btnLeft = document.getElementById('btn-ws-left');
+      const btnRight = document.getElementById('btn-ws-right');
+      const btnFull = document.getElementById('btn-fullscreen');
+      const btnAiFull = document.getElementById('btn-ws-ai-full');
+      if (body) {
+        const leftHidden = body.classList.contains('hide-left');
+        const rightHidden = body.classList.contains('hide-right');
+        if (btnLeft) {
+          btnLeft.classList.toggle('ws-pane-btn-active', !leftHidden);
+          btnLeft.title = leftHidden ? '展开左侧控制栏' : '收起左侧控制栏';
+        }
+        if (btnRight) {
+          btnRight.classList.toggle('ws-pane-btn-active', !rightHidden);
+          btnRight.title = rightHidden ? '展开右侧 AI 面板' : '收起右侧 AI 面板';
+        }
+      }
+      if (ws) {
+        const isFocusFull = ws.classList.contains('ws-focus-fullscreen');
+        const isAiFull = ws.classList.contains('ws-ai-fullscreen');
+        if (btnFull) btnFull.textContent = isFocusFull ? '✕ 退出全屏' : '⛶ 浏览器全屏';
+        if (btnAiFull) {
+          btnAiFull.textContent = isAiFull ? '🗗' : '⛶';
+          btnAiFull.title = isAiFull ? '还原 AI 对话框' : 'AI 对话框全屏';
+        }
+      }
+    }
+
+    function toggleWsPane(side, forceHide) {
+      const ws = document.getElementById('app-workspace');
+      const body = document.getElementById('ws-body');
+      if (!body) return;
+      const cls = side === 'left' ? 'hide-left' : 'hide-right';
+      const willHide = typeof forceHide === 'boolean' ? forceHide : !body.classList.contains(cls);
+      if (!willHide && ws && ws.classList.contains('ws-focus-fullscreen')) {
+        ws.classList.remove('ws-focus-fullscreen');
+      }
+      if (side === 'right' && willHide && ws && ws.classList.contains('ws-ai-fullscreen')) {
+        ws.classList.remove('ws-ai-fullscreen');
+      }
+      body.classList.toggle(cls, willHide);
+      syncWsLayoutButtons();
+    }
+
+    function toggleWsAiFullscreen(force) {
+      const ws = document.getElementById('app-workspace');
+      const body = document.getElementById('ws-body');
+      if (!ws) return;
+      const next = typeof force === 'boolean' ? force : !ws.classList.contains('ws-ai-fullscreen');
+      if (next) {
+        ws.classList.remove('ws-focus-fullscreen');
+        if (body) body.classList.remove('hide-right');
+      }
+      ws.classList.toggle('ws-ai-fullscreen', next);
+      syncWsLayoutButtons();
+    }
+
+    function toggleBrowserFullscreen(force) {
+      const ws = document.getElementById('app-workspace');
+      if (!ws) return;
+      const next = typeof force === 'boolean' ? force : !ws.classList.contains('ws-focus-fullscreen');
+      if (next) ws.classList.remove('ws-ai-fullscreen');
+      ws.classList.toggle('ws-focus-fullscreen', next);
+      syncWsLayoutButtons();
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const ws = document.getElementById('app-workspace');
+      if (!ws || !ws.classList.contains('active')) return;
+      const tag = (document.activeElement?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (ws.classList.contains('ws-ai-fullscreen')) {
+        toggleWsAiFullscreen(false);
+      } else if (ws.classList.contains('ws-focus-fullscreen')) {
+        toggleBrowserFullscreen(false);
+      }
+    });
+
+    function markDirty() {}
+
+    function renderWsLeftLists() {
+      document.getElementById('ws-todos-list').innerHTML = wsTodos.map((t, idx) => `
+        <div class="check-row ${t.done ? 'done' : ''}">
+          <input type="checkbox" ${t.done ? 'checked' : ''} onchange="wsTodos[${idx}].done=this.checked;renderWsLeftLists();" />
+          <span>${escapeHtml(t.text)}</span>
+          <button class="btn btn-xs btn-ghost" onclick="wsTodos.splice(${idx},1);renderWsLeftLists();">✕</button>
+        </div>
+      `).join('');
+      document.getElementById('ws-todo-count').textContent = `${wsTodos.filter((t) => t.done).length}/${wsTodos.length}`;
+
+      document.getElementById('ws-closure-list').innerHTML = wsClosure.map((c, idx) => `
+        <div class="check-row ${c.done ? 'done' : ''}">
+          <input type="checkbox" ${c.done ? 'checked' : ''} onchange="wsClosure[${idx}].done=this.checked;renderWsLeftLists();" />
+          <span>${escapeHtml(c.text)}</span>
+          <button class="btn btn-xs btn-ghost" onclick="wsClosure.splice(${idx},1);renderWsLeftLists();">✕</button>
+        </div>
+      `).join('');
+      const cDone = wsClosure.filter((c) => c.done).length;
+      document.getElementById('ws-closure-count').textContent = `${cDone}/${wsClosure.length}`;
+      const card = document.getElementById('ws-closure-card');
+      card.style.borderColor = (wsClosure.length > 0 && cDone === wsClosure.length) ? 'var(--pine)' : '#c5dcf3';
+    }
+
+    function addWsTodo() {
+      const inp = document.getElementById('ws-new-todo');
+      if (!inp.value.trim()) return;
+      wsTodos.push({ id: 't' + Date.now(), text: inp.value.trim(), done: false });
+      inp.value = '';
+      renderWsLeftLists();
+    }
+
+    function addWsClosure() {
+      const inp = document.getElementById('ws-new-closure');
+      if (!inp.value.trim()) return;
+      wsClosure.push({ id: 'c' + Date.now(), text: inp.value.trim(), done: false });
+      inp.value = '';
+      renderWsLeftLists();
+    }
+
+    function renderWsConclusions() {
+      document.getElementById('ws-conclusions-count').textContent = `${wsConclusions.length} 条`;
+      const el = document.getElementById('ws-conclusions-list');
+      if (!wsConclusions.length) {
+        el.innerHTML = '<div style="font-size:12px;color:var(--ink-3);margin-bottom:4px;">暂无关键结论，可在此记录或在右侧 AI 对话中一键提炼沉淀。</div>';
+        return;
+      }
+      el.innerHTML = wsConclusions.map((c, idx) => `
+        <div class="conclusion-item">
+          <span><strong>${idx + 1}.</strong> ${escapeHtml(c.text)}</span>
+          <button class="btn btn-xs btn-ghost" onclick="wsConclusions.splice(${idx},1);renderWsConclusions();saveWorkspace(null,true);">✕</button>
+        </div>
+      `).join('');
+    }
+
+    async function addWsConclusion(customText = null) {
+      const inp = document.getElementById('ws-new-conclusion');
+      const text = (customText !== null ? customText : inp.value).trim();
+      if (!text) return;
+      wsConclusions.push({ id: 'k' + Date.now(), text, createdAt: new Date().toISOString() });
+      if (customText === null) inp.value = '';
+      renderWsConclusions();
+      await saveWorkspace(null, true);
+    }
+
+    async function saveWorkspace(forceStatus = null, silent = false) {
+      if (!activeTask) return;
+      const errEl = document.getElementById('ws-error');
+      errEl.style.display = 'none';
+      const payload = {
+        title: document.getElementById('ws-title').value,
+        status: forceStatus || document.getElementById('ws-status').value,
+        parentDir: document.getElementById('ws-parent').value,
+        progress: Number(document.getElementById('ws-progress').value),
+        tags: document.getElementById('ws-tags').value.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+        goal: document.getElementById('ws-goal').value,
+        todos: wsTodos,
+        conclusions: wsConclusions,
+        references: wsReferences,
+        closure: wsClosure,
+        closureSummary: document.getElementById('ws-closure-summary').value
+      };
+      try {
+        const res = await api(`/api/tasks/${encodeURIComponent(activeTask.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload)
+        });
+        activeTask = res.task;
+        document.getElementById('ws-status').value = activeTask.status;
+        document.getElementById('ws-progress').value = activeTask.progress || 0;
+        document.getElementById('ws-progress-label').textContent = (activeTask.progress || 0) + '%';
+        const cat = getCategoryMeta(activeTask.category);
+        const catBadge = document.getElementById('ws-cat-badge');
+        catBadge.className = `status-badge status-${activeTask.status}`;
+        catBadge.textContent = `${cat.icon} ${cat.name}`;
+        if (!silent) showToast('已保存并同步 README.md 与 CONTEXT.md');
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.style.display = 'block';
+      }
+    }
+
+    async function completeWsClosure() {
+      await saveWorkspace('done');
+    }
+
+    async function deleteCurrentTask() {
+      if (!activeTask) return;
+      if (!confirm(`确定永久删除任务 ${activeTask.id}（${activeTask.title}）及其本地文件夹吗？`)) return;
+      await api(`/api/tasks/${encodeURIComponent(activeTask.id)}`, { method: 'DELETE' });
+      showToast('任务已删除');
+      exitWorkspace();
+    }
+
+    async function openCurrentTaskFolder() {
+      if (!activeTask) return;
+      try {
+        const res = await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/open`, { method: 'POST' });
+        showToast(`已打开文件夹：${res.path}`);
+      } catch (err) {
+        alert('打开失败：' + err.message);
+      }
+    }
+
+    async function openRootFolder() {
+      try {
+        const res = await api('/api/open-root', { method: 'POST' });
+        showToast(`已打开根目录：${res.path}`);
+      } catch (err) {
+        alert('打开失败：' + err.message);
+      }
+    }
+
+    // ==================== FILES, DRAFTS, REFERENCES, LEDGER ====================
+    async function loadWsFiles() {
+      if (!activeTask) return;
+      wsFiles = await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/files`);
+    }
+
+    function renderWsTabs() {
+      const cat = getCategoryMeta(activeTask.category);
+      const tabs = [];
+      if (activeTask.prefix === 'WLTH') tabs.push({ id: '__LEDGER__', label: '💰 每日账单流水' });
+      for (const sub of (cat.subfolders || [])) {
+        const cnt = wsFiles.files.filter((f) => f.folder === sub || f.relPath.startsWith(sub + '/')).length;
+        tabs.push({ id: sub, label: `📁 ${sub} (${cnt})` });
+      }
+      tabs.push({ id: '__REFS__', label: `🔗 参考来源 (${wsReferences.length})` });
+      tabs.push({ id: '__ALL_FILES__', label: `🗂️ 全部文件 (${wsFiles.files.length})` });
+
+      document.getElementById('ws-tabs').innerHTML = tabs.map((t) =>
+        `<button class="ws-tab ${wsActiveTab === t.id ? 'active' : ''}" onclick="switchWsTab('${escapeHtml(t.id)}')">${escapeHtml(t.label)}</button>`
+      ).join('');
+    }
+
+    function switchWsTab(tabId) {
+      wsActiveTab = tabId;
+      wsActiveFile = null;
+      renderWsTabs();
+      renderWsStage();
+    }
+
+    async function renderWsStage() {
+      const stage = document.getElementById('ws-stage');
+
+      // 1. Wealth Ledger Tab
+      if (wsActiveTab === '__LEDGER__') {
+        const today = new Date().toISOString().slice(0, 10);
+        stage.innerHTML = `
+          <div style="flex:1;padding:18px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;">
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;">
+              <div class="panel-card"><div style="font-size:12px;color:var(--ink-3);">总收入</div><div style="font-family:var(--font-display);font-size:22px;font-weight:700;color:var(--pine);">+${wsLedger.summary.totalIncome.toFixed(2)}</div></div>
+              <div class="panel-card"><div style="font-size:12px;color:var(--ink-3);">总支出</div><div style="font-family:var(--font-display);font-size:22px;font-weight:700;color:var(--danger);">-${wsLedger.summary.totalExpense.toFixed(2)}</div></div>
+              <div class="panel-card"><div style="font-size:12px;color:var(--ink-3);">当前结余</div><div style="font-family:var(--font-display);font-size:22px;font-weight:700;">${wsLedger.summary.balance.toFixed(2)}</div></div>
+            </div>
+            <div style="display:grid;grid-template-columns:130px 90px 110px 100px 1fr auto;gap:8px;">
+              <input type="date" class="input" id="l-date" value="${today}" />
+              <select class="select" id="l-type"><option value="expense">支出</option><option value="income">收入</option></select>
+              <input type="text" class="input" id="l-cat" value="日常" placeholder="分类" />
+              <input type="number" class="input" id="l-amount" step="0.01" placeholder="金额" />
+              <input type="text" class="input" id="l-note" placeholder="备注说明..." />
+              <button class="btn btn-primary" onclick="addLedgerEntry()">＋ 记一笔</button>
+            </div>
+            <div class="table-wrap" style="flex:1;overflow-y:auto;">
+              <table>
+                <thead><tr><th>日期</th><th>类型</th><th>分类</th><th>金额</th><th>备注</th></tr></thead>
+                <tbody>
+                  ${wsLedger.entries.length ? wsLedger.entries.map((e) => `
+                    <tr>
+                      <td style="font-family:var(--font-mono);">${escapeHtml(e.date)}</td>
+                      <td>${e.type === 'income' ? '收入' : '支出'}</td>
+                      <td>${escapeHtml(e.category)}</td>
+                      <td style="font-family:var(--font-mono);font-weight:600;color:${e.type === 'income' ? 'var(--pine)' : 'var(--danger)'}">${e.type === 'income' ? '+' : '-'}${e.amount.toFixed(2)}</td>
+                      <td>${escapeHtml(e.note)}</td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--ink-3);padding:24px;">暂无账单记录</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // 2. Reference Links Tab
+      if (wsActiveTab === '__REFS__') {
+        stage.innerHTML = `
+          <div style="flex:1;padding:18px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;">
+            <div style="display:grid;grid-template-columns:1fr 1.4fr 1.2fr auto;gap:8px;">
+              <input type="text" class="input" id="ref-title" placeholder="来源标题（如 竞品分析文章）" />
+              <input type="text" class="input" id="ref-url" placeholder="链接 URL（https://...）或本地路径" />
+              <input type="text" class="input" id="ref-note" placeholder="摘录要点 / 启发..." />
+              <button class="btn btn-primary" onclick="addWsReference()">＋ 添加来源</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              ${wsReferences.length ? wsReferences.map((r, idx) => `
+                <div class="panel-card" style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-weight:600;font-size:14px;">
+                      ${/^https?:\/\//i.test(r.url) ? `<a href="${escapeHtml(r.url)}" target="_blank" style="color:var(--cobalt);text-decoration:none;">🔗 ${escapeHtml(r.title || r.url)} ↗</a>` : `📎 ${escapeHtml(r.title || r.url)}`}
+                    </div>
+                    <div style="font-family:var(--font-mono);font-size:11.5px;color:var(--ink-3);margin-top:2px;word-break:break-all;">${escapeHtml(r.url)}</div>
+                    ${r.note ? `<div style="font-size:12.5px;color:var(--ink-2);margin-top:5px;">${escapeHtml(r.note)}</div>` : ''}
+                  </div>
+                  <button class="btn btn-xs btn-ghost" onclick="wsReferences.splice(${idx},1);renderWsTabs();renderWsStage();saveWorkspace(null,true);">删除</button>
+                </div>
+              `).join('') : '<div style="text-align:center;padding:42px;color:var(--ink-3);">暂无参考来源链接，可在上方添加网页、论文或视频链接。</div>'}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // 3. Folder / All Files Explorer + Inline Editor
+      const folderFilter = wsActiveTab === '__ALL_FILES__' ? '' : wsActiveTab;
+      const visibleFiles = wsFiles.files.filter((f) => {
+        if (!folderFilter) return true;
+        return f.folder === folderFilter || f.relPath.startsWith(folderFilter + '/');
+      });
+
+      if (!wsActiveFile && visibleFiles.length) {
+        wsActiveFile = visibleFiles.find((f) => f.isText) || visibleFiles[0];
+      }
+
+      stage.innerHTML = `
+        <div class="file-sidebar">
+          <div class="file-sidebar-top">
+            <button class="btn btn-xs btn-primary" style="flex:1;justify-content:center;" onclick="createNewMarkdownFile('${escapeHtml(folderFilter)}')">＋ 新建 MD</button>
+            <button class="btn btn-xs" onclick="triggerFileUpload('${escapeHtml(folderFilter)}')">⬆ 上传</button>
+            <input type="file" id="hidden-file-input" style="display:none;" multiple onchange="handleFileInputUpload(this.files,'${escapeHtml(folderFilter)}')" />
+          </div>
+          <div class="file-list">
+            ${visibleFiles.length ? visibleFiles.map((f) => `
+              <div class="file-item ${wsActiveFile && wsActiveFile.relPath === f.relPath ? 'active' : ''}" onclick="selectWsFile('${escapeHtml(f.relPath)}')">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${f.isImage ? '🖼️' : (f.isText ? '📄' : '📦')} ${escapeHtml(folderFilter ? f.name : f.relPath)}</span>
+              </div>
+            `).join('') : '<div style="padding:18px 8px;text-align:center;font-size:12px;color:var(--ink-3);">此目录暂无文件</div>'}
+          </div>
+          <div class="drop-zone" id="drop-zone"
+            ondragover="event.preventDefault();this.classList.add('dragover')"
+            ondragleave="this.classList.remove('dragover')"
+            ondrop="handleDropUpload(event,'${escapeHtml(folderFilter)}')"
+            onclick="triggerFileUpload('${escapeHtml(folderFilter)}')">
+            拖拽图片 / PDF / 素材到此处上传
+          </div>
+        </div>
+        <div class="editor-pane" id="editor-pane"></div>
+      `;
+
+      await renderEditorPane();
+    }
+
+    async function selectWsFile(relPath) {
+      wsActiveFile = wsFiles.files.find((f) => f.relPath === relPath) || null;
+      await renderWsStage();
+    }
+
+    async function renderEditorPane() {
+      const pane = document.getElementById('editor-pane');
+      if (!pane) return;
+      if (!wsActiveFile) {
+        pane.innerHTML = '<div style="flex:1;display:flex;align-items:center;justify-content:center;color:var(--ink-3);font-size:13px;">选择左侧文件查看或编辑，或点击「＋ 新建 MD」开始记录草稿</div>';
+        return;
+      }
+
+      if (wsActiveFile.isImage) {
+        const rawUrl = `/api/tasks/${encodeURIComponent(activeTask.id)}/file?path=${encodeURIComponent(wsActiveFile.relPath)}&raw=1`;
+        pane.innerHTML = `
+          <div class="editor-toolbar">
+            <span style="font-family:var(--font-mono);">${escapeHtml(wsActiveFile.relPath)}</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-xs" onclick="openTaskSpecificFile('${escapeHtml(wsActiveFile.relPath)}')">系统打开</button>
+              <button class="btn btn-xs btn-danger" onclick="deleteTaskFile('${escapeHtml(wsActiveFile.relPath)}')">删除</button>
+            </div>
+          </div>
+          <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;background:var(--surface-warm);">
+            <img src="${rawUrl}" style="max-width:100%;max-height:100%;border-radius:8px;box-shadow:var(--shadow-sm);" />
+          </div>
+        `;
+        return;
+      }
+
+      if (!wsActiveFile.isText) {
+        pane.innerHTML = `
+          <div class="editor-toolbar">
+            <span style="font-family:var(--font-mono);">${escapeHtml(wsActiveFile.relPath)}</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-xs btn-primary" onclick="openTaskSpecificFile('${escapeHtml(wsActiveFile.relPath)}')">用系统默认程序打开</button>
+              <button class="btn btn-xs btn-danger" onclick="deleteTaskFile('${escapeHtml(wsActiveFile.relPath)}')">删除</button>
+            </div>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--ink-2);">
+            <div style="font-size:40px;">📦</div>
+            <div>${escapeHtml(wsActiveFile.name)} (${(wsActiveFile.size / 1024).toFixed(1)} KB)</div>
+            <button class="btn btn-primary" onclick="openTaskSpecificFile('${escapeHtml(wsActiveFile.relPath)}')">在本地打开此文件</button>
+          </div>
+        `;
+        return;
+      }
+
+      const fileData = await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/file?path=${encodeURIComponent(wsActiveFile.relPath)}`);
+      pane.innerHTML = `
+        <div class="editor-toolbar">
+          <span style="font-family:var(--font-mono);font-weight:600;">${escapeHtml(wsActiveFile.relPath)}</span>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-xs btn-primary" onclick="saveActiveFile()">💾 保存文档 (Ctrl+S)</button>
+            <button class="btn btn-xs" onclick="openTaskSpecificFile('${escapeHtml(wsActiveFile.relPath)}')">外部打开</button>
+            <button class="btn btn-xs btn-danger" onclick="deleteTaskFile('${escapeHtml(wsActiveFile.relPath)}')">删除</button>
+          </div>
+        </div>
+        <textarea class="editor-textarea" id="file-editor-ta" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();saveActiveFile();}">${escapeHtml(fileData.content)}</textarea>
+      `;
+    }
+
+    async function saveActiveFile() {
+      if (!activeTask || !wsActiveFile) return;
+      const ta = document.getElementById('file-editor-ta');
+      if (!ta) return;
+      await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/file`, {
+        method: 'PUT',
+        body: JSON.stringify({ path: wsActiveFile.relPath, content: ta.value })
+      });
+      showToast(`已保存 ${wsActiveFile.name}`);
+    }
+
+    async function createNewMarkdownFile(folder) {
+      const name = prompt('请输入新 Markdown 文件名（无需输入 .md 后缀）：', '新草稿');
+      if (!name || !name.trim()) return;
+      const cleanName = name.trim().endsWith('.md') ? name.trim() : `${name.trim()}.md`;
+      const relPath = folder ? `${folder}/${cleanName}` : cleanName;
+      await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/file`, {
+        method: 'PUT',
+        body: JSON.stringify({ path: relPath, content: `# ${name.trim()}\n\n` })
+      });
+      await loadWsFiles();
+      wsActiveFile = wsFiles.files.find((f) => f.relPath === relPath) || null;
+      renderWsTabs();
+      await renderWsStage();
+      showToast(`已新建 ${cleanName}`);
+    }
+
+    async function deleteTaskFile(relPath) {
+      if (!confirm(`确定删除文件 ${relPath} 吗？`)) return;
+      await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/file?path=${encodeURIComponent(relPath)}`, { method: 'DELETE' });
+      wsActiveFile = null;
+      await loadWsFiles();
+      renderWsTabs();
+      await renderWsStage();
+      showToast('文件已删除');
+    }
+
+    async function openTaskSpecificFile(relPath) {
+      await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/open-file`, {
+        method: 'POST',
+        body: JSON.stringify({ path: relPath })
+      });
+    }
+
+    function triggerFileUpload(folder) {
+      const inp = document.getElementById('hidden-file-input');
+      if (inp) inp.click();
+    }
+
+    async function handleDropUpload(event, folder) {
+      event.preventDefault();
+      event.currentTarget.classList.remove('dragover');
+      await handleFileInputUpload(event.dataTransfer.files, folder);
+    }
+
+    async function handleFileInputUpload(fileList, folder) {
+      if (!fileList || !fileList.length || !activeTask) return;
+      for (const file of fileList) {
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/upload`, {
+          method: 'POST',
+          body: JSON.stringify({ folder, filename: file.name, base64 })
+        });
+      }
+      await loadWsFiles();
+      renderWsTabs();
+      await renderWsStage();
+      showToast(`已上传 ${fileList.length} 个文件`);
+    }
+
+    async function addWsReference() {
+      const title = document.getElementById('ref-title').value.trim();
+      const url = document.getElementById('ref-url').value.trim();
+      const note = document.getElementById('ref-note').value.trim();
+      if (!url && !title) return alert('请至少填写标题或链接');
+      wsReferences.push({ id: 'r' + Date.now(), title: title || url, url, note, createdAt: new Date().toISOString() });
+      renderWsTabs();
+      renderWsStage();
+      await saveWorkspace(null, true);
+      showToast('已添加参考来源');
+    }
+
+    async function loadWsLedger() {
+      if (!activeTask) return;
+      wsLedger = await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/ledger`);
+    }
+
+    async function addLedgerEntry() {
+      try {
+        await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/ledger`, {
+          method: 'POST',
+          body: JSON.stringify({
+            date: document.getElementById('l-date').value,
+            type: document.getElementById('l-type').value,
+            category: document.getElementById('l-cat').value,
+            amount: Number(document.getElementById('l-amount').value),
+            note: document.getElementById('l-note').value
+          })
+        });
+        await loadWsLedger();
+        renderWsStage();
+        showToast('已记入 ledger.csv');
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // ==================== AI CHAT & AGENT CONTEXT ====================
+    async function loadWsChat() {
+      if (!activeTask) return;
+      const data = await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/chat`);
+      wsChatHistory = data.history || [];
+      renderWsChat();
+    }
+
+    function renderWsChat() {
+      const box = document.getElementById('ai-messages');
+      if (!wsChatHistory.length) {
+        box.innerHTML = `
+          <div style="text-align:center;padding:28px 14px;color:var(--ink-3);font-size:12.5px;line-height:1.8;">
+            <div style="font-size:28px;margin-bottom:6px;">✦</div>
+            <div>在这里直接与 AI 发散探讨，系统会自动注入当前任务的目标、草稿、参考来源与关键结论。</div>
+            <div style="margin-top:8px;">也可点击下方 <strong>「📋 复制给 Antigravity」</strong>，在任意外部 Agent 聊天框无缝续聊。</div>
+          </div>
+        `;
+        return;
+      }
+      box.innerHTML = wsChatHistory.map((m, idx) => {
+        const opts = Array.isArray(m.options) ? m.options : [];
+        return `
+        <div class="msg msg-${m.role}">
+          <div>${m.role === 'assistant' ? renderMarkdown(m.content) : escapeHtml(m.content)}</div>
+          ${m.role === 'assistant' && opts.length ? `
+            <div class="ib-options">
+              ${opts.map((opt) => `<button class="btn btn-xs ib-opt-btn" onclick="sendAiChatPreset('${escapeHtml(opt).replace(/'/g, '&#39;')}')">${escapeHtml(opt)}</button>`).join('')}
+            </div>
+          ` : ''}
+          ${m.role === 'assistant' ? `
+            <div class="msg-actions">
+              <button class="btn btn-xs btn-ochre" onclick="pinMsgAsConclusion(${idx})">💎 存为关键结论</button>
+              <button class="btn btn-xs" onclick="appendMsgToDraft(${idx})">📝 追加到当前草稿</button>
+              ${m.draftPatch && window.IdeaBrainstorm ? `<button class="btn btn-xs btn-ochre" onclick="IdeaBrainstorm.applyDraftPatchToTask(activeTask.id, wsChatHistory[${idx}].draftPatch)">✨ 同步建议到任务</button>` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function useQuickPrompt(text) {
+      const inp = document.getElementById('ai-input');
+      inp.value = text;
+      inp.focus();
+    }
+
+    function sendAiChatPreset(text) {
+      const inp = document.getElementById('ai-input');
+      if (inp) inp.value = text;
+      sendAiChat();
+    }
+
+    async function sendAiChat() {
+      if (!activeTask) return;
+      const inp = document.getElementById('ai-input');
+      const message = inp.value.trim();
+      if (!message) return;
+      const btn = document.getElementById('btn-ai-send');
+      btn.disabled = true;
+      btn.textContent = '思考中...';
+      inp.value = '';
+
+      wsChatHistory.push({ role: 'user', content: message });
+      renderWsChat();
+
+      try {
+        const res = await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/chat`, {
+          method: 'POST',
+          body: JSON.stringify({
+            message,
+            grillMode: activeTask.prefix === 'IDEA',
+            parseUrls: true
+          })
+        });
+        wsChatHistory = res.history || [];
+        renderWsChat();
+        if (window.IdeaBrainstorm) {
+          window.IdeaBrainstorm.syncWithActiveWorkspace(activeTask.id);
+        }
+      } catch (err) {
+        wsChatHistory.pop();
+        renderWsChat();
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '发送对话 ↵';
+      }
+    }
+
+    async function clearTaskChat() {
+      if (!activeTask || !confirm('确定清空当前任务的 AI 对话记录吗？')) return;
+      await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/chat`, { method: 'DELETE' });
+      wsChatHistory = [];
+      renderWsChat();
+      showToast('对话记录已清空');
+    }
+
+    async function pinMsgAsConclusion(idx) {
+      const msg = wsChatHistory[idx];
+      if (!msg) return;
+      const snippet = prompt('编辑并确认要沉淀为「关键结论」的内容：', msg.content.slice(0, 220));
+      if (snippet && snippet.trim()) {
+        await addWsConclusion(snippet.trim());
+        showToast('已沉淀为关键结论');
+      }
+    }
+
+    async function appendMsgToDraft(idx) {
+      const msg = wsChatHistory[idx];
+      if (!msg || !activeTask) return;
+      const ta = document.getElementById('file-editor-ta');
+      if (ta && wsActiveFile && wsActiveFile.isText) {
+        ta.value += `\n\n---\n### AI 讨论摘录\n${msg.content}\n`;
+        await saveActiveFile();
+        showToast(`已追加到 ${wsActiveFile.name}`);
+      } else {
+        const cat = getCategoryMeta(activeTask.category);
+        const folder = (cat.subfolders && cat.subfolders[0]) || '';
+        const relPath = folder ? `${folder}/AI灵感摘录.md` : 'AI灵感摘录.md';
+        let existing = '';
+        try {
+          const prev = await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/file?path=${encodeURIComponent(relPath)}`);
+          existing = prev.content;
+        } catch {}
+        await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/file`, {
+          method: 'PUT',
+          body: JSON.stringify({ path: relPath, content: `${existing}\n\n---\n### AI 讨论摘录\n${msg.content}\n` })
+        });
+        await loadWsFiles();
+        renderWsTabs();
+        showToast(`已写入 ${relPath}`);
+      }
+    }
+
+    async function copyAgentContext() {
+      if (!activeTask) return;
+      const data = await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/context`);
+      try {
+        await navigator.clipboard.writeText(data.context);
+        showToast('已复制完整 Agent 上下文，可直接粘贴到 Antigravity 续聊！');
+      } catch {
+        prompt('请手动复制以下上下文：', data.context);
+      }
+    }
+
+    // ==================== MODALS: CREATE / PARENT / PROMOTE / AI CONFIG ====================
+    function openCreateModal(presetCat = null) {
+      const catSel = document.getElementById('c-category');
+      catSel.innerHTML = state.categories.map((c) => `<option value="${c.dir}">${c.icon} ${c.name} (${c.prefix})</option>`).join('');
+      if (presetCat) catSel.value = presetCat;
+      else if (selectedCategory !== 'ALL' && selectedCategory !== '__TOOLS__') catSel.value = selectedCategory;
+      document.getElementById('c-title').value = '';
+      document.getElementById('c-tags').value = selectedTag || '';
+      document.getElementById('c-goal').value = '';
+      document.getElementById('c-todos').value = '';
+      onCreateCategoryChange();
+      document.getElementById('create-modal').classList.add('open');
+      setTimeout(() => document.getElementById('c-title').focus(), 50);
+    }
+    function quickCreateIdea() { openCreateModal('01_idea记录'); }
+    function closeCreateModal() { document.getElementById('create-modal').classList.remove('open'); }
+
+    function onCreateCategoryChange() {
+      const catDir = document.getElementById('c-category').value;
+      const cat = getCategoryMeta(catDir);
+      const pSel = document.getElementById('c-parent');
+      const catParents = state.parents.filter((p) => p.category === catDir);
+      pSel.innerHTML = '<option value="">（分类根目录）</option>' +
+        catParents.map((p) => `<option value="${escapeHtml(p.dirName)}">📂 ${escapeHtml(p.name)}</option>`).join('');
+      document.getElementById('c-closure').value = (cat.defaultClosure || []).join('\n');
+      document.getElementById('c-subfolders-hint').textContent = `将自动初始化子目录：${(cat.subfolders || []).join(' / ')}`;
+    }
+
+    async function submitCreateTask() {
+      const title = document.getElementById('c-title').value.trim();
+      if (!title) return alert('请填写任务标题');
+      const payload = {
+        category: document.getElementById('c-category').value,
+        parentDir: document.getElementById('c-parent').value,
+        title,
+        tags: document.getElementById('c-tags').value.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+        goal: document.getElementById('c-goal').value,
+        todos: document.getElementById('c-todos').value.split('\n').map((s) => s.trim()).filter(Boolean),
+        closure: document.getElementById('c-closure').value.split('\n').map((s) => s.trim()).filter(Boolean)
+      };
+      try {
+        const res = await api('/api/tasks', { method: 'POST', body: JSON.stringify(payload) });
+        closeCreateModal();
+        showToast(`已创建任务 ${res.task.id}`);
+        await loadAll();
+        enterWorkspace(res.task.id);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function openParentModal() {
+      const catSel = document.getElementById('p-category');
+      catSel.innerHTML = state.categories.map((c) => `<option value="${c.dir}">${c.icon} ${c.name}</option>`).join('');
+      if (selectedCategory !== 'ALL' && selectedCategory !== '__TOOLS__') catSel.value = selectedCategory;
+      document.getElementById('p-name').value = '';
+      document.getElementById('p-desc').value = '';
+      document.getElementById('parent-modal').classList.add('open');
+    }
+    function closeParentModal() { document.getElementById('parent-modal').classList.remove('open'); }
+
+    async function submitCreateParent() {
+      const name = document.getElementById('p-name').value.trim();
+      if (!name) return alert('请填写父目录名称');
+      try {
+        await api('/api/parents', {
+          method: 'POST',
+          body: JSON.stringify({
+            category: document.getElementById('p-category').value,
+            name,
+            description: document.getElementById('p-desc').value
+          })
+        });
+        closeParentModal();
+        showToast(`已创建父目录：${name}`);
+        await loadAll();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function openPromoteModal() {
+      if (!activeTask) return;
+      const sel = document.getElementById('pr-category');
+      sel.innerHTML = state.categories
+        .filter((c) => c.dir !== '01_idea记录')
+        .map((c) => `<option value="${c.dir}">${c.icon} ${c.name} (${c.prefix})</option>`).join('');
+      document.getElementById('pr-title').value = activeTask.title;
+      document.getElementById('promote-modal').classList.add('open');
+    }
+    function closePromoteModal() { document.getElementById('promote-modal').classList.remove('open'); }
+
+    async function submitPromote() {
+      if (!activeTask) return;
+      try {
+        const res = await api(`/api/tasks/${encodeURIComponent(activeTask.id)}/promote`, {
+          method: 'POST',
+          body: JSON.stringify({
+            targetCategory: document.getElementById('pr-category').value,
+            title: document.getElementById('pr-title').value
+          })
+        });
+        closePromoteModal();
+        showToast(`已转化为「进行中」正式任务：${res.newTask.id}（原 Idea 已闭环）`);
+        await loadAll();
+        enterWorkspace(res.newTask.id);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    let _editingAiProfiles = {};
+
+    function renderAiProfileSelect(selectedId) {
+      const sel = document.getElementById('ai-cfg-profile');
+      if (!sel) return;
+      sel.innerHTML = Object.entries(_editingAiProfiles).map(([id, p]) => {
+        const ready = p.type === 'ollama' || Boolean(p.apiKey);
+        return `<option value="${escapeHtml(id)}">${escapeHtml(p.label || id)} [${ready ? '✓ 已就绪' : '未配 Key'}] (${escapeHtml(p.model || '')})</option>`;
+      }).join('');
+      sel.value = selectedId;
+    }
+
+    function loadAiProfileFields(profileId) {
+      const p = _editingAiProfiles[profileId] || { type: 'openai', baseUrl: '', apiKey: '', model: '' };
+      document.getElementById('ai-cfg-provider').value = p.type || 'openai';
+      document.getElementById('ai-cfg-url').value = p.baseUrl || '';
+      document.getElementById('ai-cfg-key').value = p.apiKey || '';
+      document.getElementById('ai-cfg-model').value = p.model || '';
+      renderAiModelSelect(p.model ? [p.model] : [], p.model || '');
+      if (p.type === 'ollama' || p.apiKey) {
+        fetchAiModels(true);
+      }
+    }
+
+    function renderAiModelSelect(models, currentModel) {
+      const sel = document.getElementById('ai-cfg-model-select');
+      if (!sel) return;
+      const list = Array.from(new Set([currentModel, ...(models || [])].filter(Boolean)));
+      sel.innerHTML = '<option value="">-- 选择服务商模型（或下方手动输入） --</option>' +
+        list.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+      if (currentModel && list.includes(currentModel)) sel.value = currentModel;
+    }
+
+    function onAiModelSelectChange() {
+      const val = document.getElementById('ai-cfg-model-select').value;
+      if (val) document.getElementById('ai-cfg-model').value = val;
+    }
+
+    async function fetchAiModels(silent = false) {
+      const btn = document.getElementById('btn-fetch-models');
+      if (btn) { btn.disabled = true; btn.textContent = '拉取中...'; }
+      try {
+        const res = await api('/api/ai/models', {
+          method: 'POST',
+          body: JSON.stringify({
+            profileId: document.getElementById('ai-cfg-profile')?.value || '',
+            provider: document.getElementById('ai-cfg-provider').value,
+            baseUrl: document.getElementById('ai-cfg-url').value.trim(),
+            apiKey: document.getElementById('ai-cfg-key').value.trim()
+          })
+        });
+        const currentModel = document.getElementById('ai-cfg-model').value.trim();
+        renderAiModelSelect(res.models || [], currentModel);
+        if (!silent) showToast(`已拉取 ${(res.models || []).length} 个可用模型`);
+      } catch (err) {
+        if (!silent) alert(err.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔄 拉取模型'; }
+      }
+    }
+
+    function openAiConfigModal() {
+      _editingAiProfiles = JSON.parse(JSON.stringify(aiConfig.providers || {}));
+      const activeId = aiConfig.activeProvider || 'openai';
+      if (!_editingAiProfiles[activeId]) {
+        _editingAiProfiles[activeId] = {
+          label: activeId,
+          type: aiConfig.provider || 'openai',
+          baseUrl: aiConfig.baseUrl || '',
+          apiKey: aiConfig.apiKey || '',
+          model: aiConfig.model || ''
+        };
+      }
+      renderAiProfileSelect(activeId);
+      _lastSelectedAiProfile = activeId;
+      loadAiProfileFields(activeId);
+      document.getElementById('ai-cfg-sys').value = aiConfig.systemPrompt || '';
+      document.getElementById('ai-config-modal').classList.add('open');
+      if (window.WP?.ai) window.WP.ai.renderCapabilitiesSection();
+    }
+    function closeAiConfigModal() { document.getElementById('ai-config-modal').classList.remove('open'); }
+
+    let _lastSelectedAiProfile = '';
+    function onAiProfileSelect() {
+      const sel = document.getElementById('ai-cfg-profile');
+      if (_lastSelectedAiProfile && _editingAiProfiles[_lastSelectedAiProfile]) {
+        _editingAiProfiles[_lastSelectedAiProfile].type = document.getElementById('ai-cfg-provider').value;
+        _editingAiProfiles[_lastSelectedAiProfile].baseUrl = document.getElementById('ai-cfg-url').value.trim();
+        _editingAiProfiles[_lastSelectedAiProfile].apiKey = document.getElementById('ai-cfg-key').value.trim();
+        _editingAiProfiles[_lastSelectedAiProfile].model = document.getElementById('ai-cfg-model').value.trim();
+      }
+      _lastSelectedAiProfile = sel.value;
+      loadAiProfileFields(sel.value);
+    }
+
+    function addCustomAiProfile() {
+      const id = prompt('请输入自定义厂商标识（如 claude / siliconflow / groq）：', '');
+      if (!id || !id.trim()) return;
+      const cleanId = id.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+      if (!_editingAiProfiles[cleanId]) {
+        _editingAiProfiles[cleanId] = {
+          label: id.trim(),
+          type: 'openai',
+          baseUrl: 'https://api.openai.com/v1',
+          apiKey: '',
+          model: 'gpt-4o-mini'
+        };
+      }
+      renderAiProfileSelect(cleanId);
+      _lastSelectedAiProfile = cleanId;
+      loadAiProfileFields(cleanId);
+    }
+
+    function onAiProviderChange() {
+      const p = document.getElementById('ai-cfg-provider').value;
+      const urlEl = document.getElementById('ai-cfg-url');
+      const modelEl = document.getElementById('ai-cfg-model');
+      if (p === 'gemini') {
+        if (!urlEl.value || urlEl.value.includes('openai') || urlEl.value.includes('11434')) urlEl.value = 'https://generativelanguage.googleapis.com/v1beta';
+        if (!modelEl.value || modelEl.value === 'gpt-4o-mini') modelEl.value = 'gemini-2.5-flash';
+      } else if (p === 'ollama') {
+        urlEl.value = 'http://127.0.0.1:11434';
+        modelEl.value = 'qwen2.5:7b';
+      } else {
+        if (!urlEl.value || urlEl.value.includes('googleapis') || urlEl.value.includes('11434')) urlEl.value = 'https://api.openai.com/v1';
+        if (!modelEl.value || modelEl.value.includes('gemini')) modelEl.value = 'gpt-4o-mini';
+      }
+    }
+
+    async function saveAiConfig() {
+      const activeId = document.getElementById('ai-cfg-profile').value || aiConfig.activeProvider || 'openai';
+      _editingAiProfiles[activeId] = {
+        ...(_editingAiProfiles[activeId] || { label: activeId }),
+        type: document.getElementById('ai-cfg-provider').value,
+        baseUrl: document.getElementById('ai-cfg-url').value.trim(),
+        apiKey: document.getElementById('ai-cfg-key').value.trim(),
+        model: document.getElementById('ai-cfg-model').value.trim()
+      };
+      const res = await api('/api/ai/config', {
+        method: 'POST',
+        body: JSON.stringify({
+          activeProvider: activeId,
+          providers: _editingAiProfiles,
+          systemPrompt: document.getElementById('ai-cfg-sys').value
+        })
+      });
+      aiConfig = res.config;
+      updateAiBadge();
+      closeAiConfigModal();
+      showToast(`已保存并切换为 ${aiConfig.providers?.[activeId]?.label || activeId} (${aiConfig.model})`);
+    }
+
+    setView('kanban');
+    window.addEventListener('DOMContentLoaded', () => loadAll());
+  </script>
+  <script src="/assets/core/legacy-loader.js"></script>
+  <script src="/assets/core/plugin-host.js"></script>
+  <script src="/assets/core/idea-brainstorm.js"></script>
+</body>
+</html>

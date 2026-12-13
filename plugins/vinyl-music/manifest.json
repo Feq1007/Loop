@@ -1,0 +1,16 @@
+{
+  "id": "vinyl-music",
+  "name": "黑胶音乐馆",
+  "version": "1.0.0",
+  "icon": "🎵",
+  "description": "拟真黑胶唱片机、本地音乐曲库（00_个人看板/music）与外部歌单链接收藏，支持切页不断流迷你黑胶条",
+  "categoryDir": "",
+  "personalTab": {
+    "id": "vinyl-music",
+    "label": "🎵 黑胶音乐馆",
+    "entry": "hub.js"
+  },
+  "server": "server.mjs",
+  "capabilities": [],
+  "tools": []
+}

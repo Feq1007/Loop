@@ -1,0 +1,4 @@
+{
+  "description": "Drop external .glb files into this folder and map slot id -> filename to hot-swap procedural heroes automatically.",
+  "slots": {}
+}

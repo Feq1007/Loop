@@ -1,0 +1,30 @@
+# Runtime & secret configs (NEVER commit API keys or cookies)
+.workplatform/
+config/.env
+.env
+.env.*
+*cookies*.txt
+.ai_config.json
+
+# Personal workspace data, media, and local tools (keep local only)
+00_个人看板/
+01_idea记录/
+02_阅读计划/
+03_视频制作/
+04_游戏制作/
+05_开发计划/
+06_个人成长/
+07_金融学习/
+08_财富记录/
+09_其他/
+10_工具目录/
+11_素材中心/
+
+# Dependencies, logs, and OS/editor artifacts
+node_modules/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

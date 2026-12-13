@@ -1,0 +1,13 @@
+{
+  "id": "workbench-3d",
+  "name": "3D 个人工作台空间",
+  "version": "1.0.0",
+  "icon": "🏛️",
+  "description": "基于 Three.js r187 WebGPU + TSL 的高精细 3D 剖面工作台微缩模型，支持 360° 环视、全屋光影与机械交互、拓扑质检与 WorkPlatform 联动",
+  "categoryDir": "__WORKBENCH_3D__",
+  "server": "server.mjs",
+  "hub": {
+    "entry": "hub.js",
+    "defaultMode": "hub"
+  }
+}

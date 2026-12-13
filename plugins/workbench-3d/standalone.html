@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D 个人工作台空间 · WorkPlatform Architectural Diorama</title>
+  <link rel="stylesheet" href="/plugins/workbench-3d/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/assets/three-r187/build/three.webgpu.js",
+        "three/webgpu": "/assets/three-r187/build/three.webgpu.js",
+        "three/tsl": "/assets/three-r187/build/three.tsl.js",
+        "three/addons/": "/assets/three-r187/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-root"></div>
+
+  <!-- Minimalist Loading Veil -->
+  <div id="boot-veil" class="boot-veil">
+    <div class="boot-card">
+      <div class="boot-eyebrow">THREE.JS r187 · WEBGPU + TSL · ARCHITECTURAL DIORAMA</div>
+      <div class="boot-title">正在构建高精细 3D 工作台模型</div>
+      <div class="boot-status" id="boot-status">初始化 WebGPU / TSL 渲染管线...</div>
+      <div class="boot-bar"><div class="boot-bar-fill" id="boot-bar-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Top-left Brand & Quick Status Pill -->
+  <header class="hud-top-left">
+    <div class="brand-pill">
+      <span class="brand-dot" id="backend-dot"></span>
+      <span class="brand-name">3D 工作台</span>
+      <span class="brand-tag" id="backend-badge">INIT</span>
+      <span class="brand-sep">·</span>
+      <span class="brand-meta" id="tri-quick-badge">-- tris</span>
+    </div>
+    <div class="quick-actions">
+      <button class="pill-btn" id="btn-reset-view" title="复位至参考图经典视角 (R)">⟲ 复位全景</button>
+      <button class="pill-btn" id="btn-cutaway" title="切换背面外立面透视，便于背面环视内部">◫ 背面透视</button>
+      <button class="pill-btn" id="btn-weather-quick" title="一键切换五种动态天气氛围 (W)">☀️ 晴朗</button>
+      <button class="pill-btn" id="btn-audio" title="切换机械/灯光/天气轻量音效">🔊 音效</button>
+    </div>
+  </header>
+
+  <!-- Top-right Drawer Toggles -->
+  <div class="hud-top-right">
+    <button class="pill-btn pill-primary" id="btn-toggle-controls">🎛️ 全屋中控</button>
+    <button class="pill-btn" id="btn-toggle-inspector">📐 拓扑质检</button>
+    <button class="pill-btn" id="btn-toggle-privacy" title="一键切换演示脱敏数据 / 本地真实摘要">🔒 演示模式</button>
+  </div>
+
+  <!-- Bottom Room Focus Dock (Minimalist Floating Strip) -->
+  <nav class="hud-room-dock" id="room-dock" aria-label="空间快速聚焦"></nav>
+
+  <!-- Hover Interactive Tooltip -->
+  <div id="hover-tip" class="hover-tip" hidden>
+    <span class="hover-tip-icon" id="hover-tip-icon">✦</span>
+    <span class="hover-tip-text" id="hover-tip-text"></span>
+    <span class="hover-tip-hint" id="hover-tip-hint">点击交互</span>
+  </div>
+
+  <!-- Active Room Floating Info Card (bottom-left) -->
+  <aside id="room-card" class="room-card" hidden>
+    <div class="room-card-head">
+      <div>
+        <div class="room-card-floor" id="rc-floor">1F · M1 标杆空间</div>
+        <h3 class="room-card-title" id="rc-title">财富金库</h3>
+      </div>
+      <button class="icon-close" id="rc-close" title="关闭卡片">✕</button>
+    </div>
+    <p class="room-card-desc" id="rc-desc"></p>
+    <div class="room-card-metrics" id="rc-metrics"></div>
+    <div class="room-card-actions" id="rc-actions"></div>
+  </aside>
+
+  <!-- Collapsible Smart Home Control Drawer (Right) -->
+  <aside id="control-drawer" class="side-drawer" hidden>
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-eyebrow">SMART WORKBENCH CONTROLLER</div>
+        <h2 class="drawer-title">全屋光影与机关中控</h2>
+      </div>
+      <button class="icon-close" id="btn-close-controls">✕</button>
+    </div>
+    <div class="drawer-body">
+      <section class="ctrl-section">
+        <div class="ctrl-label">影棚与昼夜光影模式</div>
+        <div class="seg-group" id="env-mode-group">
+          <button class="seg-btn active" data-mode="studio">影棚暖昼</button>
+          <button class="seg-btn" data-mode="morning">晨光</button>
+          <button class="seg-btn" data-mode="dusk">黄昏</button>
+          <button class="seg-btn" data-mode="night">深夜</button>
+        </div>
+        <div class="slider-row">
+          <span>全局曝光</span>
+          <input type="range" id="rng-exposure" min="0.65" max="1.45" step="0.02" value="1.05" />
+          <span class="slider-val" id="val-exposure">1.05</span>
+        </div>
+        <div class="slider-row">
+          <span>辉光强度</span>
+          <input type="range" id="rng-bloom" min="0" max="0.9" step="0.02" value="0.24" />
+          <span class="slider-val" id="val-bloom">0.24</span>
+        </div>
+      </section>
+
+      <section class="ctrl-section">
+        <div class="ctrl-label-row">
+          <span class="ctrl-label">🌦️ 天气与四季大气系统</span>
+          <div class="mini-link-group">
+            <button class="mini-link" id="btn-weather-clouds">云层: 开</button>
+            <button class="mini-link" id="btn-weather-lightning">⚡ 闪电</button>
+            <button class="mini-link" id="btn-weather-auto">轮播: 关</button>
+          </div>
+        </div>
+        <div class="seg-group" id="weather-mode-group" style="grid-template-columns:repeat(5,1fr);">
+          <button class="seg-btn active" data-weather="clear">☀️ 晴</button>
+          <button class="seg-btn" data-weather="sakura">🌸 樱</button>
+          <button class="seg-btn" data-weather="rain">🌧️ 雨</button>
+          <button class="seg-btn" data-weather="storm">⛈️ 雷</button>
+          <button class="seg-btn" data-weather="snow">❄️ 雪</button>
+        </div>
+        <div class="slider-row">
+          <span>风力强度</span>
+          <input type="range" id="rng-wind" min="0" max="1" step="0.02" value="0.22" />
+          <span class="slider-val" id="val-wind">0.22</span>
+        </div>
+      </section>
+
+      <section class="ctrl-section">
+        <div class="ctrl-label">人物与宠物角色（活体互动）</div>
+        <div id="avatar-controls"></div>
+      </section>
+
+      <section class="ctrl-section">
+        <div class="ctrl-label-row">
+          <span class="ctrl-label">全屋与庭院可动机关控制</span>
+        </div>
+        <div class="device-grid" id="device-controls"></div>
+      </section>
+
+      <section class="ctrl-section">
+        <div class="ctrl-label-row">
+          <span class="ctrl-label">同层室内木门控制（8 扇）</span>
+          <div class="mini-link-group">
+            <button class="mini-link" id="btn-doors-all-open">全开</button>
+            <button class="mini-link" id="btn-doors-all-close">全关</button>
+          </div>
+        </div>
+        <div class="light-grid" id="doors-grid"></div>
+      </section>
+
+      <section class="ctrl-section">
+        <div class="ctrl-label-row">
+          <span class="ctrl-label">10 路全屋与庭院照明开关</span>
+          <div class="mini-link-group">
+            <button class="mini-link" id="btn-lights-all-on">全开</button>
+            <button class="mini-link" id="btn-lights-all-off">全关</button>
+          </div>
+        </div>
+        <div class="light-grid" id="room-lights-grid"></div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Collapsible High-Poly Topology & Reuse Inspector Drawer -->
+  <aside id="inspector-drawer" class="side-drawer side-drawer-wide" hidden>
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-eyebrow">GEOMETRY &amp; INSTANCING AUDIT</div>
+        <h2 class="drawer-title">高模拓扑与资产复用质检</h2>
+      </div>
+      <button class="icon-close" id="btn-close-inspector">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="kpi-grid" id="inspector-kpis"></div>
+      <section class="ctrl-section">
+        <div class="ctrl-label">着色调试视图</div>
+        <div class="seg-group" id="debug-view-group">
+          <button class="seg-btn active" data-view="pbr">TSL PBR 渲染</button>
+          <button class="seg-btn" data-view="clay">白模素描</button>
+          <button class="seg-btn" data-view="wireframe">拓扑线框</button>
+        </div>
+      </section>
+      <section class="ctrl-section">
+        <div class="ctrl-label-row">
+          <span class="ctrl-label">注册资产原型明细（目标 ≥ 10,000 面/原型）</span>
+          <span class="ctrl-sub" id="inspector-proto-count"></span>
+        </div>
+        <div class="proto-table-wrap">
+          <table class="proto-table">
+            <thead>
+              <tr>
+                <th>原型资产</th>
+                <th>单原型面数</th>
+                <th>复用数</th>
+                <th>等效渲染面</th>
+                <th>GLB槽</th>
+              </tr>
+            </thead>
+            <tbody id="inspector-proto-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Vault Safe Keypad Popover -->
+  <div id="vault-modal" class="vault-modal" hidden>
+    <div class="vault-modal-card">
+      <div class="vault-modal-head">
+        <span>🔐 重型机械金库保险箱</span>
+        <button class="icon-close" id="vault-modal-close">✕</button>
+      </div>
+      <div class="vault-screen" id="vault-screen">LOCKED · 默认密码 2027</div>
+      <div class="vault-keypad" id="vault-keypad"></div>
+      <div class="vault-modal-foot">
+        <button class="pill-btn pill-primary" id="vault-quick-toggle">一键旋轮开/关门</button>
+        <button class="pill-btn" id="vault-mini-toggle">开/关桌面小保险箱</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="/plugins/workbench-3d/src/main.js"></script>
+</body>
+</html>
