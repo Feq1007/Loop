@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WorkPlatform AI v3.0 · Worker 联动、挂起恢复与沙箱安全蓝图</title>
+  <style>
+    :root {
+      --bg: #f6f3ee;
+      --surface: #fffdf9;
+      --surface-warm: #efeae0;
+      --border: #e5ded3;
+      --border-strong: #cfc4b4;
+      --ink: #1f1e1c;
+      --ink-2: #57534e;
+      --ink-muted: #8c857b;
+
+      --terra: #c84b31; --terra-soft: #fdf0ed; --terra-border: #f0c2b6;
+      --pine: #2d6a4f; --pine-soft: #ebf5f0; --pine-border: #b3d8c6;
+      --cobalt: #2b5b84; --cobalt-soft: #edf3f8; --cobalt-border: #b6cee2;
+      --ochre: #b57b1b; --ochre-soft: #fcf5e6; --ochre-border: #ebd19e;
+
+      --shadow-xs: 0 1px 2px rgba(31, 30, 28, 0.04);
+      --shadow-sm: 0 3px 10px rgba(31, 30, 28, 0.06);
+      --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-pill: 999px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--ink); font-family: var(--font-sans);
+      font-size: 13.5px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+    }
+    button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+    code, pre { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(255, 253, 249, 0.94); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border); padding: 12px 24px;
+    }
+    .topbar-inner {
+      max-width: 1400px; margin: 0 auto; display: flex; align-items: center;
+      justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 9px;
+      background: linear-gradient(135deg, var(--cobalt), #1d3e5c);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+    }
+    .nav-tabs {
+      display: flex; gap: 4px; background: var(--surface-warm); padding: 4px;
+      border-radius: var(--r-md); border: 1px solid var(--border);
+    }
+    .nav-tab {
+      padding: 6px 14px; border-radius: var(--r-sm); font-size: 13px; font-weight: 600;
+      color: var(--ink-2); transition: all 0.16s ease;
+    }
+    .nav-tab.active { background: var(--surface); color: var(--terra); box-shadow: var(--shadow-xs); }
+
+    .wrap { max-width: 1400px; margin: 0 auto; padding: 22px 24px 40px; }
+    .pane { display: none; animation: fadeIn 0.2s ease; }
+    .pane.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 8px;
+      border-radius: var(--r-pill); font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .b-terra { background: var(--terra-soft); color: var(--terra); border: 1px solid var(--terra-border); }
+    .b-pine { background: var(--pine-soft); color: var(--pine); border: 1px solid var(--pine-border); }
+    .b-cobalt { background: var(--cobalt-soft); color: var(--cobalt); border: 1px solid var(--cobalt-border); }
+    .b-ochre { background: var(--ochre-soft); color: var(--ochre); border: 1px solid var(--ochre-border); }
+    .b-neutral { background: var(--surface-warm); color: var(--ink-2); border: 1px solid var(--border); }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r-lg); padding: 18px; box-shadow: var(--shadow-xs);
+    }
+
+    /* Tab 1: Interrupt & Resume Interactive State Machine */
+    .state-stepper {
+      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px; margin-bottom: 18px;
+    }
+    .state-node {
+      background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: var(--r-md); padding: 12px; text-align: left;
+      transition: all 0.18s ease; position: relative;
+    }
+    .state-node:hover { border-color: var(--border-strong); }
+    .state-node.active {
+      border-color: var(--terra); background: var(--terra-soft);
+      box-shadow: 0 0 0 3px rgba(200, 75, 49, 0.14);
+    }
+    .state-node.done { border-color: var(--pine-border); background: var(--pine-soft); }
+    .state-num { font-size: 11px; font-weight: 800; color: var(--ink-muted); margin-bottom: 4px; }
+    .state-node.active .state-num { color: var(--terra); }
+    .state-title { font-size: 13px; font-weight: 700; }
+
+    .sim-grid {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      gap: 16px; align-items: start;
+    }
+    .proc-box {
+      border: 1.5px solid var(--border); border-radius: var(--r-md);
+      padding: 14px; background: var(--bg); margin-bottom: 12px;
+      transition: all 0.18s ease;
+    }
+    .proc-box.lit { border-color: var(--cobalt); background: var(--cobalt-soft); }
+    .proc-box.lit-terra { border-color: var(--terra); background: var(--terra-soft); }
+    .proc-box.lit-pine { border-color: var(--pine); background: var(--pine-soft); }
+
+    .code-dark {
+      background: #1e1b18; color: #efece6; border-radius: var(--r-md);
+      padding: 14px 16px; font-size: 12px; line-height: 1.55;
+      overflow-x: auto; white-space: pre;
+    }
+
+    /* Tab 2: Agent Factory Assembler */
+    .assembler-grid {
+      display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 18px;
+    }
+    .profile-btn {
+      width: 100%; text-align: left; padding: 12px; border-radius: var(--r-md);
+      background: var(--surface); border: 1.5px solid var(--border); margin-bottom: 10px;
+      transition: all 0.16s ease;
+    }
+    .profile-btn.active { border-color: var(--cobalt); background: var(--cobalt-soft); }
+
+    /* Tab 3: Sandbox Security Layers */
+    .sandbox-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;
+    }
+    .guard-card {
+      background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: var(--r-lg); padding: 18px; border-top-width: 4px;
+    }
+    .guard-list { list-style: none; margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .guard-list li { font-size: 12.5px; color: var(--ink-2); padding-left: 14px; position: relative; }
+    .guard-list li::before { content: "•"; position: absolute; left: 0; color: var(--terra); font-weight: 700; }
+
+    .btn-ctrl {
+      padding: 6px 14px; border-radius: var(--r-sm); font-size: 12.5px; font-weight: 600;
+      background: var(--surface); border: 1px solid var(--border-strong);
+    }
+    .btn-ctrl.primary { background: var(--terra); color: #fff; border-color: var(--terra); }
+
+    @media (max-width: 1024px) {
+      .state-stepper { grid-template-columns: repeat(2, 1fr); }
+      .sim-grid, .assembler-grid, .sandbox-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+          </svg>
+        </div>
+        <div>
+          <div style="font-size:15px;font-weight:700">TS Core ↔ Python AI Worker 联动蓝图</div>
+          <div style="font-size:11.5px;color:var(--ink-2)">127.0.0.1 回环协议 · interrupt() 跨天挂起恢复 · 动态装配 · 沙箱防线</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs">
+        <button class="nav-tab active" data-pane="interrupt">1. 跨天挂起与恢复</button>
+        <button class="nav-tab" data-pane="factory">2. Agent 动态装配器</button>
+        <button class="nav-tab" data-pane="sandbox">3. 自动开发沙箱防线</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- TAB 1: Interrupt & Resume -->
+    <section id="pane-interrupt" class="pane active">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+        <div>
+          <h2 style="font-size:19px">Deep Agents <code>interrupt()</code> 无状态跨天挂起与恢复</h2>
+          <p style="font-size:13px;color:var(--ink-2)">点击任意阶段，查看 TS Core、Python Worker 与双 SQLite 库之间的实时报文与进程状态。</p>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn-ctrl" id="prevBtn">← 上一步</button>
+          <button class="btn-ctrl primary" id="nextBtn">下一步 →</button>
+        </div>
+      </div>
+
+      <div class="state-stepper" id="stepper"></div>
+
+      <div class="sim-grid">
+        <div class="card">
+          <div style="font-weight:700;margin-bottom:12px">本机双进程与双库状态面板</div>
+          <div class="proc-box" id="boxTS">
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+              <strong>TS Core Server (:3890)</strong>
+              <span class="badge b-pine">workbench.db</span>
+            </div>
+            <div id="tsText" style="font-size:12.5px;color:var(--ink-2)"></div>
+          </div>
+          <div class="proc-box" id="boxPY">
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+              <strong>Python AI Worker (:8100)</strong>
+              <span class="badge b-cobalt">ai_checkpoints.db</span>
+            </div>
+            <div id="pyText" style="font-size:12.5px;color:var(--ink-2)"></div>
+          </div>
+          <div class="proc-box" id="boxApp" style="margin-bottom:0">
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+              <strong>手机 App / Web 终端</strong>
+              <span class="badge b-terra">SSE / Push</span>
+            </div>
+            <div id="appText" style="font-size:12.5px;color:var(--ink-2)"></div>
+          </div>
+        </div>
+
+        <div class="card" style="background:#1e1b18;border-color:#3a352f">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <span style="color:#fff;font-weight:700;font-size:13px" id="codeTitle">HTTP / MCP / SSE 交互报文</span>
+            <span class="badge b-ochre" id="codeBadge">127.0.0.1</span>
+          </div>
+          <pre class="code-dark" id="codeContent" style="padding:0"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Agent Factory -->
+    <section id="pane-factory" class="pane">
+      <div style="margin-bottom:16px">
+        <h2 style="font-size:19px">Agent Factory：1 套引擎 + 声明式 YAML / Markdown Skill 动态装配</h2>
+        <p style="font-size:13px;color:var(--ink-2)">切换不同业务角色配方，观察运行时按需注入的模型、记忆作用域、Skill 文档与最小权限 MCP 工具子集。</p>
+      </div>
+      <div class="assembler-grid">
+        <div id="profileList"></div>
+        <div class="card" id="profileDetail"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Sandbox Security -->
+    <section id="pane-sandbox" class="pane">
+      <div style="margin-bottom:16px">
+        <h2 style="font-size:19px">场景 3 · 自动开发任务与本地沙箱 4 层安全防线</h2>
+        <p style="font-size:13px;color:var(--ink-2)">涉及本地 Shell 与代码修改的高危场景，通过物理隔离、预算熔断与 R3 人工门禁确保绝对可控。</p>
+      </div>
+      <div class="sandbox-grid">
+        <div class="guard-card" style="border-top-color:var(--cobalt)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>防线 1 · 规格前置门禁（R2）</strong>
+            <span class="badge b-cobalt">Spec-First</span>
+          </div>
+          <ul class="guard-list">
+            <li>新建开发任务先由 <code>dev_architect_agent</code> 对齐业务场景、接口契约与可执行测试用例。</li>
+            <li>规格文档作为 R2 审批卡片推送确认；批准前 MCP 拒绝签发带沙箱写权限的 Token。</li>
+          </ul>
+        </div>
+        <div class="guard-card" style="border-top-color:var(--pine)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>防线 2 · 独立 Git Worktree 沙箱</strong>
+            <span class="badge b-pine">Isolation</span>
+          </div>
+          <ul class="guard-list">
+            <li>编码子 Agent 仅允许在 <code>vault/.sandboxes/&lt;taskId&gt;/</code> 独立分支内操作，严禁触碰主目录与 <code>.env</code>。</li>
+            <li>路径工具强制 <code>isInsideDir</code> 校验；Shell 白名单仅开放 <code>git / npm / pnpm / pytest / node</code>。</li>
+          </ul>
+        </div>
+        <div class="guard-card" style="border-top-color:var(--ochre)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>防线 3 · 预算与死循环硬熔断</strong>
+            <span class="badge b-ochre">Circuit Breaker</span>
+          </div>
+          <ul class="guard-list">
+            <li>硬性绑定 <code>max_steps=30</code>、最长 15 分钟、费用上限与“测试连续失败 3 次即停”。</li>
+            <li>触发熔断自动发送 <code>budget_exceeded</code> 卡片附带报错日志，交由人工决定是否加额继续。</li>
+          </ul>
+        </div>
+        <div class="guard-card" style="border-top-color:var(--terra)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>防线 4 · 证据聚合与 R3 合并闸门</strong>
+            <span class="badge b-terra">R3 Mandatory</span>
+          </div>
+          <ul class="guard-list">
+            <li>全部测试通过后，自动打包 Git Diff 摘要 + 测试报告登记为 <code>AcceptanceEvidence</code>。</li>
+            <li><code>git merge main</code> / <code>git push</code> / 部署脚本锁定 R3，永不自动放行，必须人工检视批准。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Tab Switching
+      const tabs = document.querySelectorAll('.nav-tab');
+      const panes = document.querySelectorAll('.pane');
+      tabs.forEach(t => t.addEventListener('click', () => {
+        tabs.forEach(x => x.classList.toggle('active', x === t));
+        panes.forEach(p => p.classList.toggle('active', p.id === 'pane-' + t.dataset.pane));
+      }));
+
+      // Tab 1: Interrupt Steps
+      const steps = [
+        {
+          title: '1. 事件点火', active: 'TS',
+          ts: 'Outbox 捕获 task.promoted(VID)，向 Python Worker 发起 POST /runs 并传递最小权限 MCP Token。',
+          py: 'Agent Factory 读取 video-prep-agent.yaml，加载 Markdown Skills 与 MCP 工具子集。',
+          app: 'SSE 收到 run_started，任务卡片显示“AI 正在拉片与调研...”。',
+          badge: 'POST :8100/runs',
+          code: `POST http://127.0.0.1:8100/runs\n{\n  "threadId": "thr_VID-202612-07",\n  "agentProfilePath": "plugins/video-studio/agents/video-prep-agent.yaml",\n  "mcpEndpoint": "http://127.0.0.1:3890/mcp"\n}`
+        },
+        {
+          title: '2. 并行筹备', active: 'PY',
+          ts: 'MCP 放行 R0 记忆与知识检索；接收拉片结果写入 plugin_records。',
+          py: '调用本机 ffmpeg + SenseVoice 拉片，派发 research_subagent 查资料，结合个人习惯生成 3 个选题。',
+          app: '实时收到 step_completed 与 tool_completed 进度流。',
+          badge: 'MCP R0 / R1',
+          code: `// Worker 通过 MCP 拉取视频剪辑专属记忆\nmcp.call("workbench.memory.search", {\n  "scope": "video-studio", "confirmedOnly": true\n})\n// 生成 3 个差异化选题大纲`
+        },
+        {
+          title: '3. 提交审批', active: 'TS',
+          ts: 'MCP 收到 submit_proposal，落库 approvals(pending) 并调用 Expo Push 推送决策卡片到手机。',
+          py: '拿到返回的 approvalId，准备挂起当前执行流。',
+          app: '📱 手机锁屏弹出通知：“3 个视频选题已就绪，点击确认”。',
+          badge: 'R2 Approval',
+          code: `mcp.call("workbench.approvals.submit_proposal", {\n  "workerThreadId": "thr_VID-202612-07",\n  "riskLevel": "R2",\n  "cardSchema": { "options": ["选题1", "选题2", "选题3"] }\n})`
+        },
+        {
+          title: '4. 挂起退出', active: 'PY',
+          ts: '收到 SSE: interrupt_waiting_approval，将 ai_sessions.status 置为 waiting_approval。',
+          py: '执行 langgraph.interrupt()，Checkpointer 将完整推理状态写入 ai_checkpoints.db 后进程退出释放内存。',
+          app: '用户可随时锁屏，哪怕隔天再处理，主机重启也不丢状态。',
+          badge: 'interrupt()',
+          code: `# Python Worker 内部挂起逻辑\nuser_decision = interrupt({\n    "approval_id": approval_id,\n    "message": "等待用户确认选题"\n})\n# -> 状态已安全落盘至 data/ai_checkpoints.db，释放内存`
+        },
+        {
+          title: '5. App 拍板', active: 'APP',
+          ts: '校验乐观锁与条件更新 pending → approved，落库 userDecisionJson，立即发起 resume 请求。',
+          py: '休眠中，等待 POST /runs/{threadId}/resume 唤醒。',
+          app: '几小时后，用户在手机勾选“选题2”，语音补一句“开头节奏更紧凑”，点击确认。',
+          badge: 'POST /resume',
+          code: `POST http://127.0.0.1:8100/runs/thr_VID-202612-07/resume\n{\n  "approvalId": "apr_01J...",\n  "decision": "approved",\n  "userDecision": { "selected": "option_2", "feedback": "开头更紧凑" }\n}`
+        },
+        {
+          title: '6. 原地恢复', active: 'PY',
+          ts: '接收最终剧本 Artifact 登记，推送产物预览卡片至 Web/App。',
+          py: 'Checkpointer 秒级还原挂起现场，直接拿到 user_decision 继续写出带时间轴完整剧本，流式返回并结束 Run。',
+          app: '收到剧本预览卡片，Web 端可进入 video-studio 工作区精修。',
+          badge: 'Command(resume)',
+          code: `# LangGraph 原地恢复继续执行\ngraph.astream(\n    Command(resume=req.userDecision),\n    config={"configurable": {"thread_id": thread_id}}\n)\n# -> MCP register_artifact("script_v1.md") -> run_completed`
+        }
+      ];
+
+      let curStep = 0;
+      const stepperEl = document.getElementById('stepper');
+      function renderInterrupt() {
+        stepperEl.innerHTML = steps.map((s, i) => `
+          <button class="state-node ${i === curStep ? 'active' : (i < curStep ? 'done' : '')}" data-i="${i}">
+            <div class="state-num">STEP ${i + 1}</div>
+            <div class="state-title">${s.title}</div>
+          </button>
+        `).join('');
+        stepperEl.querySelectorAll('.state-node').forEach(b => b.addEventListener('click', () => {
+          curStep = Number(b.dataset.i); renderInterrupt();
+        }));
+
+        const s = steps[curStep];
+        document.getElementById('tsText').textContent = s.ts;
+        document.getElementById('pyText').textContent = s.py;
+        document.getElementById('appText').textContent = s.app;
+        document.getElementById('codeBadge').textContent = s.badge;
+        document.getElementById('codeContent').textContent = s.code;
+
+        document.getElementById('boxTS').className = 'proc-box' + (s.active === 'TS' ? ' lit-pine' : '');
+        document.getElementById('boxPY').className = 'proc-box' + (s.active === 'PY' ? ' lit' : '');
+        document.getElementById('boxApp').className = 'proc-box' + (s.active === 'APP' ? ' lit-terra' : '');
+      }
+      document.getElementById('prevBtn').addEventListener('click', () => { if (curStep > 0) { curStep--; renderInterrupt(); } });
+      document.getElementById('nextBtn').addEventListener('click', () => { if (curStep < steps.length - 1) { curStep++; renderInterrupt(); } });
+      renderInterrupt();
+
+      // Tab 2: Agent Factory Profiles
+      const profiles = [
+        {
+          id: 'video_prep_agent', name: '视频筹备与拉片专家', model: 'cloud-reasoning',
+          scopes: ['global', 'video-studio'], budget: '20 steps / 600s / $0.50',
+          skills: ['video-breakdown.md', 'topic-ideation.md', 'script-writing.md'],
+          tools: ['workbench.memory.search', 'workbench.knowledge.search', 'workbench.plugins.state_patch', 'workbench.artifacts.register', 'workbench.approvals.submit_proposal', 'workbench.jobs.submit'],
+          interrupt: 'workbench.approvals.submit_proposal'
+        },
+        {
+          id: 'dev_architect_agent', name: '开发架构与自动测试专家', model: 'cloud-reasoning',
+          scopes: ['global', 'dev-workbench'], budget: '30 steps / 900s / $0.80',
+          skills: ['spec-first-dev.md', 'sandbox-tdd.md'],
+          tools: ['workbench.tasks.add_evidence', 'workbench.artifacts.register', 'workbench.approvals.submit_proposal', 'workbench.jobs.submit'],
+          interrupt: '规格确认 (R2) 与 合并主干 (R3)'
+        },
+        {
+          id: 'ledger_classifier_agent', name: '隐私账单分类助手', model: 'local-quantized-llm (零成本)',
+          scopes: ['wealth-ledger'], budget: '8 steps / 60s / $0.00',
+          skills: ['bill-classification-rules.md'],
+          tools: ['workbench.plugins.state_patch', 'workbench.approvals.submit_proposal'],
+          interrupt: '批量分类待确认 (R2)'
+        },
+        {
+          id: 'chief_of_staff_agent', name: '全局参谋（主动提醒与重排）', model: 'cloud-reasoning',
+          scopes: ['global'], budget: '12 steps / 180s / $0.20',
+          skills: ['schedule-replan.md', 'monthly-review.md'],
+          tools: ['workbench.tasks.list', 'workbench.schedule.propose', 'workbench.metrics.aggregate_review', 'workbench.notify.send_alert'],
+          interrupt: '重排计划确认 (R2)'
+        }
+      ];
+
+      let curProf = 0;
+      const profListEl = document.getElementById('profileList');
+      const profDetailEl = document.getElementById('profileDetail');
+      function renderProfiles() {
+        profListEl.innerHTML = profiles.map((p, i) => `
+          <button class="profile-btn ${i === curProf ? 'active' : ''}" data-i="${i}">
+            <div style="font-weight:700;font-size:13.5px">${p.name}</div>
+            <div style="font-family:var(--font-mono);font-size:11.5px;color:var(--ink-2);margin-top:2px">${p.id}</div>
+          </button>
+        `).join('');
+        profListEl.querySelectorAll('.profile-btn').forEach(b => b.addEventListener('click', () => {
+          curProf = Number(b.dataset.i); renderProfiles();
+        }));
+
+        const p = profiles[curProf];
+        profDetailEl.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+            <h3 style="font-size:16px">${p.name} <code style="color:var(--cobalt)">(${p.id})</code></h3>
+            <span class="badge b-cobalt">${p.model}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:14px">
+            <div style="background:var(--bg);padding:10px;border-radius:8px;border:1px solid var(--border)">
+              <div style="font-size:11px;color:var(--ink-muted);font-weight:700">硬预算上限</div>
+              <div style="font-family:var(--font-mono);font-size:12.5px;margin-top:3px">${p.budget}</div>
+            </div>
+            <div style="background:var(--terra-soft);padding:10px;border-radius:8px;border:1px solid var(--terra-border)">
+              <div style="font-size:11px;color:var(--terra);font-weight:700">强制挂起审批点</div>
+              <div style="font-family:var(--font-mono);font-size:12px;margin-top:3px;color:var(--terra)">${p.interrupt}</div>
+            </div>
+          </div>
+          <div style="margin-bottom:12px">
+            <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-bottom:6px">注入记忆作用域 (Memory Scopes)</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">${p.scopes.map(s => `<span class="badge b-pine">${s}</span>`).join('')}</div>
+          </div>
+          <div style="margin-bottom:12px">
+            <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-bottom:6px">加载 Markdown Skills</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">${p.skills.map(s => `<span class="badge b-ochre">${s}</span>`).join('')}</div>
+          </div>
+          <div>
+            <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-bottom:6px">最小权限 MCP 工具子集</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">${p.tools.map(t => `<span class="badge b-neutral" style="font-family:var(--font-mono)">${t}</span>`).join('')}</div>
+          </div>
+        `;
+      }
+      renderProfiles();
+    })();
+  </script>
+</body>
+</html>

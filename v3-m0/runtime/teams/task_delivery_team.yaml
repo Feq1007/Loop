@@ -1,0 +1,19 @@
+id: task_delivery_team
+name: 任务交付专家团队
+description: Supervisor 模式团队：由通用任务执行官统筹，按需动态调度调研员、链接下载专员与规划师协同交付任务
+mode: supervisor
+lead_agent: general_executor_agent
+shared_memory_scope: global
+members:
+  - agent_id: research_subagent
+    role: 资料抓取与知识调研
+    handoff_rule: 当需要抓取网页正文、搜索资料或检索内部知识库时委派
+  - agent_id: media_downloader_agent
+    role: 链接下载与媒体预处理
+    handoff_rule: 当用户提供视频/文档/图片链接需要下载保存或拉片时委派
+  - agent_id: general_planner_agent
+    role: 任务拆解与排期规划
+    handoff_rule: 当需要将目标拆解为待办清单并生成确定性时间块排期时委派
+budget:
+  max_steps: 16
+  max_runtime_seconds: 300

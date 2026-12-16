@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WorkPlatform AI v3.0 · M1-A 弹性对话升维与异步拉片蓝图</title>
+  <style>
+    :root {
+      --bg: #f6f3ee;
+      --surface: #fffdf9;
+      --surface-warm: #efeae0;
+      --border: #e5ded3;
+      --border-strong: #cfc4b4;
+      --ink: #1f1e1c;
+      --ink-2: #57534e;
+      --ink-muted: #8c857b;
+
+      --terra: #c84b31; --terra-soft: #fdf0ed; --terra-border: #f0c2b6;
+      --pine: #2d6a4f; --pine-soft: #ebf5f0; --pine-border: #b3d8c6;
+      --cobalt: #2b5b84; --cobalt-soft: #edf3f8; --cobalt-border: #b6cee2;
+      --ochre: #b57b1b; --ochre-soft: #fcf5e6; --ochre-border: #ebd19e;
+
+      --shadow-xs: 0 1px 2px rgba(31, 30, 28, 0.04);
+      --shadow-sm: 0 3px 10px rgba(31, 30, 28, 0.06);
+      --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-pill: 999px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--ink); font-family: var(--font-sans);
+      font-size: 13.5px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+    }
+    button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+    code, pre { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(255, 253, 249, 0.94); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border); padding: 12px 24px;
+    }
+    .topbar-inner {
+      max-width: 1420px; margin: 0 auto; display: flex; align-items: center;
+      justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 9px;
+      background: linear-gradient(135deg, var(--pine), #1e4a37);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+    }
+    .nav-tabs {
+      display: flex; gap: 4px; background: var(--surface-warm); padding: 4px;
+      border-radius: var(--r-md); border: 1px solid var(--border);
+    }
+    .nav-tab {
+      padding: 6px 14px; border-radius: var(--r-sm); font-size: 13px; font-weight: 600;
+      color: var(--ink-2); transition: all 0.16s ease;
+    }
+    .nav-tab.active { background: var(--surface); color: var(--terra); box-shadow: var(--shadow-xs); }
+
+    .wrap { max-width: 1420px; margin: 0 auto; padding: 22px 24px 40px; }
+    .pane { display: none; animation: fadeIn 0.2s ease; }
+    .pane.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 8px;
+      border-radius: var(--r-pill); font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .b-terra { background: var(--terra-soft); color: var(--terra); border: 1px solid var(--terra-border); }
+    .b-pine { background: var(--pine-soft); color: var(--pine); border: 1px solid var(--pine-border); }
+    .b-cobalt { background: var(--cobalt-soft); color: var(--cobalt); border: 1px solid var(--cobalt-border); }
+    .b-ochre { background: var(--ochre-soft); color: var(--ochre); border: 1px solid var(--ochre-border); }
+    .b-neutral { background: var(--surface-warm); color: var(--ink-2); border: 1px solid var(--border); }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r-lg); padding: 18px; box-shadow: var(--shadow-xs);
+    }
+
+    /* Tab 1: Elastic Chat Simulator */
+    .chat-sim-grid {
+      display: grid; grid-template-columns: 320px minmax(0, 1fr) 360px;
+      gap: 16px; align-items: start;
+    }
+    .prompt-choice {
+      width: 100%; text-align: left; padding: 12px; border-radius: var(--r-md);
+      background: var(--bg); border: 1.5px solid var(--border); margin-bottom: 10px;
+      transition: all 0.16s ease;
+    }
+    .prompt-choice:hover { border-color: var(--border-strong); background: var(--surface); }
+    .prompt-choice.active { border-color: var(--terra); background: var(--terra-soft); }
+
+    .chat-feed {
+      display: flex; flex-direction: column; gap: 10px;
+      min-height: 340px; max-height: 440px; overflow-y: auto;
+      padding: 12px; background: var(--bg); border-radius: var(--r-md);
+      border: 1px solid var(--border);
+    }
+    .msg-bubble {
+      padding: 10px 12px; border-radius: 10px; font-size: 12.5px; max-width: 88%;
+      line-height: 1.55;
+    }
+    .msg-user {
+      align-self: flex-end; background: var(--ink); color: #fff;
+    }
+    .msg-fast {
+      align-self: flex-start; background: var(--pine-soft);
+      border: 1px solid var(--pine-border); color: var(--ink);
+    }
+    .msg-deep {
+      align-self: flex-start; background: var(--cobalt-soft);
+      border: 1px solid var(--cobalt-border); color: var(--ink);
+    }
+
+    .code-dark {
+      background: #1e1b18; color: #efece6; border-radius: var(--r-md);
+      padding: 13px 15px; font-size: 11.5px; line-height: 1.55;
+      overflow-x: auto; white-space: pre;
+    }
+
+    /* Tab 2: Two-Phase Job Callback Pipeline */
+    .phase-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px; margin-bottom: 18px;
+    }
+    .phase-card {
+      background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: var(--r-lg); padding: 18px; border-top-width: 4px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .step-item {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: var(--r-sm); padding: 9px 11px; font-size: 12px;
+    }
+
+    .progress-demo {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r-lg); padding: 18px;
+    }
+    .bar-track {
+      width: 100%; height: 12px; background: var(--surface-warm);
+      border-radius: var(--r-pill); overflow: hidden; margin: 10px 0;
+    }
+    .bar-fill {
+      height: 100%; width: 0%; background: linear-gradient(90deg, var(--ochre), var(--pine));
+      transition: width 0.35s ease;
+    }
+
+    /* Tab 3: M1-A Delta Tables */
+    .table-cards {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;
+    }
+    .btn-action {
+      padding: 7px 14px; border-radius: var(--r-sm); font-size: 12.5px; font-weight: 600;
+      background: var(--terra); color: #fff;
+    }
+
+    @media (max-width: 1100px) {
+      .chat-sim-grid, .phase-grid, .table-cards { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+        </div>
+        <div>
+          <div style="font-size:15px;font-weight:700">WorkPlatform AI v3.0 · M1-A 真实业务闭环蓝图</div>
+          <div style="font-size:11.5px;color:var(--ink-2)">弹性对话升维（Fast ↔ Deep）· 异步媒体拉片 Job 回调 · 4 张增量表</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs">
+        <button class="nav-tab active" data-pane="elastic">1. 弹性对话升维模拟器</button>
+        <button class="nav-tab" data-pane="job">2. 两段式拉片与 Job 回调</button>
+        <button class="nav-tab" data-pane="schema">3. M1-A 补齐的 4 张核心表</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- TAB 1: Elastic Chat Simulator -->
+    <section id="pane-elastic" class="pane active">
+      <div style="margin-bottom:16px">
+        <h2 style="font-size:19px">同一会话内的「快通道 ↔ 慢通道」弹性升维</h2>
+        <p style="font-size:13px;color:var(--ink-2)">在 App 或 Web 同一个对话框里，点击左侧不同意图的输入，观察 Fast Lane 如何在 &lt;1.5s 内自动判定“秒建卡片”或“升维唤醒 Deep Worker 联网深聊”，且所有记录统一沉淀在 <code>ai_messages</code>。</p>
+      </div>
+
+      <div class="chat-sim-grid">
+        <div class="card">
+          <div style="font-weight:700;margin-bottom:10px">点击发送不同意图消息</div>
+          <div id="promptChoices"></div>
+          <button class="btn-action" style="width:100%;margin-top:6px;background:var(--surface-warm);color:var(--ink);border:1px solid var(--border-strong)" id="resetChatBtn">清空会话重演</button>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <strong>统一会话流（<code>ses_01J_unified</code>）</strong>
+            <span class="badge b-neutral" id="sessionChannelBadge">channel: fast_lane</span>
+          </div>
+          <div class="chat-feed" id="chatFeed"></div>
+        </div>
+
+        <div class="card" style="background:#1e1b18;border-color:#3a352f">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <span style="color:#fff;font-weight:700;font-size:13px">Fast Router 决策与落库追踪</span>
+            <span class="badge b-ochre" id="routeBadge">JSON Schema</span>
+          </div>
+          <pre class="code-dark" id="routerTrace" style="padding:0"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Two-Phase Job Callback -->
+    <section id="pane-job" class="pane">
+      <div style="margin-bottom:16px">
+        <h2 style="font-size:19px">长耗时媒体拉片：两段式 Job Callback 解耦架构</h2>
+        <p style="font-size:13px;color:var(--ink-2)">下载 1GB 参考片 + <code>ffmpeg</code> 抽帧 + <code>SenseVoice</code> ASR 耗时较长。Agent 提交 Job 并注册 <code>onCompleteEvent</code> 后立刻退出释放内存，本机算力跑完后通过事件自动唤醒第二段 Agent。</p>
+      </div>
+
+      <div class="phase-grid">
+        <div class="phase-card" style="border-top-color:var(--cobalt)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>阶段 A · 派发即退出 (Run #1)</strong>
+            <span class="badge b-cobalt">&lt; 5s</span>
+          </div>
+          <div class="step-item"><strong>1. 接收事件</strong>：Outbox 捕获 <code>task.promoted (03_视频制作)</code>，唤醒 <code>video_prep_agent</code>。</div>
+          <div class="step-item"><strong>2. 提交媒体 Job</strong>：检测到任务含参考链接，调用 <code>workbench.jobs.submit</code>，指定 <code>onCompleteEvent: "video.breakdown_ready"</code>。</div>
+          <div class="step-item"><strong>3. 释放进程</strong>：Run #1 立刻正常结束，会话置为 <code>waiting_job</code>，零内存空转等待。</div>
+        </div>
+
+        <div class="phase-card" style="border-top-color:var(--ochre)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>后台算力 · 本机重媒体执行器</strong>
+            <span class="badge b-ochre">GPU / CPU</span>
+          </div>
+          <div class="step-item"><strong>1. 下载参考片 (0→40%)</strong>：调用本机 <code>yt-dlp</code> 存入 <code>&lt;vaultPath&gt;/.refs/</code>（无外网环境自动降级占位）。</div>
+          <div class="step-item"><strong>2. 抽帧与 ASR (40→90%)</strong>：<code>ffmpeg</code> 场景切分抽帧 + <code>SenseVoice</code> 本地语音转录带时间戳逐字稿。</div>
+          <div class="step-item"><strong>3. 写入状态并回调 (100%)</strong>：调用 <code>workbench.plugins.state_patch</code> 写入 <code>studio_state</code>，触发 Outbox 抛出 <code>video.breakdown_ready</code>。</div>
+        </div>
+
+        <div class="phase-card" style="border-top-color:var(--terra)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>阶段 B · 事件唤醒出选题 (Run #2)</strong>
+            <span class="badge b-terra">HITL 挂起</span>
+          </div>
+          <div class="step-item"><strong>1. 读取真实拉片</strong>：读取 <code>plugin_records</code> 中的镜头节奏分析与前 15 秒钩子拆解。</div>
+          <div class="step-item"><strong>2. 注入剪辑记忆</strong>：联合 <code>scope="video-studio"</code> 已确认习惯，生成 3 个针对性差异化选题。</div>
+          <div class="step-item"><strong>3. 推手机审批</strong>：提交 R2 审批卡片并 <code>interrupt()</code> 挂起，衔接 M0 已验证的确认出剧本闭环。</div>
+        </div>
+      </div>
+
+      <div class="progress-demo">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+          <div>
+            <strong>模拟观察本机拉片 Job 进度上报与自动回调唤醒</strong>
+            <div style="font-size:12px;color:var(--ink-2)" id="jobStatusText">点击右侧按钮模拟执行一条 <code>video.download_breakdown</code> 任务</div>
+          </div>
+          <button class="btn-action" id="runJobSimBtn">▶ 模拟执行本地拉片 Job</button>
+        </div>
+        <div class="bar-track"><div class="bar-fill" id="jobBar"></div></div>
+        <pre class="code-dark" id="jobLogBox">等待启动模拟...</pre>
+      </div>
+    </section>
+
+    <!-- TAB 3: 4 New Tables -->
+    <section id="pane-schema" class="pane">
+      <div style="margin-bottom:16px">
+        <h2 style="font-size:19px">M1-A 补齐的 4 张核心表（完整对齐 12 表基线）</h2>
+        <p style="font-size:13px;color:var(--ink-2)">在 M0 9 表基础上增量迁移，不破坏任何存量数据，彻底隔离会话历史、插件私有状态与后台队列。</p>
+      </div>
+
+      <div class="table-cards">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+            <code>ai_sessions</code>
+            <span class="badge b-cobalt">跨端会话总控</span>
+          </div>
+          <p style="font-size:12.5px;color:var(--ink-2)">记录当前会话所属通道（<code>fast_lane / deep_worker / external_cli</code>）、装配角色 <code>agent_profile</code>、关联的 Python <code>worker_thread_id</code> 以及 <code>waiting_job / waiting_approval</code> 状态。</p>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+            <code>ai_messages</code>
+            <span class="badge b-pine">单一对话真相源</span>
+          </div>
+          <p style="font-size:12.5px;color:var(--ink-2)">App 捕获、Fast Lane 秒回、Deep Worker 联网调研与工具调用摘要全部统一追加到此表，实现手机与电脑无缝续聊。</p>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+            <code>plugin_records</code>
+            <span class="badge b-ochre">插件状态隔离</span>
+          </div>
+          <p style="font-size:12.5px;color:var(--ink-2)">存放 <code>video-studio</code> 的 <code>studio_state</code>（拉片逐字稿、关键帧路径、分镜版本），严禁污染 <code>tasks</code> 核心字段结构。</p>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+            <code>jobs</code>
+            <span class="badge b-terra">异步算力队列</span>
+          </div>
+          <p style="font-size:12.5px;color:var(--ink-2)">管理长耗时本机计算任务进度（0~100%）与 <code>on_complete_event</code> 回调钩子，跑完自动通过 Outbox 唤醒下一阶段 Agent。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Tab switch
+      const tabs = document.querySelectorAll('.nav-tab');
+      const panes = document.querySelectorAll('.pane');
+      tabs.forEach(t => t.addEventListener('click', () => {
+        tabs.forEach(x => x.classList.toggle('active', x === t));
+        panes.forEach(p => p.classList.toggle('active', p.id === 'pane-' + t.dataset.pane));
+      }));
+
+      // Tab 1: Elastic Chat
+      const prompts = [
+        {
+          label: '1. 闪念速记（没时间深聊）',
+          sub: '触发 Fast Lane <1.5s 直接建 IDEA 卡片',
+          userMsg: '记一下，下周抽空把 Q4 差旅报销发票整理好，附链接 https://example.com/expense',
+          channel: 'fast_lane',
+          replyClass: 'msg-fast',
+          replyTag: '⚡ Fast Lane (0.9s · 零 Worker 启动)',
+          replyText: '已为你记录灵感卡片 **IDEA-202612-05《整理 Q4 差旅报销发票》**，并自动挂载参考链接。有空时随时点击转化或继续补充。',
+          trace: `// FastRouterSchema 结构化判定 (920ms)\n{\n  "route": "capture_idea_only",\n  "extractedIdea": {\n    "title": "整理 Q4 差旅报销发票",\n    "tags": ["财务", "报销"],\n    "references": ["https://example.com/expense"]\n  }\n}\n// -> 直接写 tasks + ai_messages(channel='fast_lane')`
+        },
+        {
+          label: '2. 深度调研（有时间继续探讨）',
+          sub: '自动升维 Python Worker + 搜索工具',
+          userMsg: '另外我想做一期关于「AI 本地工作流自动化」的视频，帮我查下全网同类视频怎么切的，有啥新切入点？',
+          channel: 'deep_worker',
+          replyClass: 'msg-deep',
+          replyTag: '🧠 Deep Worker (idea_brainstorm_agent · 联网调研)',
+          replyText: '已升维调用搜索工具与知识库检索。目前同类视频多停留在“工具罗列”，建议切入**「如何用本地状态机管住 AI 不乱改文件」**，结合你之前做过的开发工作台实战对比，反差感极强。需要我现在帮你直接转为视频制作任务吗？',
+          trace: `// 1. FastRouter 判定需要多步检索 -> 自动升维\n{\n  "route": "escalate_deep_agent",\n  "targetAgentProfile": "idea_brainstorm_agent"\n}\n// 2. TS Core 携最近 12 条 ai_messages 调 POST :8100/runs/chat\n// 3. Python Worker 挂载 web.search + knowledge.search 流式返回并写回 ai_messages`
+        },
+        {
+          label: '3. 轻量追问（收敛标题）',
+          sub: '快速结构化回复，无需重型编排',
+          userMsg: '切入点不错，帮我拟 2 个更口语化一点的备选标题吧。',
+          channel: 'fast_lane',
+          replyClass: 'msg-fast',
+          replyTag: '⚡ Fast Lane (1.1s · 上下文连续)',
+          replyText: '备选 1：《别让 AI 瞎改你硬盘了！我搭了一套带审批闸门的本地工作台》\n备选 2：《从零改造个人工作台：当大厂 Agent 遇上确定性状态机》',
+          trace: `// FastRouter 判定轻量文本生成 -> 留在快通道直出\n{\n  "route": "direct_fast_reply",\n  "contextMessagesRead": 4\n}`
+        }
+      ];
+
+      const choicesEl = document.getElementById('promptChoices');
+      const feedEl = document.getElementById('chatFeed');
+      const traceEl = document.getElementById('routerTrace');
+      const chanBadge = document.getElementById('sessionChannelBadge');
+
+      function initChat() {
+        feedEl.innerHTML = `<div class="msg-bubble msg-fast"><strong>WorkPlatform 助手：</strong>随时发语音或文字给我——没时间我帮你秒记卡片，有时间我随时调搜索与工具陪你深聊。</div>`;
+        traceEl.textContent = '// 点击左侧任意消息，观察快慢通道切换与统一落库过程';
+        chanBadge.textContent = 'channel: fast_lane';
+      }
+
+      choicesEl.innerHTML = prompts.map((p, idx) => `
+        <button class="prompt-choice" data-idx="${idx}">
+          <div style="font-weight:700;font-size:13px">${p.label}</div>
+          <div style="font-size:11.5px;color:var(--ink-2);margin-top:2px">${p.sub}</div>
+        </button>
+      `).join('');
+
+      choicesEl.querySelectorAll('.prompt-choice').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = prompts[Number(btn.dataset.idx)];
+          choicesEl.querySelectorAll('.prompt-choice').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+
+          feedEl.innerHTML += `<div class="msg-bubble msg-user">${p.userMsg}</div>`;
+          feedEl.innerHTML += `<div class="msg-bubble ${p.replyClass}"><div style="font-size:11px;font-weight:700;margin-bottom:4px;opacity:0.85">${p.replyTag}</div>${p.replyText.replace(/\n/g, '<br/>')}</div>`;
+          feedEl.scrollTop = feedEl.scrollHeight;
+
+          chanBadge.textContent = `channel: ${p.channel}`;
+          traceEl.textContent = p.trace;
+        });
+      });
+
+      document.getElementById('resetChatBtn').addEventListener('click', () => {
+        choicesEl.querySelectorAll('.prompt-choice').forEach(b => b.classList.remove('active'));
+        initChat();
+      });
+      initChat();
+
+      // Tab 2: Job Simulation
+      const runJobBtn = document.getElementById('runJobSimBtn');
+      const jobBar = document.getElementById('jobBar');
+      const jobStatusText = document.getElementById('jobStatusText');
+      const jobLogBox = document.getElementById('jobLogBox');
+      let jobTimer = null;
+
+      runJobBtn.addEventListener('click', () => {
+        if (jobTimer) clearInterval(jobTimer);
+        const stages = [
+          { pct: 10, status: '阶段 A · Run #1 已提交 job_01J_vid 并退出释放内存 (waiting_job)', log: '[Run #1] MCP workbench.jobs.submit({ jobType: "video.download_breakdown", onCompleteEvent: "video.breakdown_ready" }) -> Run #1 Exit OK' },
+          { pct: 40, status: '后台算力 · yt-dlp 参考视频下载完成 (40%)', log: '[Media Worker] yt-dlp saved -> 03_视频制作/VID-202612-02/.refs/ref_01.mp4 (482s)' },
+          { pct: 68, status: '后台算力 · ffmpeg 场景关键帧抽帧完成 (68%)', log: '[Media Worker] ffmpeg extracted 14 keyframes -> .refs/frames/001..014.jpg' },
+          { pct: 92, status: '后台算力 · SenseVoice ASR 逐字稿与镜头节奏拆解完成 (92%)', log: '[Media Worker] SenseVoice ASR transcribed 4,120 chars; MCP state_patch("video-studio", "studio_state") OK' },
+          { pct: 100, status: '阶段 B · Outbox 触发 video.breakdown_ready -> Run #2 已唤醒并推送 3 个选题审批卡片！', log: '[Outbox] Event video.breakdown_ready -> Woke up video_prep_agent (Run #2) -> Submitted R2 Approval & interrupt()!' }
+        ];
+        let i = 0;
+        jobLogBox.textContent = '';
+        jobBar.style.width = '0%';
+        jobTimer = setInterval(() => {
+          const st = stages[i];
+          jobBar.style.width = st.pct + '%';
+          jobStatusText.textContent = st.status;
+          jobLogBox.textContent += st.log + '\n';
+          i++;
+          if (i >= stages.length) {
+            clearInterval(jobTimer);
+            jobTimer = null;
+          }
+        }, 900);
+      });
+    })();
+  </script>
+</body>
+</html>

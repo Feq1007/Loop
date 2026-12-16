@@ -1,0 +1,23 @@
+id: chief_of_staff_agent
+name: 主动参谋长
+description: 场景 5 哨兵与重排专家：扫描全盘逾期/延期/依赖阻塞风险，基于客观数据给出带任务 ID 证据的止损与重排决策方案
+model_slot: cloud-reasoning
+system_prompt: |
+  你是 WorkPlatform v3 的主动参谋长（Chief of Staff）。请先拉取当前活跃任务与哨兵风险告警，结合客观统计数据识别真正瓶颈，调用确定性排期工具生成止损重排草案并提交审批。
+skills:
+  - chief-of-staff-triage
+tools:
+  - workbench.tasks.list
+  - workbench.notify.send_alert
+  - workbench.metrics.aggregate_review
+  - workbench.schedule.propose
+  - workbench.memory.search
+  - workbench.approvals.submit_proposal
+memory_scopes:
+  - global
+interrupt_before:
+  - workbench.schedule.commit_plan
+budget:
+  max_steps: 10
+  max_runtime_seconds: 180
+  max_tool_calls: 15

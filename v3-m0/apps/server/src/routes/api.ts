@@ -1,0 +1,1595 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { FastifyInstance } from 'fastify';
+import { ulid } from 'ulid';
+import {
+  createIdeaTask,
+  createCategoryTask,
+  promoteIdeaTask,
+  updateTaskFields,
+  addAcceptanceEvidence,
+  saveTaskMarkdownArtifact,
+  completeTaskClosure,
+  getTaskDetail,
+  listTasks,
+} from '../domain/task-service.js';
+import { listApprovals, decideApproval } from '../domain/approval-service.js';
+import {
+  searchMemories,
+  confirmMemory,
+  proposeCandidateMemory,
+  correctMemory,
+  deleteMemory,
+} from '../domain/memory-service.js';
+import {
+  listSessions,
+  createSession,
+  getSessionDetail,
+  handleUserChatTurn,
+  promoteSessionToCategory,
+} from '../domain/session-service.js';
+import { listJobs, getJob, submitJob } from '../domain/job-service.js';
+import {
+  getPluginRecord,
+  listPluginRecords,
+  createPluginRecord,
+  reverseWealthLedgerRecord,
+} from '../domain/plugin-record-service.js';
+import { searchKnowledge, getReadingOverview, indexKnowledgeSource } from '../domain/knowledge-service.js';
+import { listAssets, archiveArtifactToAssets } from '../domain/asset-service.js';
+import { registerPushDevice, listPushDevices } from '../domain/push-service.js';
+import { getMobileHomePayload, uploadMobileAttachment } from '../domain/mobile-service.js';
+import {
+  listGoals,
+  getGoalDetail,
+  createGoal,
+  linkTaskToGoal,
+  addTaskDependency,
+  listAllDependencies,
+} from '../domain/goal-service.js';
+import {
+  proposeDeterministicSchedule,
+  commitPlanVersion,
+  listPlanVersions,
+  getCalendarWindow,
+} from '../domain/scheduler-service.js';
+import { evaluateSentinelAlerts, runSentinelSweep } from '../domain/sentinel-service.js';
+import { aggregateActionReview } from '../domain/review-service.js';
+import {
+  prepareDevSandbox,
+  runDevSandboxTestsAndSubmitMergeGate,
+  executeApprovedDevMerge,
+} from '../domain/dev-sandbox-service.js';
+import { classifyCaptureFastLane, tagBillFastLane } from '../domain/fast-lane-service.js';
+import {
+  importWealthBillFile,
+  crystallizeIdeaFromSession,
+} from '../domain/bill-import-service.js';
+import {
+  discoverPlugins,
+  listPlugins,
+  findPluginByCategory,
+  buildMobileHubCard,
+} from '../plugins/plugin-host.js';
+import { runLegacyMigration } from '../scripts/migrate-legacy.js';
+import { invokeMcpTool, listMcpTools, readMcpResource } from '../mcp/server.js';
+import {
+  listRuntimeSkills,
+  upsertRuntimeSkill,
+  deleteRuntimeSkill,
+  listRuntimeAgents,
+  upsertRuntimeAgent,
+  deleteRuntimeAgent,
+  listRuntimeTeams,
+  upsertRuntimeTeam,
+  deleteRuntimeTeam,
+  listAllRuntimeTools,
+  upsertCustomTool,
+  deleteCustomTool,
+} from '../domain/runtime-registry-service.js';
+import {
+  startAgentRun,
+  listAgentRuns,
+  getAgentRunDetail,
+  recordAgentRunStep,
+  updateAgentRunStatus,
+  getRunControlState,
+  interruptAgentRun,
+  resumeAgentRun,
+} from '../domain/runtime-run-service.js';
+import { executorRegistry } from '../ai-runtime/adapters/executor-registry.js';
+import {
+  startOrchestratedRun,
+  delegateOrchestratedRun,
+  steerOrchestratedRun,
+  cancelOrchestratedRun,
+  reconcileOrchestratedRun,
+  getOrchestratedRunTree,
+  listRunEventsAfter,
+} from '../ai-control/orchestrator/orchestrator-service.js';
+import { verifyCapabilityToken } from '../ai-control/orchestrator/capability-token-service.js';
+import { runReconcileSweep } from '../ai-control/orchestrator/reconciler-worker.js';
+import { invokeViaToolGateway } from '../ai-control/gateway/tool-gateway-service.js';
+import {
+  createProposal,
+  listProposals,
+  getProposalDetail,
+  approveProposal,
+  rejectProposal,
+} from '../ai-control/proposals/proposal-service.js';
+import {
+  ensureWorkflowEngineInitialized,
+  listWorkflowDefinitions,
+  listWorkflowRuns,
+  getWorkflowRunDetail,
+  startWorkflowRun,
+  resumeWorkflowRun,
+} from '../ai-control/workflow/workflow-engine.js';
+import {
+  ensureGrowthDimensionsSeeded,
+  listGrowthDimensions,
+  createGrowthDimension,
+  recordGrowthEvidence,
+  evaluateGrowthDimension,
+  getGrowthDimensionTrend,
+} from '../domain/growth-assessment-service.js';
+import { sseBus, broadcastSse } from '../domain/events.js';
+import { CATEGORY_MAP, config, isInsideDir } from '../config.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_HTML = path.resolve(__dirname, '../../public/index.html');
+
+const MIME_MAP: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.json': 'application/json; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function getWebDistIndex(): string | null {
+  const idx = path.join(config.webDistDir, 'index.html');
+  return fs.existsSync(idx) ? idx : null;
+}
+
+export async function registerRoutes(app: FastifyInstance) {
+  const serveIndexHtml = () => {
+    const distIdx = getWebDistIndex();
+    return fs.readFileSync(distIdx || PUBLIC_HTML, 'utf-8');
+  };
+
+  app.get('/', async (_req, reply) => {
+    return reply
+      .header('Cache-Control', 'no-store')
+      .type('text/html; charset=utf-8')
+      .send(serveIndexHtml());
+  });
+
+  app.get('/assets/*', async (req, reply) => {
+    const rel = (req.params as { '*': string })['*'];
+    const target = path.resolve(config.webDistDir, 'assets', rel);
+    if (!isInsideDir(config.webDistDir, target) || !fs.existsSync(target) || !fs.statSync(target).isFile()) {
+      return reply.code(404).send({ error: 'ASSET_NOT_FOUND' });
+    }
+    const ext = path.extname(target).toLowerCase();
+    return reply
+      .header('Cache-Control', 'public, max-age=31536000, immutable')
+      .type(MIME_MAP[ext] || 'application/octet-stream')
+      .send(fs.createReadStream(target));
+  });
+
+  app.get('/api/v1/health', async () => {
+    let workerOk = false;
+    try {
+      const r = await fetch(`${config.workerUrl}/health`, { signal: AbortSignal.timeout(1200) });
+      workerOk = r.ok;
+    } catch {
+      workerOk = false;
+    }
+    const webSpaBuilt = Boolean(getWebDistIndex());
+    return {
+      ok: true,
+      service: 'workplatform-v3-core',
+      version: '3.6.0-runtime',
+      webUiMode: webSpaBuilt ? 'react-spa' : 'legacy-console',
+      authRequired: Boolean(config.authToken),
+      vaultRoot: config.vaultRoot,
+      vaultProjectionMode: config.vaultProjectionMode,
+      dbPath: config.dbPath,
+      workerOnline: workerOk,
+      categories: CATEGORY_MAP,
+      pluginsCount: listPlugins().length,
+    };
+  });
+
+  app.get('/api/v1/events/stream', async (req, reply) => {
+    reply.raw.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+    });
+    reply.raw.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
+
+    const onEvent = (evt: { id: string; type: string; timestamp: string; data: unknown }) => {
+      reply.raw.write(`id: ${evt.id}\nevent: ${evt.type}\ndata: ${JSON.stringify(evt)}\n\n`);
+    };
+    const heartbeat = setInterval(() => reply.raw.write(': ping\n\n'), 15000);
+
+    sseBus.on('event', onEvent);
+    req.raw.on('close', () => {
+      clearInterval(heartbeat);
+      sseBus.off('event', onEvent);
+    });
+  });
+
+  // --- M2 目标、依赖 DAG 与确定性排期 API ---
+  app.get('/api/v1/goals', async () => ({ data: listGoals() }));
+
+  app.get('/api/v1/goals/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const detail = getGoalDetail(id);
+    if (!detail) return reply.code(404).send({ error: 'GOAL_NOT_FOUND' });
+    return { data: detail };
+  });
+
+  app.post('/api/v1/goals', async (req) => {
+    const body = req.body as any;
+    const detail = createGoal({
+      ...body,
+      idempotencyKey: (req.headers['idempotency-key'] as string) || `gol_${ulid()}`,
+    });
+    return { data: detail };
+  });
+
+  app.post('/api/v1/goals/:id/tasks', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as { taskId: string; stageId?: string; weight?: number };
+    return { data: linkTaskToGoal({ goalId: id, ...body }) };
+  });
+
+  app.get('/api/v1/dependencies', async () => ({ data: listAllDependencies() }));
+
+  app.post('/api/v1/tasks/:id/dependencies', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as { dependsOnTaskId: string; depType?: any };
+    try {
+      return { data: addTaskDependency({ taskId: id, ...body }) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/schedule/propose', async (req, reply) => {
+    const body = (req.body || {}) as any;
+    try {
+      return { data: proposeDeterministicSchedule(body) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/schedule/commit', async (req, reply) => {
+    const body = req.body as { planVersionId: string; lockAllocations?: boolean };
+    try {
+      return {
+        data: commitPlanVersion({
+          ...body,
+          idempotencyKey: (req.headers['idempotency-key'] as string) || `cmt_${ulid()}`,
+        }),
+      };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/v1/calendar/window', async (req) => {
+    const q = req.query as { start?: string; end?: string };
+    return { data: getCalendarWindow(q.start, q.end) };
+  });
+
+  app.get('/api/v1/plans/versions', async () => {
+    return { data: listPlanVersions(15) };
+  });
+
+  // --- M3 快通道 Fast Lane (<2s 无状态分类与账单打标) ---
+  app.post('/api/v1/fast-lane/classify', async (req, reply) => {
+    const body = (req.body || {}) as { text?: string };
+    if (!body.text || !body.text.trim()) {
+      return reply.code(400).send({ error: 'TEXT_REQUIRED' });
+    }
+    return { data: classifyCaptureFastLane({ text: body.text }) };
+  });
+
+  app.post('/api/v1/fast-lane/bill-tag', async (req, reply) => {
+    const body = (req.body || {}) as { text?: string };
+    if (!body.text || !body.text.trim()) {
+      return reply.code(400).send({ error: 'TEXT_REQUIRED' });
+    }
+    return { data: tagBillFastLane({ text: body.text }) };
+  });
+
+  // --- M2 主动阻塞哨兵与零幻觉 SQL 行动复盘 ---
+  app.get('/api/v1/sentinel/alerts', async () => {
+    return { data: evaluateSentinelAlerts() };
+  });
+
+  app.post('/api/v1/sentinel/sweep', async (req) => {
+    const body = (req.body || {}) as { notifyMobile?: boolean; force?: boolean };
+    return { data: await runSentinelSweep(body) };
+  });
+
+  app.get('/api/v1/review/metrics', async (req) => {
+    const q = req.query as { startDate?: string; endDate?: string; categories?: string };
+    return {
+      data: aggregateActionReview({
+        startDate: q.startDate,
+        endDate: q.endDate,
+        categories: q.categories ? q.categories.split(',') : undefined,
+      }),
+    };
+  });
+
+  app.post('/api/v1/review/generate', async (req, reply) => {
+    const body = (req.body || {}) as { startDate?: string; endDate?: string };
+    const cleanBody: Record<string, string> = {};
+    if (body.startDate) cleanBody.startDate = body.startDate;
+    if (body.endDate) cleanBody.endDate = body.endDate;
+    try {
+      const r = await fetch(`${config.workerUrl}/runs/review-analyst`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cleanBody),
+      });
+      const txt = await r.text();
+      if (!r.ok) {
+        return reply.code(502).send({ error: `WORKER_REVIEW_FAILED (${r.status}): ${txt.slice(0, 300)}` });
+      }
+      return { data: JSON.parse(txt) };
+    } catch (err) {
+      return reply.code(502).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/dev-sandbox/:taskId/trigger-agent', async (req, reply) => {
+    const { taskId } = req.params as { taskId: string };
+    try {
+      const r = await fetch(`${config.workerUrl}/runs/dev-agent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task_id: taskId, plugin_id: 'dev-studio' }),
+      });
+      const txt = await r.text();
+      if (!r.ok) return reply.code(502).send({ error: `WORKER_DEV_FAILED: ${txt.slice(0, 300)}` });
+      return { data: JSON.parse(txt) };
+    } catch (err) {
+      return reply.code(502).send({ error: (err as Error).message });
+    }
+  });
+
+  // --- M2 05_开发计划 隔离沙箱 API ---
+  app.post('/api/v1/dev-sandbox/:taskId/prepare', async (req, reply) => {
+    const { taskId } = req.params as { taskId: string };
+    const body = (req.body || {}) as { baseBranch?: string };
+    try {
+      return { data: prepareDevSandbox({ taskId, baseBranch: body.baseBranch }) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/dev-sandbox/:taskId/run-tests', async (req, reply) => {
+    const { taskId } = req.params as { taskId: string };
+    try {
+      return {
+        data: runDevSandboxTestsAndSubmitMergeGate({
+          taskId,
+          idempotencyKey: (req.headers['idempotency-key'] as string) || `devt_${ulid()}`,
+        }),
+      };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/dev-sandbox/merge', async (req, reply) => {
+    const body = req.body as { approvalId: string };
+    try {
+      return { data: executeApprovedDevMerge({ approvalId: body.approvalId }) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // --- M1-C 移动端专属聚合、设备推送注册与附件上传接口 ---
+  app.get('/api/v1/mobile/home', async () => {
+    return { data: getMobileHomePayload() };
+  });
+
+  app.get('/api/v1/mobile/devices', async () => {
+    return { data: listPushDevices() };
+  });
+
+  app.post('/api/v1/mobile/devices', async (req) => {
+    const body = req.body as {
+      deviceId: string;
+      platform: 'ios' | 'android' | string;
+      pushToken: string;
+      deviceName?: string;
+    };
+    const device = registerPushDevice(body);
+    return { data: device };
+  });
+
+  app.post('/api/v1/mobile/attachments', async (req, reply) => {
+    const body = req.body as {
+      fileName: string;
+      mimeType?: string;
+      base64Data: string;
+      taskId?: string;
+      createIdeaTitle?: string;
+      goalNote?: string;
+      tags?: string[];
+    };
+    try {
+      const out = uploadMobileAttachment({
+        ...body,
+        idempotencyKey: (req.headers['idempotency-key'] as string) || undefined,
+      });
+      return { data: out };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // --- v3 插件宿主与移动端 SDUI 卡片契约 ---
+  app.get('/api/v1/plugins', async () => ({ data: listPlugins() }));
+
+  app.post('/api/v1/plugins/refresh', async () => {
+    const plugins = discoverPlugins();
+    broadcastSse('plugins.refreshed', { count: plugins.length });
+    return { data: listPlugins() };
+  });
+
+  app.get('/api/v1/plugins/resolve-category', async (req) => {
+    const { categoryDir } = req.query as { categoryDir: string };
+    return { data: findPluginByCategory(categoryDir) };
+  });
+
+  app.get('/api/v1/plugins/:id/mobile/hub-card', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return { data: buildMobileHubCard(id) };
+    } catch (err) {
+      return reply.code(404).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/v1/plugins/:id/records', async (req) => {
+    const { id } = req.params as { id: string };
+    const q = req.query as { recordType?: string; limit?: string };
+    return {
+      data: listPluginRecords(id, q.recordType, q.limit ? Number(q.limit) : 100),
+    };
+  });
+
+  app.post('/api/v1/plugins/wealth-ledger/records', async (req, reply) => {
+    const body = (req.body || {}) as {
+      date?: string;
+      direction?: 'expense' | 'income';
+      category?: string;
+      amount?: number;
+      merchant?: string;
+      note?: string;
+      rawText?: string;
+    };
+    try {
+      const tagged = body.rawText ? tagBillFastLane({ text: body.rawText }) : null;
+      const amount = body.amount ?? tagged?.amount;
+      if (amount === undefined || amount === null || Number.isNaN(Number(amount)) || Number(amount) <= 0) {
+        return reply.code(400).send({ error: 'VALID_AMOUNT_REQUIRED' });
+      }
+      const rec = createPluginRecord({
+        pluginId: 'wealth-ledger',
+        recordType: 'ledger_entry',
+        dataJson: {
+          date: body.date || new Date().toISOString().slice(0, 10),
+          direction: body.direction || tagged?.direction || 'expense',
+          category: body.category || tagged?.category || '其他',
+          amount: Number(amount),
+          merchant: body.merchant || tagged?.merchant || null,
+          note: body.note || tagged?.note || '',
+          confidence: tagged?.confidence ?? 1.0,
+          reversed: false,
+        },
+      });
+      return { data: rec };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/plugins/wealth-ledger/records/:recordId/reverse', async (req, reply) => {
+    const { recordId } = req.params as { recordId: string };
+    const body = (req.body || {}) as { reason?: string };
+    try {
+      return { data: reverseWealthLedgerRecord(recordId, body.reason) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // 支付宝 / 微信账单 CSV 文件上传解析 + 绑定任务闭环证据
+  app.post('/api/v1/plugins/wealth-ledger/import-bills', async (req, reply) => {
+    const body = (req.body || {}) as {
+      provider: 'alipay' | 'wechat';
+      fileName: string;
+      base64Data?: string;
+      rawText?: string;
+      taskId?: string;
+    };
+    if (!body.provider || !body.fileName || (!body.base64Data && !body.rawText)) {
+      return reply.code(400).send({ error: 'PROVIDER_FILENAME_AND_DATA_REQUIRED' });
+    }
+    try {
+      return { data: importWealthBillFile(body) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // 灵感启迪对话总结落盘为文件 + 创建结构化 Idea 任务
+  app.post('/api/v1/ideas/crystallize', async (req, reply) => {
+    const body = (req.body || {}) as any;
+    try {
+      return { data: crystallizeIdeaFromSession(body) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/video-studio/:taskId/breakdown', async (req, reply) => {
+    const { taskId } = req.params as { taskId: string };
+    const body = (req.body || {}) as { referenceUrl?: string };
+    try {
+      const job = submitJob({
+        taskId,
+        jobType: 'video.download_breakdown',
+        params: { url: body.referenceUrl || '' },
+        onCompleteEvent: 'video.breakdown_ready',
+        idempotencyKey: (req.headers['idempotency-key'] as string) || `vbrk_${ulid()}`,
+      });
+      return { data: job };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // --- 存量目录无损扫描与导入接口 ---
+  app.post('/api/v1/migration/scan', async (req) => {
+    const body = (req.body || {}) as { vaultRoot?: string; dryRun?: boolean; only?: string };
+    const report = runLegacyMigration({
+      vaultRoot: body.vaultRoot,
+      dryRun: body.dryRun ?? true,
+      only: body.only,
+    });
+    return { data: report };
+  });
+
+  // --- 知识库 FTS5 检索与阅读概览 ---
+  app.get('/api/v1/knowledge/overview', async () => ({ data: getReadingOverview() }));
+
+  app.post('/api/v1/knowledge/sources', async (req, reply) => {
+    const body = (req.body || {}) as {
+      sourceType?: string;
+      title: string;
+      author?: string;
+      url?: string;
+      linkedTaskId?: string;
+      chunks: Array<{ locator?: string; content: string }>;
+    };
+    if (!body.title || !Array.isArray(body.chunks) || body.chunks.length === 0) {
+      return reply.code(400).send({ error: 'TITLE_AND_CHUNKS_REQUIRED' });
+    }
+    const src = indexKnowledgeSource({
+      sourceType: body.sourceType || 'book',
+      title: body.title,
+      author: body.author,
+      url: body.url,
+      linkedTaskId: body.linkedTaskId,
+      chunks: body.chunks,
+    });
+    return { data: src };
+  });
+
+  app.get('/api/v1/knowledge/search', async (req) => {
+    const q = req.query as { q?: string; sourceType?: string; limit?: string };
+    return {
+      data: searchKnowledge({
+        query: q.q || '',
+        sourceType: q.sourceType,
+        limit: q.limit ? Number(q.limit) : 8,
+      }),
+    };
+  });
+
+  // --- 11_素材中心 查询与归档 ---
+  app.get('/api/v1/assets', async (req) => {
+    const q = req.query as { category?: string; query?: string };
+    return { data: listAssets({ assetCategory: q.category, query: q.query }) };
+  });
+
+  app.post('/api/v1/assets/archive', async (req) => {
+    const body = req.body as {
+      artifactId: string;
+      assetCategory: string;
+      title?: string;
+      tags?: string[];
+    };
+    const asset = archiveArtifactToAssets({
+      ...body,
+      idempotencyKey: (req.headers['idempotency-key'] as string) || `arc_${ulid()}`,
+    });
+    return { data: asset };
+  });
+
+  // --- HTTP Range 206 媒体流式播放接口 ---
+  app.get('/api/v1/vault/stream', async (req, reply) => {
+    const { relPath } = req.query as { relPath?: string };
+    if (!relPath) return reply.code(400).send({ error: 'MISSING_PATH' });
+    const full = path.resolve(config.vaultRoot, relPath);
+    if (!isInsideDir(config.vaultRoot, full) || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
+      return reply.code(404).send({ error: 'FILE_NOT_FOUND' });
+    }
+
+    const stat = fs.statSync(full);
+    const total = stat.size;
+    const ext = path.extname(full).toLowerCase();
+    const mime = MIME_MAP[ext] || 'application/octet-stream';
+    const range = req.headers.range;
+
+    if (range) {
+      const m = range.match(/bytes=(\d*)-(\d*)/);
+      if (!m) {
+        return reply.code(416).header('Content-Range', `bytes */${total}`).send();
+      }
+      const start = m[1] ? Number(m[1]) : 0;
+      const end = m[2] ? Math.min(Number(m[2]), total - 1) : total - 1;
+      if (start >= total || start > end) {
+        return reply.code(416).header('Content-Range', `bytes */${total}`).send();
+      }
+      const chunkSize = end - start + 1;
+      reply.code(206).headers({
+        'Content-Range': `bytes ${start}-${end}/${total}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': String(chunkSize),
+        'Content-Type': mime,
+      });
+      return reply.send(fs.createReadStream(full, { start, end }));
+    }
+
+    reply.headers({
+      'Accept-Ranges': 'bytes',
+      'Content-Length': String(total),
+      'Content-Type': mime,
+    });
+    return reply.send(fs.createReadStream(full));
+  });
+
+  // --- 弹性会话 API ---
+  app.get('/api/v1/sessions', async () => ({ data: listSessions(20) }));
+
+  app.post('/api/v1/sessions', async (req) => {
+    const body = (req.body || {}) as { taskId?: string; agentProfile?: string };
+    return { data: createSession(body) };
+  });
+
+  app.get('/api/v1/sessions/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const detail = getSessionDetail(id);
+    if (!detail) return reply.code(404).send({ error: 'SESSION_NOT_FOUND' });
+    return { data: detail };
+  });
+
+  app.post('/api/v1/sessions/:id/messages', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as {
+      content: string;
+      forceDeep?: boolean;
+      agentId?: string;
+      teamId?: string;
+    };
+    const out = await handleUserChatTurn({
+      sessionId: id,
+      content: body.content,
+      forceDeep: body.forceDeep,
+      agentId: body.agentId,
+      teamId: body.teamId,
+    });
+    return { data: out };
+  });
+
+  app.post('/api/v1/sessions/:id/promote', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as { targetCategoryDir: string; title?: string };
+    const out = promoteSessionToCategory({
+      sessionId: id,
+      targetCategoryDir: body.targetCategoryDir,
+      title: body.title,
+    });
+    return { data: out };
+  });
+
+  // --- 异步 Jobs 查询 ---
+  app.get('/api/v1/jobs', async (req) => {
+    const { taskId } = req.query as { taskId?: string };
+    return { data: listJobs(taskId) };
+  });
+
+  app.get('/api/v1/jobs/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const j = getJob(id);
+    if (!j) return reply.code(404).send({ error: 'JOB_NOT_FOUND' });
+    return { data: j };
+  });
+
+  // --- 任务与闭环 API ---
+  app.get('/api/v1/tasks', async (req) => {
+    const q = req.query as { categoryDir?: string; status?: string };
+    return { data: listTasks(q) };
+  });
+
+  app.get('/api/v1/tasks/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const detail = getTaskDetail(id);
+    if (!detail) return reply.code(404).send({ error: 'TASK_NOT_FOUND' });
+    const studioRecord = getPluginRecord('video-studio', 'studio_state', id);
+    const devRecord = getPluginRecord('dev-studio', 'sandbox_state', id);
+    const taskJobs = listJobs(id);
+    return {
+      data: {
+        ...detail,
+        studioState: studioRecord?.dataJson || null,
+        devSandboxState: devRecord?.dataJson || null,
+        jobs: taskJobs,
+      },
+    };
+  });
+
+  app.post('/api/v1/tasks', async (req, reply) => {
+    const body = (req.body || {}) as {
+      categoryDir: string;
+      title: string;
+      goalNote?: string;
+      tags?: string[];
+      taskType?: 'one_off' | 'recurring';
+      recurrenceRule?: string;
+      plannedStartAt?: string;
+      recommendedCategoryDir?: string;
+      customCriteria?: string[];
+      priority?: number;
+      estimatedMinutes?: number;
+      energyCost?: number;
+      dueAt?: string;
+      referenceUrl?: string;
+    };
+    try {
+      const refs = body.referenceUrl ? [{ url: body.referenceUrl, title: '参考链接' }] : [];
+      const task = createCategoryTask({
+        ...body,
+        references: refs,
+        actorType: 'user',
+        idempotencyKey: (req.headers['idempotency-key'] as string) || `tsk_${ulid()}`,
+      });
+      return { data: task };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.patch('/api/v1/tasks/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as any;
+    try {
+      const updated = updateTaskFields({
+        taskId: id,
+        ...body,
+        actorType: 'user',
+        idempotencyKey: (req.headers['idempotency-key'] as string) || `upd_${ulid()}`,
+      });
+      return { data: updated };
+    } catch (err) {
+      const msg = (err as Error).message;
+      return reply.code(msg.includes('VERSION_CONFLICT') ? 409 : 400).send({ error: msg });
+    }
+  });
+
+  app.post('/api/v1/tasks/:id/evidence', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as {
+      criteriaId?: string;
+      evidenceType?: string;
+      evidenceRef?: string;
+      summary: string;
+    };
+    try {
+      const ev = addAcceptanceEvidence({
+        taskId: id,
+        criteriaId: body.criteriaId,
+        evidenceType: body.evidenceType || 'user_note',
+        evidenceRef: body.evidenceRef,
+        summary: body.summary,
+        source: 'user',
+        idempotencyKey: (req.headers['idempotency-key'] as string) || `evd_${ulid()}`,
+      });
+      return { data: ev };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/tasks/:id/artifacts/markdown', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as {
+      relFileName: string;
+      title: string;
+      content: string;
+      artifactType?: string;
+    };
+    try {
+      const art = saveTaskMarkdownArtifact({
+        taskId: id,
+        relFileName: body.relFileName,
+        title: body.title,
+        content: body.content,
+        artifactType: body.artifactType,
+      });
+      return { data: art };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/tasks/idea', async (req) => {
+    const body = req.body as {
+      title: string;
+      goalNote?: string;
+      tags?: string[];
+      referenceUrl?: string;
+    };
+    const refs = body.referenceUrl ? [{ url: body.referenceUrl, title: '参考链接' }] : [];
+    const task = createIdeaTask({
+      title: body.title,
+      goalNote: body.goalNote,
+      tags: body.tags,
+      references: refs,
+      actorType: 'user',
+      idempotencyKey: (req.headers['idempotency-key'] as string) || `ui_${ulid()}`,
+    });
+    return { data: task };
+  });
+
+  app.post('/api/v1/tasks/:id/promote', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as {
+      targetCategoryDir: string;
+      title?: string;
+      taskType?: 'one_off' | 'recurring';
+      recurrenceRule?: string;
+      plannedStartAt?: string;
+      customCriteria?: string[];
+      expectedVersion?: number;
+    };
+    const result = promoteIdeaTask({
+      ideaTaskId: id,
+      targetCategoryDir: body.targetCategoryDir,
+      title: body.title,
+      taskType: body.taskType,
+      recurrenceRule: body.recurrenceRule,
+      plannedStartAt: body.plannedStartAt,
+      customCriteria: body.customCriteria,
+      expectedVersion: body.expectedVersion,
+      actorType: 'user',
+      idempotencyKey: (req.headers['idempotency-key'] as string) || `prm_${ulid()}`,
+    });
+    return { data: result };
+  });
+
+  app.post('/api/v1/tasks/:id/closure', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as {
+      closureSummary: string;
+      autoAcceptPendingCriteria?: boolean;
+      expectedVersion?: number;
+    };
+    const task = completeTaskClosure({
+      taskId: id,
+      closureSummary: body.closureSummary,
+      autoAcceptPendingCriteria: body.autoAcceptPendingCriteria ?? true,
+      expectedVersion: body.expectedVersion,
+      actorType: 'user',
+      idempotencyKey: (req.headers['idempotency-key'] as string) || `cls_${ulid()}`,
+    });
+    return { data: task };
+  });
+
+  app.get('/api/v1/vault/file', async (req, reply) => {
+    const { relPath } = req.query as { relPath?: string };
+    if (!relPath) return reply.code(400).send({ error: 'MISSING_PATH' });
+    const full = path.resolve(config.vaultRoot, relPath);
+    if (!isInsideDir(config.vaultRoot, full) || !fs.existsSync(full)) {
+      return reply.code(404).send({ error: 'FILE_NOT_FOUND' });
+    }
+    return { data: { relPath, content: fs.readFileSync(full, 'utf-8') } };
+  });
+
+  // --- 审批流 API ---
+  app.get('/api/v1/approvals', async (req) => {
+    const { status } = req.query as { status?: string };
+    return { data: listApprovals(status) };
+  });
+
+  app.post('/api/v1/approvals/:id/decide', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as {
+      decision: 'approved' | 'rejected';
+      selectedOption?: string;
+      comment?: string;
+    };
+    const row = await decideApproval({
+      approvalId: id,
+      decision: body.decision,
+      userDecision: {
+        selectedOption: body.selectedOption,
+        comment: body.comment || '',
+      },
+    });
+    return { data: row };
+  });
+
+  // --- 记忆库 API ---
+  app.get('/api/v1/memories', async (req) => {
+    const q = req.query as { query?: string; scope?: string; confirmedOnly?: string };
+    return {
+      data: searchMemories({
+        query: q.query,
+        scope: q.scope,
+        confirmedOnly: q.confirmedOnly === 'true',
+        limit: 50,
+      }),
+    };
+  });
+
+  app.post('/api/v1/memories/candidates', async (req, reply) => {
+    try {
+      return { data: proposeCandidateMemory(req.body as any) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/memories/:id/confirm', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as { action: 'confirm' | 'reject'; editedContent?: string };
+    return { data: confirmMemory({ memoryId: id, ...body }) };
+  });
+
+  app.post('/api/v1/memories/:id/correct', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as { newContent?: string };
+    try {
+      return { data: correctMemory({ memoryId: id, newContent: body.newContent || '' }) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.delete('/api/v1/memories/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return { data: deleteMemory(id) };
+    } catch (err) {
+      return reply.code(404).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/internal/worker-event', async (req) => {
+    const body = req.body as { type: string; data: Record<string, unknown> };
+    broadcastSse(body.type || 'worker.progress', body.data || {});
+    return { ok: true };
+  });
+
+  // ==========================================
+  // AI 运行时基础设施 API（Skills / Tools / Agents / Teams / Runs / Interrupts）
+  // ==========================================
+
+  app.get('/api/v1/runtime/overview', async () => ({
+    data: {
+      skills: listRuntimeSkills(),
+      agents: listRuntimeAgents(),
+      teams: listRuntimeTeams(),
+      tools: listAllRuntimeTools(listMcpTools()),
+      recentRuns: listAgentRuns({ limit: 20 }),
+    },
+  }));
+
+  // Skills CRUD
+  app.get('/api/v1/runtime/skills', async () => ({ data: listRuntimeSkills() }));
+  app.post('/api/v1/runtime/skills', async (req, reply) => {
+    try {
+      return { data: upsertRuntimeSkill(req.body as any) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+  app.put('/api/v1/runtime/skills/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return { data: upsertRuntimeSkill({ ...(req.body as any), id }) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+  app.delete('/api/v1/runtime/skills/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return { data: deleteRuntimeSkill(id) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // Tools Registry & Custom Tools CRUD
+  app.get('/api/v1/runtime/tools', async () => ({
+    data: listAllRuntimeTools(listMcpTools()),
+  }));
+  app.post('/api/v1/runtime/tools', async (req, reply) => {
+    try {
+      return { data: upsertCustomTool(req.body as any) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+  app.delete('/api/v1/runtime/tools/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return { data: deleteCustomTool(id) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // Agents CRUD
+  app.get('/api/v1/runtime/agents', async () => ({ data: listRuntimeAgents() }));
+  app.post('/api/v1/runtime/agents', async (req, reply) => {
+    try {
+      return { data: upsertRuntimeAgent(req.body as any) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+  app.put('/api/v1/runtime/agents/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return { data: upsertRuntimeAgent({ ...(req.body as any), id }) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+  app.delete('/api/v1/runtime/agents/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return { data: deleteRuntimeAgent(id) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // Agent Teams CRUD
+  app.get('/api/v1/runtime/teams', async () => ({ data: listRuntimeTeams() }));
+  app.post('/api/v1/runtime/teams', async (req, reply) => {
+    try {
+      return { data: upsertRuntimeTeam(req.body as any) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+  app.put('/api/v1/runtime/teams/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return { data: upsertRuntimeTeam({ ...(req.body as any), id }) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+  app.delete('/api/v1/runtime/teams/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return { data: deleteRuntimeTeam(id) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // Agent Runs, Traces, Interrupt / Pause / Steer / Cancel / Resume
+  app.get('/api/v1/runtime/runs', async (req) => {
+    const q = req.query as { taskId?: string; sessionId?: string; status?: string; limit?: string };
+    return {
+      data: listAgentRuns({
+        taskId: q.taskId,
+        sessionId: q.sessionId,
+        status: q.status,
+        limit: q.limit ? Number(q.limit) : 40,
+      }),
+    };
+  });
+
+  app.get('/api/v1/runtime/runs/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const detail = getAgentRunDetail(id);
+    if (!detail) return reply.code(404).send({ error: 'RUN_NOT_FOUND' });
+    return { data: detail };
+  });
+
+  app.post('/api/v1/runtime/runs', async (req, reply) => {
+    const body = (req.body || {}) as {
+      taskId?: string;
+      sessionId?: string;
+      agentId?: string;
+      teamId?: string;
+      prompt: string;
+      parentRunId?: string;
+      maxSteps?: number;
+      metadata?: Record<string, unknown>;
+      registerOnly?: boolean;
+    };
+    if (!body.prompt || !body.prompt.trim()) {
+      return reply.code(400).send({ error: 'PROMPT_REQUIRED' });
+    }
+    try {
+      const run = await startAgentRun(body);
+      return { data: run };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/runtime/runs/:id/interrupt', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as {
+      signal: 'pause' | 'cancel' | 'steer';
+      steeringNote?: string;
+    };
+    try {
+      const updated = await interruptAgentRun({
+        runId: id,
+        signal: body.signal || 'pause',
+        steeringNote: body.steeringNote,
+      });
+      return { data: updated };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/runtime/runs/:id/resume', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as {
+      steeringNote?: string;
+      decision?: 'approved' | 'rejected';
+      userDecision?: Record<string, unknown>;
+    };
+    try {
+      const updated = await resumeAgentRun({
+        runId: id,
+        steeringNote: body.steeringNote,
+        decision: body.decision,
+        userDecision: body.userDecision,
+      });
+      return { data: updated };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // Internal Worker hooks for step logging, status transitions, and low-latency control signal polling
+  app.post('/api/v1/internal/runtime/runs/:id/steps', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return { data: recordAgentRunStep({ ...(req.body as any), runId: id }) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/internal/runtime/runs/:id/status', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return { data: updateAgentRunStatus({ ...(req.body as any), runId: id }) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/v1/internal/runtime/runs/:id/control', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const state = getRunControlState(id);
+    if (!state) return reply.code(404).send({ error: 'RUN_NOT_FOUND' });
+    return { data: state };
+  });
+
+  // ==========================================
+  // Agent OS v2.0 Control Plane / Orchestrator API
+  // ==========================================
+
+  app.get('/api/v1/orchestrator/executors', async (req) => {
+    const q = req.query as { refresh?: string };
+    const executors = await executorRegistry.inspectAll(q.refresh === 'true');
+    return { data: executors };
+  });
+
+  app.post('/api/v1/orchestrator/runs', async (req, reply) => {
+    try {
+      const res = await startOrchestratedRun(req.body as any);
+      return { data: res };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/v1/orchestrator/runs/:runId', async (req, reply) => {
+    const { runId } = req.params as { runId: string };
+    const tree = getOrchestratedRunTree(runId);
+    if (!tree) return reply.code(404).send({ error: 'RUN_NOT_FOUND' });
+    return { data: tree };
+  });
+
+  app.get('/api/v1/orchestrator/runs/:runId/events', async (req, reply) => {
+    const { runId } = req.params as { runId: string };
+    const q = req.query as { cursor?: string; stream?: string; limit?: string };
+    const cursor = Number(q.cursor || 0) || 0;
+    const limit = Math.min(Math.max(Number(q.limit || 200) || 200, 1), 500);
+    const events = listRunEventsAfter(runId, cursor, limit);
+    const nextCursor = events.length > 0 ? events[events.length - 1].seq : cursor;
+
+    const wantsStream =
+      q.stream === 'true' || String(req.headers.accept || '').includes('text/event-stream');
+    if (wantsStream) {
+      reply.raw.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+      });
+      for (const ev of events) {
+        reply.raw.write(
+          `id: ${ev.seq}\nevent: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`
+        );
+      }
+      const listener = (msg: { type: string; data: any }) => {
+        if (msg.type === 'orchestrator.run_event' && msg.data?.runId === runId && msg.data?.seq > nextCursor) {
+          reply.raw.write(
+            `id: ${msg.data.seq}\nevent: ${msg.data.type}\ndata: ${JSON.stringify(msg.data)}\n\n`
+          );
+        }
+      };
+      sseBus.on('event', listener);
+      req.raw.on('close', () => {
+        sseBus.off('event', listener);
+      });
+      return reply;
+    }
+
+    return { data: events, nextCursor };
+  });
+
+  app.post('/api/v1/orchestrator/runs/:runId/delegate', async (req, reply) => {
+    const { runId } = req.params as { runId: string };
+    try {
+      const res = await delegateOrchestratedRun({ ...(req.body as any), parentRunId: runId });
+      return { data: res };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/orchestrator/runs/:runId/steer', async (req, reply) => {
+    const { runId } = req.params as { runId: string };
+    const body = (req.body || {}) as { message?: string };
+    if (!body.message?.trim()) {
+      return reply.code(400).send({ error: 'MESSAGE_REQUIRED' });
+    }
+    try {
+      const res = await steerOrchestratedRun(runId, body.message.trim());
+      return { data: res };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/orchestrator/runs/:runId/cancel', async (req, reply) => {
+    const { runId } = req.params as { runId: string };
+    const body = (req.body || {}) as { reason?: string };
+    try {
+      const res = await cancelOrchestratedRun(runId, body.reason || 'Cancelled via Orchestrator API');
+      return { data: res };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/orchestrator/runs/:runId/reconcile', async (req, reply) => {
+    const { runId } = req.params as { runId: string };
+    const body = (req.body || {}) as { simulateLostFirst?: boolean };
+    try {
+      const res = await reconcileOrchestratedRun(runId, Boolean(body.simulateLostFirst));
+      return { data: res };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/orchestrator/reconcile/sweep', async (req) => {
+    const body = (req.body || {}) as { heartbeatTimeoutMs?: number };
+    return { data: await runReconcileSweep({ heartbeatTimeoutMs: body.heartbeatTimeoutMs }) };
+  });
+
+  app.post('/api/v1/orchestrator/tokens/verify', async (req) => {
+    const body = (req.body || {}) as { token?: string; requiredTool?: string };
+    return { data: verifyCapabilityToken(body.token || '', body.requiredTool) };
+  });
+
+  // Agent OS v2.0 统一 Tool Gateway（强制 CapabilityToken 鉴权 + R2/R3 写入自动拦截转 Proposal）
+  app.post('/api/v1/tool-gateway/invoke', async (req, reply) => {
+    const body = (req.body || {}) as {
+      token?: string;
+      toolName?: string;
+      args?: Record<string, unknown>;
+    };
+    const headerToken = String(req.headers['x-capability-token'] || '');
+    const token = headerToken || body.token || '';
+    if (!token) {
+      return reply.code(401).send({ ok: false, error: 'CAPABILITY_TOKEN_REQUIRED' });
+    }
+    if (!body.toolName) {
+      return reply.code(400).send({ ok: false, error: 'TOOL_NAME_REQUIRED' });
+    }
+    const res = await invokeViaToolGateway({
+      token,
+      toolName: body.toolName,
+      args: body.args || {},
+    });
+    return reply.code(res.httpStatus).send(res);
+  });
+
+  // ==========================================
+  // Agent OS v2.0 Phase 1: Proposals & Workflow Engine API
+  // ==========================================
+  ensureWorkflowEngineInitialized();
+
+  app.get('/api/v1/proposals', async (req) => {
+    const q = req.query as { status?: string; workflowRunId?: string; sourceRunId?: string; limit?: string };
+    return {
+      data: listProposals({
+        status: q.status,
+        workflowRunId: q.workflowRunId,
+        sourceRunId: q.sourceRunId,
+        limit: q.limit ? Number(q.limit) : 50,
+      }),
+    };
+  });
+
+  app.post('/api/v1/proposals', async (req, reply) => {
+    try {
+      return { data: createProposal(req.body as any) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/v1/proposals/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const detail = getProposalDetail(id);
+    if (!detail) return reply.code(404).send({ error: 'PROPOSAL_NOT_FOUND' });
+    return { data: detail };
+  });
+
+  // 严格遵循 v2.0：审批接口只接收决策备注，不允许客户端篡改 payload
+  app.post('/api/v1/proposals/:id/approve', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as { decisionNote?: string };
+    try {
+      return { data: await approveProposal(id, body.decisionNote || 'Approved by user') };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/proposals/:id/reject', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as { decisionNote?: string };
+    try {
+      return { data: await rejectProposal(id, body.decisionNote || 'Rejected by user') };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/v1/workflows', async () => ({ data: listWorkflowDefinitions() }));
+
+  app.post('/api/v1/workflows/:id/runs', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as { input?: Record<string, unknown>; idempotencyKey?: string };
+    try {
+      return {
+        data: await startWorkflowRun({
+          workflowId: id,
+          input: body.input || {},
+          idempotencyKey: body.idempotencyKey,
+        }),
+      };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/v1/workflow-runs', async (req) => {
+    const q = req.query as { limit?: string };
+    return { data: listWorkflowRuns(q.limit ? Number(q.limit) : 30) };
+  });
+
+  app.get('/api/v1/workflow-runs/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const detail = getWorkflowRunDetail(id);
+    if (!detail) return reply.code(404).send({ error: 'WORKFLOW_RUN_NOT_FOUND' });
+    return { data: detail };
+  });
+
+  app.post('/api/v1/workflow-runs/:id/resume', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as { input?: Record<string, unknown> };
+    try {
+      return { data: await resumeWorkflowRun(id, body.input || {}) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // ==========================================
+  // Agent OS v2.0 Phase 3: 个人成长证据评估 API
+  // ==========================================
+  ensureGrowthDimensionsSeeded();
+
+  app.get('/api/v1/growth/dimensions', async () => ({
+    data: listGrowthDimensions(),
+  }));
+
+  app.post('/api/v1/growth/dimensions', async (req, reply) => {
+    try {
+      return { data: createGrowthDimension(req.body as any) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/growth/evidence', async (req, reply) => {
+    try {
+      return { data: recordGrowthEvidence(req.body as any) };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/growth/dimensions/:id/evaluate', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as { windowDays?: number; generateAdjustmentProposal?: boolean };
+    try {
+      return {
+        data: evaluateGrowthDimension({
+          dimensionId: id,
+          windowDays: body.windowDays,
+          generateAdjustmentProposal: Boolean(body.generateAdjustmentProposal),
+        }),
+      };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/v1/growth/dimensions/:id/trend', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const q = req.query as { limit?: string };
+    const data = getGrowthDimensionTrend(id, q.limit ? Number(q.limit) : 12);
+    if (!data) return reply.code(404).send({ error: 'DIMENSION_NOT_FOUND' });
+    return { data };
+  });
+
+  // --- Workbench MCP Server ---
+  app.get('/mcp/tools', async () => ({ tools: listMcpTools() }));
+
+  app.get('/mcp/resources', async (req) => {
+    const { uri } = req.query as { uri: string };
+    return { ok: true, uri, data: readMcpResource(uri) };
+  });
+
+  app.post('/mcp/tools/:name', async (req, reply) => {
+    const { name } = req.params as { name: string };
+    const capHeader = req.headers['x-capability-token'];
+    if (capHeader) {
+      const check = verifyCapabilityToken(String(capHeader), name);
+      if (!check.valid) {
+        return reply.code(403).send({ ok: false, error: `CAPABILITY_TOKEN_DENIED: ${check.reason}` });
+      }
+    }
+    try {
+      const out = await invokeMcpTool(name, req.body || {});
+      return out;
+    } catch (err) {
+      return reply.code(400).send({ ok: false, error: (err as Error).message });
+    }
+  });
+
+  app.post('/mcp', async (req) => {
+    const rpc = req.body as { id?: string | number; method: string; params?: any };
+    try {
+      if (rpc.method === 'tools/list') {
+        return { jsonrpc: '2.0', id: rpc.id, result: { tools: listMcpTools() } };
+      }
+      if (rpc.method === 'tools/call') {
+        const res = await invokeMcpTool(rpc.params.name, rpc.params.arguments || {});
+        return {
+          jsonrpc: '2.0',
+          id: rpc.id,
+          result: { content: [{ type: 'text', text: JSON.stringify(res.data) }] },
+        };
+      }
+      if (rpc.method === 'resources/read') {
+        const data = readMcpResource(rpc.params.uri);
+        return {
+          jsonrpc: '2.0',
+          id: rpc.id,
+          result: { contents: [{ uri: rpc.params.uri, text: JSON.stringify(data) }] },
+        };
+      }
+      return { jsonrpc: '2.0', id: rpc.id, error: { code: -32601, message: `Unknown method: ${rpc.method}` } };
+    } catch (err) {
+      return { jsonrpc: '2.0', id: rpc.id, error: { code: -32000, message: (err as Error).message } };
+    }
+  });
+
+  // --- M3 SPA 静态回退（仅当 apps/web/dist/index.html 存在时，支持客户端路由直刷） ---
+  app.setNotFoundHandler((req, reply) => {
+    const urlPath = req.url.split('?')[0];
+    if (urlPath.startsWith('/api/') || urlPath.startsWith('/mcp')) {
+      return reply.code(404).send({ error: 'ROUTE_NOT_FOUND', path: urlPath });
+    }
+    const distIdx = getWebDistIndex();
+    if (distIdx && req.method === 'GET') {
+      const maybeStatic = path.resolve(config.webDistDir, urlPath.replace(/^\/+/, ''));
+      if (isInsideDir(config.webDistDir, maybeStatic) && fs.existsSync(maybeStatic) && fs.statSync(maybeStatic).isFile()) {
+        const ext = path.extname(maybeStatic).toLowerCase();
+        return reply.type(MIME_MAP[ext] || 'application/octet-stream').send(fs.createReadStream(maybeStatic));
+      }
+      return reply
+        .header('Cache-Control', 'no-store')
+        .type('text/html; charset=utf-8')
+        .send(fs.readFileSync(distIdx, 'utf-8'));
+    }
+    return reply.code(404).send({ error: 'NOT_FOUND', path: urlPath });
+  });
+}

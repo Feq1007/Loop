@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WorkPlatform AI v3.0 · M3 正式版 Web 前端工程与主端口切换蓝图</title>
+  <style>
+    :root {
+      --bg: #f6f3ee;
+      --surface: #fffdf9;
+      --surface-warm: #efeae0;
+      --border: #e5ded3;
+      --border-strong: #cfc4b4;
+      --ink: #1f1e1c;
+      --ink-2: #57534e;
+      --ink-muted: #8c857b;
+
+      --terra: #c84b31; --terra-soft: #fdf0ed; --terra-border: #f0c2b6;
+      --pine: #2d6a4f; --pine-soft: #ebf5f0; --pine-border: #b3d8c6;
+      --cobalt: #2b5b84; --cobalt-soft: #edf3f8; --cobalt-border: #b6cee2;
+      --ochre: #b57b1b; --ochre-soft: #fcf5e6; --ochre-border: #ebd19e;
+
+      --shadow-xs: 0 1px 2px rgba(31, 30, 28, 0.04);
+      --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-pill: 999px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--ink); font-family: var(--font-sans);
+      font-size: 13.5px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+    }
+    button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+    code, pre { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(255, 253, 249, 0.94); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border); padding: 12px 24px;
+    }
+    .topbar-inner {
+      max-width: 1420px; margin: 0 auto; display: flex; align-items: center;
+      justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 9px;
+      background: linear-gradient(135deg, var(--terra), #8e2d19);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+    }
+    .nav-tabs {
+      display: flex; gap: 4px; background: var(--surface-warm); padding: 4px;
+      border-radius: var(--r-md); border: 1px solid var(--border);
+    }
+    .nav-tab {
+      padding: 6px 14px; border-radius: var(--r-sm); font-size: 13px; font-weight: 600;
+      color: var(--ink-2); transition: all 0.16s ease;
+    }
+    .nav-tab.active { background: var(--surface); color: var(--terra); box-shadow: var(--shadow-xs); }
+
+    .wrap { max-width: 1420px; margin: 0 auto; padding: 22px 24px 40px; }
+    .pane { display: none; animation: fadeIn 0.2s ease; }
+    .pane.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 8px;
+      border-radius: var(--r-pill); font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .b-terra { background: var(--terra-soft); color: var(--terra); border: 1px solid var(--terra-border); }
+    .b-pine { background: var(--pine-soft); color: var(--pine); border: 1px solid var(--pine-border); }
+    .b-cobalt { background: var(--cobalt-soft); color: var(--cobalt); border: 1px solid var(--cobalt-border); }
+    .b-ochre { background: var(--ochre-soft); color: var(--ochre); border: 1px solid var(--ochre-border); }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r-lg); padding: 18px; box-shadow: var(--shadow-xs);
+    }
+
+    /* Tab 1: Interactive Web App Wireframe */
+    .spa-shell {
+      display: grid; grid-template-columns: 220px minmax(0, 1fr) 310px;
+      background: var(--surface); border: 1.5px solid var(--border-strong);
+      border-radius: var(--r-lg); overflow: hidden; min-height: 460px;
+    }
+    .spa-sidebar {
+      background: var(--surface-warm); border-right: 1px solid var(--border);
+      padding: 14px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .spa-nav-btn {
+      text-align: left; padding: 8px 10px; border-radius: 8px;
+      font-size: 12.5px; font-weight: 600; color: var(--ink-2);
+    }
+    .spa-nav-btn.active { background: var(--surface); color: var(--terra); box-shadow: var(--shadow-xs); }
+    .spa-main { padding: 18px; background: var(--bg); overflow-y: auto; }
+    .spa-drawer {
+      background: var(--surface); border-left: 1px solid var(--border);
+      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+
+    /* Tab 2: SSE -> TanStack Query Matrix */
+    .sse-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;
+    }
+
+    /* Tab 3: Cutover Checklist */
+    .cutover-list { display: flex; flex-direction: column; gap: 10px; }
+    .cut-item {
+      background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: var(--r-md); padding: 14px 16px;
+      display: flex; align-items: flex-start; gap: 12px; cursor: pointer;
+    }
+    .cut-item.checked { border-color: var(--pine); background: var(--pine-soft); }
+
+    .code-dark {
+      background: #1e1b18; color: #efece6; border-radius: var(--r-md);
+      padding: 13px 15px; font-size: 11.5px; line-height: 1.55;
+      overflow-x: auto; white-space: pre;
+    }
+
+    @media (max-width: 1024px) {
+      .spa-shell, .sse-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+          </svg>
+        </div>
+        <div>
+          <div style="font-size:15px;font-weight:700">WorkPlatform AI v3.0 · M3 正式版 Web 前端与主端口切换蓝图</div>
+          <div style="font-size:11.5px;color:var(--ink-2)">React + Vite + TanStack Query 工程化工作台 · SSE 缓存桥接 · 3890 端口零丢失切接</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs">
+        <button class="nav-tab active" data-pane="wireframe">1. 三栏工作台交互架构</button>
+        <button class="nav-tab" data-pane="sse">2. SSE 实时缓存失效桥接</button>
+        <button class="nav-tab" data-pane="cutover">3. 3890 主端口切换检查单</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- TAB 1: 3-Column SPA Shell -->
+    <section id="pane-wireframe" class="pane active">
+      <div style="margin-bottom:16px">
+        <h2 style="font-size:19px"><code>apps/web</code> 三栏式工作台架构（左导航 · 中工作区 · 右侧 AI 参谋抽屉）</h2>
+        <p style="font-size:13px;color:var(--ink-2)">点击左侧不同视图，观察中间主工作区如何动态挂载对应页面或 v3 插件专属界面，同时右侧全局审批与弹性对话抽屉始终在线。</p>
+      </div>
+
+      <div class="spa-shell">
+        <aside class="spa-sidebar" id="spaNav">
+          <div style="font-size:11px;font-weight:700;color:var(--ink-muted);margin-bottom:4px">全局总控</div>
+          <button class="spa-nav-btn active" data-view="today">🏠 今日总控台 & 哨兵</button>
+          <button class="spa-nav-btn" data-view="goals">🎯 长期目标 & 确定性排期</button>
+          <button class="spa-nav-btn" data-view="review">📊 跨周期复盘 & 记忆库</button>
+          <div style="font-size:11px;font-weight:700;color:var(--ink-muted);margin:10px 0 4px">9 大业务分类（插件路由）</div>
+          <button class="spa-nav-btn" data-view="video">🎬 03_视频制作 (video-studio)</button>
+          <button class="spa-nav-btn" data-view="dev">🛠️ 05_开发计划 (dev-studio)</button>
+          <button class="spa-nav-btn" data-view="reading">📚 02_阅读计划 (reading)</button>
+          <button class="spa-nav-btn" data-view="wealth">💰 08_财富记录 (wealth-ledger)</button>
+        </aside>
+
+        <section class="spa-main" id="spaMain"></section>
+
+        <aside class="spa-drawer">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong style="font-size:13px">⚡ 全局审批 & 弹性对话</strong>
+            <span class="badge b-terra">SSE 实时</span>
+          </div>
+          <div style="background:var(--terra-soft);border:1px solid var(--terra-border);border-radius:8px;padding:10px;font-size:12px">
+            <strong>待拍板决策卡片 (R2 / R3)</strong>
+            <div style="color:var(--ink-2);margin-top:4px">任意页面均可直接批准选题、排期草案或开发沙箱合入，无需离开当前工作上下文。</div>
+          </div>
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px">
+            <strong>弹性对话抽屉</strong>
+            <div style="color:var(--ink-2);margin-top:4px">与手机 App 共享同一条 <code>ai_sessions</code>，快通道秒记与 Deep Worker 调研无缝衔接。</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: SSE -> Query Invalidations -->
+    <section id="pane-sse" class="pane">
+      <div style="margin-bottom:16px">
+        <h2 style="font-size:19px">SSE 事件流 → TanStack Query 精准缓存失效策略</h2>
+        <p style="font-size:13px;color:var(--ink-2)">彻底告别 M1 联调台的全量重绘，保证正在输入剧本或审批意见时界面零闪烁。</p>
+      </div>
+      <div class="sse-grid">
+        <div class="card">
+          <strong>局部精准失效（Zero-Flicker Invalidation）</strong>
+          <pre class="code-dark" style="margin-top:10px">// apps/web/src/api/sse-bridge.ts
+es.addEventListener('job.updated', (e) => {
+  const { job } = JSON.parse(e.data).data;
+  queryClient.invalidateQueries({ queryKey: ['jobs'] });
+  if (job.taskId) {
+    queryClient.invalidateQueries({ queryKey: ['task', job.taskId] });
+  }
+});
+
+es.addEventListener('approval.created', () => {
+  queryClient.invalidateQueries({ queryKey: ['approvals'] });
+});</pre>
+        </div>
+        <div class="card">
+          <strong>单端口托管与开发代理双模切换</strong>
+          <pre class="code-dark" style="margin-top:10px">// 1. 开发期：Vite HMR (:5173) -> 代理 /api & /mcp 至 TS Core
+// 2. 生产期：npm run build:web 输出 apps/web/dist/
+// TS Core 启动时自动检测 dist/index.html：
+//   - 存在 -> 托管正式版 React SPA
+//   - 不存在 -> 自动回退至 M1 联调台，零中断</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Cutover Checklist -->
+    <section id="pane-cutover" class="pane">
+      <div style="margin-bottom:16px">
+        <h2 style="font-size:19px">从 <code>3891</code> 切换回 <code>3890</code> 主端口标准检查单（点击勾选演练）</h2>
+        <p style="font-size:13px;color:var(--ink-2)">在完成全量端到端验证后，按以下 5 步安全接管原工作台主端口与真实 Vault 目录。</p>
+      </div>
+      <div class="cutover-list" id="cutoverList"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const tabs = document.querySelectorAll('.nav-tab');
+      const panes = document.querySelectorAll('.pane');
+      tabs.forEach(t => t.addEventListener('click', () => {
+        tabs.forEach(x => x.classList.toggle('active', x === t));
+        panes.forEach(p => p.classList.toggle('active', p.id === 'pane-' + t.dataset.pane));
+      }));
+
+      // Tab 1: SPA Views
+      const views = {
+        today: {
+          title: '今日总控台 (TodayDashboard.tsx)',
+          badge: '场景 5 · 哨兵 + 焦点',
+          desc: '顶部聚合主动哨兵风险横幅（逾期/阻塞/频繁改期），中部展示今日锁定时间块与进行中焦点任务，底部一键确认 AI 沉淀的候选记忆。'
+        },
+        goals: {
+          title: '长期目标与确定性排期 (GoalsSchedulePage.tsx)',
+          badge: '场景 5 · 依赖 DAG & 精力预算',
+          desc: '支持创建多阶段目标与里程碑、配置任务前置依赖 DAG（自动防环）、一键运行确定性排期优化器并对比提交 PlanVersion。'
+        },
+        review: {
+          title: '跨周期行动复盘与记忆库 (ReviewMemoryPage.tsx)',
+          badge: '场景 4 · 零幻觉 SQL 指标',
+          desc: '展示确定性 SQL 统计的周期闭环率、工时偏差、改期热点榜单，并触发复盘分析 Agent 生成可确认入库的程序性记忆。'
+        },
+        video: {
+          title: '视频制作工作台 (plugins/video-studio)',
+          badge: '场景 2 · 拉片 + 选题 + 分镜',
+          desc: '展示 yt-dlp + ffmpeg + SenseVoice CLI 产出的镜头节奏结构、关键帧预览、Range 206 参考片播放器与分镜剧本 Markdown 审阅。'
+        },
+        dev: {
+          title: '自动开发与测试沙箱 (plugins/dev-studio)',
+          badge: '场景 3 · Worktree + R2/R3 闸门',
+          desc: '可视化查看隔离沙箱分支状态、自动化单测日志（test_report.md）与 Git Diff 补丁（patch.diff），通过 R3 闸门安全合并主干。'
+        },
+        reading: {
+          title: '阅读与知识库工作台 (plugins/reading)',
+          badge: 'FTS5 原文定位检索',
+          desc: '管理 02_阅读计划/_library 书库与学习笔记，提供带章节/段落 locator 溯源的全文检索与高密度摘要。'
+        },
+        wealth: {
+          title: '财富与账单管家 (plugins/wealth-ledger)',
+          badge: '冲正保护账本',
+          desc: '按分类统计 08_财富记录/_ledger 流水，支持本地小模型自动归类确认与冲正审计记录。'
+        }
+      };
+
+      const spaMain = document.getElementById('spaMain');
+      const spaBtns = document.querySelectorAll('.spa-nav-btn');
+      function renderSpa(key) {
+        const v = views[key];
+        spaBtns.forEach(b => b.classList.toggle('active', b.dataset.view === key));
+        spaMain.innerHTML = `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+              <strong style="font-size:16px">${v.title}</strong>
+              <span class="badge b-pine">${v.badge}</span>
+            </div>
+            <p style="font-size:13px;color:var(--ink-2)">${v.desc}</p>
+            <div style="margin-top:14px;padding:12px;background:var(--bg);border-radius:8px;border:1px dashed var(--border-strong);font-size:12px;color:var(--ink-muted)">
+              数据层完全复用已验收的 TS Core REST + SSE + MCP 契约，不新增任何破坏性后端变更。
+            </div>
+          </div>
+        `;
+      }
+      spaBtns.forEach(b => b.addEventListener('click', () => renderSpa(b.dataset.view)));
+      renderSpa('today');
+
+      // Tab 3: Cutover Checklist
+      const cutSteps = [
+        { title: 'Step 1 · 备份双轨现状文件', desc: '备份旧版 v2 目录下的 task.json / .env 与 v3-m0/data/workbench.db。' },
+        { title: 'Step 2 · 执行真实 Vault 无损迁入', desc: '将 .env 的 VAULT_ROOT 指向真实工作台目录，运行 npm run migrate:legacy -- --dry-run 核对无误后正式导入。' },
+        { title: 'Step 3 · 开启全量 Vault 单向投影', desc: '将 VAULT_PROJECTION_MODE 设为 all，确保所有任务更新同步生成 README.md 与 CONTEXT.md。' },
+        { title: 'Step 4 · 停用旧版 3890 并启动 v3 主服务', desc: '释放 3890 端口，设置 SERVER_PORT=3890，执行 npm run build:web 后启动 TS Core (:3890) 与 Python Worker (:8001)。' },
+        { title: 'Step 5 · 全量冒烟回归与手机 App 重连', desc: '运行 smoke:m0 ~ smoke:m2 全量校验，并在 Expo App 设置页将端口更新为 :3890。' }
+      ];
+      const cutListEl = document.getElementById('cutoverList');
+      cutListEl.innerHTML = cutSteps.map((s, i) => `
+        <div class="cut-item" data-i="${i}">
+          <input type="checkbox" style="margin-top:4px;width:16px;height:16px" />
+          <div>
+            <strong style="font-size:14px">${s.title}</strong>
+            <div style="font-size:12.5px;color:var(--ink-2);margin-top:2px">${s.desc}</div>
+          </div>
+        </div>
+      `).join('');
+      cutListEl.querySelectorAll('.cut-item').forEach(el => {
+        el.addEventListener('click', (e) => {
+          const cb = el.querySelector('input');
+          if (e.target !== cb) cb.checked = !cb.checked;
+          el.classList.toggle('checked', cb.checked);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

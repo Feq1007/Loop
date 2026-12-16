@@ -1,0 +1,212 @@
+import { ulid } from 'ulid';
+import { desc, eq } from 'drizzle-orm';
+import { db, sqlite } from '../db/index.js';
+import { memories } from '../db/schema.js';
+import { nowIso } from '../config.js';
+import { broadcastSse } from './events.js';
+
+export function searchMemories(input: {
+  query?: string;
+  scope?: string;
+  confirmedOnly?: boolean;
+  includeSuperseded?: boolean;
+  limit?: number;
+}) {
+  const limit = input.limit ?? 10;
+  const confirmedOnly = input.confirmedOnly ?? true;
+  const includeSuperseded = input.includeSuperseded ?? false;
+
+  const filterList = (list: Array<typeof memories.$inferSelect>) =>
+    list
+      .filter((m) => (!input.scope ? true : m.scope === input.scope || m.scope === 'global'))
+      .filter((m) => (confirmedOnly ? m.confirmationStatus === 'user_confirmed' : true))
+      .filter((m) => (includeSuperseded ? true : !m.validUntil))
+      .slice(0, limit);
+
+  if (input.query && input.query.trim()) {
+    const cleanQ = input.query.replace(/["'*()]/g, ' ').trim();
+    if (cleanQ) {
+      const ftsRows = sqlite
+        .prepare('SELECT memory_id FROM memories_fts WHERE memories_fts MATCH ? LIMIT ?')
+        .all(cleanQ, limit * 3) as Array<{ memory_id: string }>;
+      const ids = new Set(ftsRows.map((r) => r.memory_id));
+      const all = db.select().from(memories).orderBy(desc(memories.updatedAt)).all();
+      return filterList(all.filter((m) => ids.has(m.id)));
+    }
+  }
+
+  const all = db.select().from(memories).orderBy(desc(memories.updatedAt)).all();
+  return filterList(all);
+}
+
+export function proposeCandidateMemory(input: {
+  scope: string;
+  type: 'working' | 'episodic' | 'semantic' | 'procedural';
+  content: string;
+  sourceType: string;
+  sourceId?: string;
+  confidence?: number;
+  supersedesMemoryId?: string;
+  sensitivity?: 'normal' | 'sensitive';
+}) {
+  const normalized = input.content.trim();
+  const existingAll = db.select().from(memories).orderBy(desc(memories.updatedAt)).all();
+
+  // 1. 去重检查：同 scope + 同 type + 完全相同内容且未失效
+  const exactDup = existingAll.find(
+    (m) =>
+      m.scope === input.scope &&
+      m.type === input.type &&
+      !m.validUntil &&
+      m.confirmationStatus !== 'rejected' &&
+      m.content.trim() === normalized
+  );
+  if (exactDup) {
+    return { memory: exactDup, deduplicated: true, conflictWithId: null as string | null };
+  }
+
+  // 2. 冲突检测：同 scope + 同 type 且已有 user_confirmed 记忆时，绝不覆盖，记录 conflictWithId 等待用户确认
+  const confirmedSameScope = existingAll.find(
+    (m) =>
+      m.scope === input.scope &&
+      m.type === input.type &&
+      !m.validUntil &&
+      m.confirmationStatus === 'user_confirmed'
+  );
+  const conflictWithId = input.supersedesMemoryId || confirmedSameScope?.id || null;
+
+  const id = `mem_${ulid()}`;
+  const ts = nowIso();
+
+  const row = db.transaction((tx) => {
+    tx.insert(memories)
+      .values({
+        id,
+        scope: input.scope,
+        type: input.type,
+        content: normalized,
+        sourceType: input.sourceType,
+        sourceId: input.sourceId || null,
+        confidence: input.confidence ?? 0.78,
+        confirmationStatus: 'inferred', // 严禁模型推断自动成为 user_confirmed
+        supersedesMemoryId: conflictWithId,
+        sensitivity: input.sensitivity || 'normal',
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .run();
+
+    sqlite
+      .prepare('INSERT INTO memories_fts (memory_id, scope, content) VALUES (?, ?, ?)')
+      .run(id, input.scope, normalized);
+
+    return tx.select().from(memories).where(eq(memories.id, id)).get()!;
+  });
+
+  broadcastSse('memory.proposed', { memory: row, conflictWithId });
+  return { memory: row, deduplicated: false, conflictWithId };
+}
+
+export function correctMemory(input: { memoryId: string; newContent: string }) {
+  const oldMem = db.select().from(memories).where(eq(memories.id, input.memoryId)).get();
+  if (!oldMem) throw new Error(`Memory not found: ${input.memoryId}`);
+
+  const nextId = `mem_${ulid()}`;
+  const ts = nowIso();
+  const content = input.newContent.trim();
+  if (!content) throw new Error('NEW_CONTENT_REQUIRED');
+
+  const created = db.transaction((tx) => {
+    // 旧记忆打上 validUntil 时间戳并移出 FTS 活跃索引，保留历史可追溯
+    tx.update(memories)
+      .set({ validUntil: ts, updatedAt: ts })
+      .where(eq(memories.id, oldMem.id))
+      .run();
+    sqlite.prepare('DELETE FROM memories_fts WHERE memory_id = ?').run(oldMem.id);
+
+    tx.insert(memories)
+      .values({
+        id: nextId,
+        workspaceId: oldMem.workspaceId,
+        scope: oldMem.scope,
+        type: oldMem.type,
+        content,
+        sourceType: 'user_explicit',
+        sourceId: oldMem.id,
+        confidence: 1.0,
+        confirmationStatus: 'user_confirmed',
+        supersedesMemoryId: oldMem.id,
+        sensitivity: oldMem.sensitivity,
+        validFrom: ts,
+        validUntil: null,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .run();
+
+    sqlite
+      .prepare('INSERT INTO memories_fts (memory_id, scope, content) VALUES (?, ?, ?)')
+      .run(nextId, oldMem.scope, content);
+
+    return tx.select().from(memories).where(eq(memories.id, nextId)).get()!;
+  });
+
+  broadcastSse('memory.corrected', { oldMemoryId: oldMem.id, memory: created });
+  return created;
+}
+
+export function deleteMemory(memoryId: string) {
+  const mem = db.select().from(memories).where(eq(memories.id, memoryId)).get();
+  if (!mem) throw new Error(`Memory not found: ${memoryId}`);
+
+  db.transaction((tx) => {
+    tx.delete(memories).where(eq(memories.id, memoryId)).run();
+    // 同步清理派生 FTS 索引，确保用户删除后不残留任何检索痕迹
+    sqlite.prepare('DELETE FROM memories_fts WHERE memory_id = ?').run(memoryId);
+  });
+
+  broadcastSse('memory.deleted', { memoryId });
+  return { deleted: true, memoryId };
+}
+
+export function confirmMemory(input: {
+  memoryId: string;
+  action: 'confirm' | 'reject';
+  editedContent?: string;
+}) {
+  const mem = db.select().from(memories).where(eq(memories.id, input.memoryId)).get();
+  if (!mem) throw new Error(`Memory not found: ${input.memoryId}`);
+
+  const ts = nowIso();
+  const nextStatus = input.action === 'confirm' ? 'user_confirmed' : 'rejected';
+  const nextContent = input.editedContent?.trim() || mem.content;
+
+  const updated = db.transaction((tx) => {
+    tx.update(memories)
+      .set({
+        content: nextContent,
+        confirmationStatus: nextStatus,
+        confidence: input.action === 'confirm' ? 1.0 : mem.confidence,
+        updatedAt: ts,
+      })
+      .where(eq(memories.id, mem.id))
+      .run();
+
+    if (input.action === 'confirm' && mem.supersedesMemoryId) {
+      tx.update(memories)
+        .set({ validUntil: ts, updatedAt: ts })
+        .where(eq(memories.id, mem.supersedesMemoryId))
+        .run();
+    }
+
+    sqlite.prepare('DELETE FROM memories_fts WHERE memory_id = ?').run(mem.id);
+    sqlite
+      .prepare('INSERT INTO memories_fts (memory_id, scope, content) VALUES (?, ?, ?)')
+      .run(mem.id, mem.scope, nextContent);
+
+    return tx.select().from(memories).where(eq(memories.id, mem.id)).get()!;
+  });
+
+  broadcastSse('memory.updated', { memory: updated });
+  return updated;
+}

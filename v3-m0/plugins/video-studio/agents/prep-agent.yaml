@@ -1,0 +1,17 @@
+id: video_prep_agent
+name: 视频筹备专家
+description: 负责视频任务创建后的自动拉片、记忆注入、选题筹备与初版分镜剧本产出
+model_slot: cloud-reasoning
+skills:
+  - ./skills/video-breakdown.md
+tools:
+  - workbench.memory.search
+  - workbench.approvals.submit_proposal
+  - workbench.artifacts.register
+  - workbench.tasks.add_evidence
+  - workbench.tasks.update_progress
+interrupt_before:
+  - workbench.approvals.submit_proposal
+budget:
+  max_steps: 12
+  max_runtime_seconds: 180

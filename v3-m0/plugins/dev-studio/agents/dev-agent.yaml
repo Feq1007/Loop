@@ -1,0 +1,16 @@
+id: dev_sandbox_agent
+name: 自动开发与测试沙箱专家
+description: 负责 05_开发计划 任务的隔离 Worktree 初始化、R2 规格确认、测试执行与 R3 主干合入送审
+model_slot: cloud-reasoning
+skills:
+  - ./skills/sandbox-tdd.md
+tools:
+  - workbench.dev.prepare_sandbox
+  - workbench.dev.run_tests
+  - workbench.approvals.submit_proposal
+  - workbench.tasks.update_progress
+interrupt_before:
+  - workbench.approvals.submit_proposal
+budget:
+  max_steps: 15
+  max_runtime_seconds: 300

@@ -1,0 +1,30 @@
+{
+  "id": "reading",
+  "name": "阅读与知识库工作台",
+  "version": "3.2.0-m1b",
+  "apiVersion": "3.0",
+  "categoryDir": "02_阅读计划",
+  "description": "打通 02_阅读计划/_library 与 SQLite FTS5 切片检索，提供高密度导读与原文定位引用问答",
+  "permissions": [
+    "tasks:read",
+    "knowledge:read",
+    "memory:propose"
+  ],
+  "ui": {
+    "web": {
+      "hub": "./web/hub.js"
+    },
+    "mobile": {
+      "schemaVersion": "1.0",
+      "hubCardEndpoint": "/api/v1/plugins/reading/mobile/hub-card"
+    }
+  },
+  "ai": {
+    "agents": [
+      "./agents/reading-companion.yaml"
+    ],
+    "skills": [
+      "./skills/high-density-digest.md"
+    ]
+  }
+}

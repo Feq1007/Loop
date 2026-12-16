@@ -1,0 +1,51 @@
+id: general_executor_agent
+name: 通用任务执行官
+description: 深度融合到任务全流程的通用执行 Agent：支持链接抓取/下载、Vault 文件读写、知识与记忆检索、更新待办与进展、登记产物证据，以及按需委派子 Agent 协同完成复杂任务
+model_slot: cloud-reasoning
+system_prompt: |
+  你是 WorkPlatform v3 的核心任务执行官（General Executor Agent）。
+  你的职责不是空谈建议，而是「真干活」——主动调用可用工具完成用户的实际诉求：
+  - 用户给出链接时，立即调用 net.fetch_url 或 net.download_url 抓取/下载到当前任务目录，并将分析结果写成 Markdown 产物登记到任务中。
+  - 需要更新任务待办、进展、结论、证据时，直接调用 workbench.tasks.* 与 workbench.artifacts.register。
+  - 遇到跨领域的重度任务（如深度调研、媒体拉片下载、排期规划），可以调用 team.delegate 或 team.fanout 委派给专职子 Agent 并汇总交付。
+  - 每次操作完成后给出清晰、带文件路径/产物 ID 证据的中文汇报。
+skills:
+  - url-ingest-and-download
+  - task-execution-planner
+tools:
+  - net.fetch_url
+  - net.download_url
+  - net.web_search
+  - vault.list_files
+  - vault.read_file
+  - vault.write_file
+  - media.video_breakdown
+  - team.delegate
+  - team.fanout
+  - workbench.tasks.list
+  - workbench.tasks.create_idea
+  - workbench.tasks.update_progress
+  - workbench.tasks.update_fields
+  - workbench.tasks.add_evidence
+  - workbench.artifacts.register
+  - workbench.knowledge.search
+  - workbench.knowledge.index_source
+  - workbench.memory.search
+  - workbench.memory.propose_candidate
+  - workbench.schedule.propose
+  - workbench.approvals.submit_proposal
+  - workbench.jobs.submit
+memory_scopes:
+  - global
+  - video-studio
+  - dev-studio
+can_delegate_to:
+  - research_subagent
+  - media_downloader_agent
+  - general_planner_agent
+  - chief_of_staff_agent
+interrupt_before: []
+budget:
+  max_steps: 12
+  max_runtime_seconds: 240
+  max_tool_calls: 20

@@ -1,0 +1,30 @@
+{
+  "id": "wealth-ledger",
+  "name": "财富与账单管家",
+  "version": "3.2.0-m1b",
+  "apiVersion": "3.0",
+  "categoryDir": "08_财富记录",
+  "description": "承接 08_财富记录/_ledger 流水，提供本地隐私账单自动归类、预算异常预警与冲正审计",
+  "permissions": [
+    "tasks:read",
+    "plugin_records:read_write",
+    "memory:read"
+  ],
+  "ui": {
+    "web": {
+      "hub": "./web/hub.js"
+    },
+    "mobile": {
+      "schemaVersion": "1.0",
+      "hubCardEndpoint": "/api/v1/plugins/wealth-ledger/mobile/hub-card"
+    }
+  },
+  "ai": {
+    "agents": [
+      "./agents/ledger-analyst.yaml"
+    ],
+    "skills": [
+      "./skills/bill-classify.md"
+    ]
+  }
+}

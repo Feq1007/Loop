@@ -3,6 +3,7 @@
 config/.env
 .env
 .env.*
+!.env.example
 *cookies*.txt
 .ai_config.json
 
@@ -28,3 +29,12 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+
+# v3 M0 scaffold: runtime DB, generated vault, downloaded attachments
+# (keep code/config templates only; NEVER commit keys or test databases)
+v3-m0/.env
+v3-m0/data/
+v3-m0/vault_sandbox/
+v3-m0/apps/server/node_modules/
+v3-m0/apps/ai-worker/.venv/
+.m0-incoming/

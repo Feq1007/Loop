@@ -1,0 +1,39 @@
+{
+  "id": "dev-studio",
+  "name": "自动开发与测试沙箱",
+  "version": "3.5.0-m3",
+  "apiVersion": "3.0",
+  "categoryDir": "05_开发计划",
+  "description": "在独立 Git Worktree 沙箱中执行规格对齐（R2）、自动单测与 Diff 证据生成，强制经过 R3 审批后合并主干",
+  "permissions": [
+    "tasks:read",
+    "tasks:update_progress",
+    "artifacts:register",
+    "approvals:submit",
+    "dev:sandbox"
+  ],
+  "ui": {
+    "web": {
+      "hub": "./web/hub.js",
+      "taskWorkspace": "./web/task-workspace.js"
+    },
+    "mobile": {
+      "schemaVersion": "1.0",
+      "hubCardEndpoint": "/api/v1/plugins/dev-studio/mobile/hub-card"
+    }
+  },
+  "events": {
+    "onTaskPromoted": {
+      "agentProfile": "dev_sandbox_agent",
+      "autoTrigger": true
+    }
+  },
+  "ai": {
+    "agents": [
+      "./agents/dev-agent.yaml"
+    ],
+    "skills": [
+      "./skills/sandbox-tdd.md"
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+id: engineering_delivery_team
+name: 研发交付流水线团队
+description: Pipeline 模式团队：先由规划师拆解规格与待办，再交由执行官推进沙箱实现与验证
+mode: pipeline
+lead_agent: general_executor_agent
+shared_memory_scope: dev-studio
+members:
+  - agent_id: general_planner_agent
+    role: 规格拆解与待办规划
+    handoff_rule: 拆解技术需求、边界条件与验收待办
+  - agent_id: general_executor_agent
+    role: 落实方案与产物沉淀
+    handoff_rule: 基于拆解规格产出架构/实现文档并更新任务进度与证据
+budget:
+  max_steps: 16
+  max_runtime_seconds: 360

@@ -1,0 +1,13 @@
+id: reading_companion_agent
+name: 高密度阅读与知识参谋
+description: 结合用户学习偏好与 FTS5 原文切片，输出可追溯原文定位的结构化摘要
+model_slot: cloud-reasoning
+skills:
+  - ./skills/high-density-digest.md
+tools:
+  - workbench.knowledge.search
+  - workbench.memory.search
+  - workbench.memory.propose_candidate
+budget:
+  max_steps: 8
+  max_runtime_seconds: 120

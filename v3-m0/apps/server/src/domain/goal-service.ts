@@ -1,0 +1,253 @@
+import { ulid } from 'ulid';
+import { asc, desc, eq } from 'drizzle-orm';
+import { db } from '../db/index.js';
+import {
+  goals,
+  goalStages,
+  milestones,
+  goalTasks,
+  tasks,
+  taskDependencies,
+} from '../db/schema.js';
+import { nowIso } from '../config.js';
+import { appendDomainEventTx, broadcastSse } from './events.js';
+
+export function listGoals() {
+  const allGoals = db.select().from(goals).orderBy(asc(goals.priority), desc(goals.updatedAt)).all();
+  const allLinks = db.select().from(goalTasks).all();
+  const allTasks = db.select().from(tasks).all();
+  const taskMap = new Map(allTasks.map((t) => [t.id, t]));
+
+  return allGoals.map((g) => {
+    const links = allLinks.filter((l) => l.goalId === g.id);
+    let totalWeight = 0;
+    let doneWeight = 0;
+    for (const l of links) {
+      const t = taskMap.get(l.taskId);
+      if (!t || t.deletedAt) continue;
+      totalWeight += l.weight;
+      if (t.status === 'done') doneWeight += l.weight;
+    }
+    const progressPct = totalWeight > 0 ? Math.round((doneWeight / totalWeight) * 100) : 0;
+    return {
+      ...g,
+      linkedTaskCount: links.length,
+      progressPct,
+    };
+  });
+}
+
+export function getGoalDetail(goalId: string) {
+  const goal = db.select().from(goals).where(eq(goals.id, goalId)).get();
+  if (!goal) return null;
+
+  const stages = db
+    .select()
+    .from(goalStages)
+    .where(eq(goalStages.goalId, goalId))
+    .orderBy(asc(goalStages.sortOrder))
+    .all();
+
+  const stagesWithMilestones = stages.map((st) => ({
+    ...st,
+    milestones: db.select().from(milestones).where(eq(milestones.stageId, st.id)).all(),
+  }));
+
+  const links = db.select().from(goalTasks).where(eq(goalTasks.goalId, goalId)).all();
+  const linkedTasks = links
+    .map((l) => {
+      const t = db.select().from(tasks).where(eq(tasks.id, l.taskId)).get();
+      return t ? { ...t, weight: l.weight, stageId: l.stageId, isPrimary: l.isPrimary } : null;
+    })
+    .filter(Boolean);
+
+  return { goal, stages: stagesWithMilestones, tasks: linkedTasks };
+}
+
+export function createGoal(input: {
+  title: string;
+  description?: string;
+  priority?: number;
+  startDate?: string;
+  targetDate?: string;
+  stages?: Array<{
+    title: string;
+    outcome: string;
+    targetDate?: string;
+    milestones?: Array<{ title: string; targetDate?: string }>;
+  }>;
+  idempotencyKey?: string;
+}) {
+  const goalId = `gol_${ulid()}`;
+  const ts = nowIso();
+
+  const created = db.transaction((tx) => {
+    tx.insert(goals)
+      .values({
+        id: goalId,
+        title: input.title,
+        description: input.description || null,
+        status: 'active',
+        priority: input.priority ?? 2,
+        startDate: input.startDate || ts.slice(0, 10),
+        targetDate: input.targetDate || null,
+        metricsJson: [],
+        version: 1,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .run();
+
+    (input.stages || []).forEach((st, idx) => {
+      const stageId = `stg_${ulid()}`;
+      tx.insert(goalStages)
+        .values({
+          id: stageId,
+          goalId,
+          title: st.title,
+          outcome: st.outcome,
+          sortOrder: idx + 1,
+          targetDate: st.targetDate || null,
+          createdAt: ts,
+        })
+        .run();
+
+      for (const ms of st.milestones || []) {
+        tx.insert(milestones)
+          .values({
+            id: `mst_${ulid()}`,
+            stageId,
+            title: ms.title,
+            status: 'pending',
+            targetDate: ms.targetDate || null,
+          })
+          .run();
+      }
+    });
+
+    appendDomainEventTx(tx, {
+      aggregateType: 'goal',
+      aggregateId: goalId,
+      aggregateVersion: 1,
+      eventType: 'goal.created',
+      actorType: 'user',
+      actorId: 'user',
+      idempotencyKey: input.idempotencyKey,
+      payload: { goalId, title: input.title },
+    });
+
+    return tx.select().from(goals).where(eq(goals.id, goalId)).get()!;
+  });
+
+  broadcastSse('goal.created', { goal: created });
+  return getGoalDetail(goalId)!;
+}
+
+export function linkTaskToGoal(input: {
+  goalId: string;
+  taskId: string;
+  stageId?: string;
+  isPrimary?: boolean;
+  weight?: number;
+}) {
+  const goal = db.select().from(goals).where(eq(goals.id, input.goalId)).get();
+  if (!goal) throw new Error(`Goal not found: ${input.goalId}`);
+  const task = db.select().from(tasks).where(eq(tasks.id, input.taskId)).get();
+  if (!task) throw new Error(`Task not found: ${input.taskId}`);
+
+  db.insert(goalTasks)
+    .values({
+      goalId: input.goalId,
+      taskId: input.taskId,
+      stageId: input.stageId || null,
+      isPrimary: input.isPrimary ?? true,
+      weight: input.weight ?? 1.0,
+    })
+    .onConflictDoUpdate({
+      target: [goalTasks.goalId, goalTasks.taskId],
+      set: {
+        stageId: input.stageId || null,
+        isPrimary: input.isPrimary ?? true,
+        weight: input.weight ?? 1.0,
+      },
+    })
+    .run();
+
+  return { ok: true, goalId: input.goalId, taskId: input.taskId };
+}
+
+/**
+ * 确定性 DAG 环路检测：若添加 taskId -> dependsOnTaskId 会导致环路，立即拒绝写入
+ */
+export function assertDagAcyclic(
+  edges: Array<{ taskId: string; dependsOnTaskId: string }>,
+  candidate?: { taskId: string; dependsOnTaskId: string }
+) {
+  if (candidate && candidate.taskId === candidate.dependsOnTaskId) {
+    throw new Error('DAG_CYCLE_DETECTED: task cannot depend on itself');
+  }
+
+  const adj = new Map<string, string[]>();
+  const allEdges = candidate ? [...edges, candidate] : edges;
+  for (const e of allEdges) {
+    const list = adj.get(e.taskId) || [];
+    list.push(e.dependsOnTaskId);
+    adj.set(e.taskId, list);
+  }
+
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+
+  function dfs(node: string) {
+    if (visiting.has(node)) {
+      throw new Error(`DAG_CYCLE_DETECTED: circular dependency involving ${node}`);
+    }
+    if (visited.has(node)) return;
+    visiting.add(node);
+    for (const next of adj.get(node) || []) {
+      dfs(next);
+    }
+    visiting.delete(node);
+    visited.add(node);
+  }
+
+  for (const node of adj.keys()) {
+    dfs(node);
+  }
+}
+
+export function addTaskDependency(input: {
+  taskId: string;
+  dependsOnTaskId: string;
+  depType?: 'finish_to_start' | 'start_to_start' | 'finish_to_finish';
+}) {
+  const t1 = db.select().from(tasks).where(eq(tasks.id, input.taskId)).get();
+  const t2 = db.select().from(tasks).where(eq(tasks.id, input.dependsOnTaskId)).get();
+  if (!t1) throw new Error(`Task not found: ${input.taskId}`);
+  if (!t2) throw new Error(`Dependency task not found: ${input.dependsOnTaskId}`);
+
+  const existingEdges = db.select().from(taskDependencies).all();
+  assertDagAcyclic(existingEdges, {
+    taskId: input.taskId,
+    dependsOnTaskId: input.dependsOnTaskId,
+  });
+
+  const id = `dep_${ulid()}`;
+  const ts = nowIso();
+  db.insert(taskDependencies)
+    .values({
+      id,
+      taskId: input.taskId,
+      dependsOnTaskId: input.dependsOnTaskId,
+      depType: input.depType || 'finish_to_start',
+      createdAt: ts,
+    })
+    .onConflictDoNothing()
+    .run();
+
+  return db.select().from(taskDependencies).where(eq(taskDependencies.taskId, input.taskId)).all();
+}
+
+export function listAllDependencies() {
+  return db.select().from(taskDependencies).all();
+}

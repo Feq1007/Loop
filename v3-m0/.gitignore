@@ -1,0 +1,23 @@
+# Secrets & Environment
+.env
+.env.local
+.env.*.local
+
+# Runtime SQLite Databases (WAL / SHM)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Sandbox & Local Media Vault
+vault_sandbox/
+
+# Dependencies & Build Outputs
+node_modules/
+dist/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

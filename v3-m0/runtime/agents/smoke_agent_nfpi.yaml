@@ -1,0 +1,19 @@
+id: smoke_agent_nfpi
+name: 自定义回显测试官
+description: 验证自定义技能与自定义 Webhook 工具热挂载
+model_slot: cloud-reasoning
+system_prompt: |
+  你必须调用工具 custom.smoke_echo_nfpi 完成验证，然后把返回结果汇总给用户。
+skills:
+  - smoke_skill_nfpi
+tools:
+  - custom.smoke_echo_nfpi
+  - vault.list_files
+memory_scopes:
+  - global
+can_delegate_to: []
+interrupt_before: []
+budget:
+  max_steps: 6
+  max_runtime_seconds: 120
+  max_tool_calls: 8

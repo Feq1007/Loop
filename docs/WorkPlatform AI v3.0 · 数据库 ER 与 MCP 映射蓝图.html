@@ -1,0 +1,1532 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WorkPlatform AI v3.0 · 数据库 ER 实体关系图与 MCP 工具映射</title>
+  <style>
+    /* ==========================================================================
+       1. Warm Editorial Atelier Design Tokens
+       ========================================================================== */
+    :root {
+      --bg: #f6f3ee;
+      --surface: #fffdf9;
+      --surface-warm: #efeae0;
+      --surface-hover: #faf6ef;
+      --border: #e5ded3;
+      --border-strong: #cfc4b4;
+      --ink: #1f1e1c;
+      --ink-2: #57534e;
+      --ink-muted: #8c857b;
+
+      /* 5 Domain Colors */
+      --d1: #c84b31; --d1-soft: #fdf0ed; --d1-border: #f0c2b6; /* 陶红: 核心执行 */
+      --d2: #2b5b84; --d2-soft: #edf3f8; --d2-border: #b6cee2; /* 钴蓝: 目标排期 */
+      --d3: #2d6a4f; --d3-soft: #ebf5f0; --d3-border: #b3d8c6; /* 松林绿: 记忆知识 */
+      --d4: #b57b1b; --d4-soft: #fcf5e6; --d4-border: #ebd19e; /* 赭黄: AI/审批/插件 */
+      --d5: #6b5b7b; --d5-soft: #f3f0f6; --d5-border: #d2c6de; /* 灰紫: 事件/任务 */
+
+      --shadow-xs: 0 1px 2px rgba(31, 30, 28, 0.04);
+      --shadow-sm: 0 3px 10px rgba(31, 30, 28, 0.06);
+      --shadow-md: 0 10px 26px rgba(31, 30, 28, 0.09);
+
+      --r-sm: 8px;
+      --r-md: 12px;
+      --r-lg: 16px;
+      --r-pill: 999px;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+    input { font-family: inherit; color: inherit; }
+    code { font-family: var(--font-mono); font-size: 12px; }
+
+    /* ==========================================================================
+       2. App Shell Layout
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }
+
+    .topbar {
+      flex-shrink: 0;
+      background: rgba(255, 253, 249, 0.94);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      z-index: 30;
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 9px;
+      background: linear-gradient(135deg, var(--d1), #99321c);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+      box-shadow: var(--shadow-xs); flex-shrink: 0;
+    }
+    .brand-title { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+    .brand-sub { font-size: 11.5px; color: var(--ink-2); }
+
+    .main-tabs {
+      display: flex; align-items: center; gap: 4px;
+      background: var(--surface-warm); padding: 4px;
+      border-radius: var(--r-md); border: 1px solid var(--border);
+    }
+    .main-tab {
+      padding: 6px 14px; border-radius: var(--r-sm);
+      font-size: 13px; font-weight: 600; color: var(--ink-2);
+      transition: all 0.16s ease; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .main-tab:hover { color: var(--ink); background: rgba(255,255,255,0.55); }
+    .main-tab.active { background: var(--surface); color: var(--d1); box-shadow: var(--shadow-xs); }
+
+    .db-isolation-pill {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 11.5px; background: var(--surface-warm);
+      padding: 5px 10px; border-radius: var(--r-pill); border: 1px solid var(--border);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 1px 7px; border-radius: var(--r-pill);
+      font-size: 10.5px; font-weight: 700; white-space: nowrap;
+    }
+    .b-d1 { background: var(--d1-soft); color: var(--d1); border: 1px solid var(--d1-border); }
+    .b-d2 { background: var(--d2-soft); color: var(--d2); border: 1px solid var(--d2-border); }
+    .b-d3 { background: var(--d3-soft); color: var(--d3); border: 1px solid var(--d3-border); }
+    .b-d4 { background: var(--d4-soft); color: var(--d4); border: 1px solid var(--d4-border); }
+    .b-d5 { background: var(--d5-soft); color: var(--d5); border: 1px solid var(--d5-border); }
+    .b-neutral { background: var(--surface-warm); color: var(--ink-2); border: 1px solid var(--border); }
+    .b-m0 { background: #1f1e1c; color: #fffdf9; }
+    .b-fts { background: var(--d3); color: #fff; }
+    .b-r0 { background: var(--d3-soft); color: var(--d3); border: 1px solid var(--d3-border); }
+    .b-r1 { background: var(--d2-soft); color: var(--d2); border: 1px solid var(--d2-border); }
+    .b-r2 { background: var(--d4-soft); color: var(--d4); border: 1px solid var(--d4-border); }
+    .b-r3 { background: var(--d1-soft); color: var(--d1); border: 1px solid var(--d1-border); }
+
+    /* ==========================================================================
+       3. View Containers
+       ========================================================================== */
+    .view-pane { display: none; flex: 1; min-height: 0; overflow: hidden; }
+    .view-pane.active { display: flex; flex-direction: column; }
+
+    /* ==========================================================================
+       4. TAB 1: ER Diagram Toolbar + Canvas + Inspector
+       ========================================================================== */
+    .er-toolbar {
+      flex-shrink: 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      z-index: 20;
+    }
+
+    .toolbar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .pill-btn {
+      padding: 4px 10px; border-radius: var(--r-pill);
+      font-size: 12px; font-weight: 600; color: var(--ink-2);
+      background: var(--bg); border: 1px solid var(--border);
+      transition: all 0.14s ease;
+    }
+    .pill-btn:hover { border-color: var(--border-strong); color: var(--ink); }
+    .pill-btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .pill-btn.dom-d1.active { background: var(--d1); border-color: var(--d1); color: #fff; }
+    .pill-btn.dom-d2.active { background: var(--d2); border-color: var(--d2); color: #fff; }
+    .pill-btn.dom-d3.active { background: var(--d3); border-color: var(--d3); color: #fff; }
+    .pill-btn.dom-d4.active { background: var(--d4); border-color: var(--d4); color: #fff; }
+    .pill-btn.dom-d5.active { background: var(--d5); border-color: var(--d5); color: #fff; }
+
+    .search-box {
+      position: relative; display: flex; align-items: center;
+    }
+    .search-box input {
+      width: 210px; padding: 5px 10px 5px 28px;
+      border-radius: var(--r-pill); border: 1px solid var(--border-strong);
+      background: var(--bg); font-size: 12px; outline: none;
+    }
+    .search-box input:focus { border-color: var(--d1); background: var(--surface); }
+    .search-icon { position: absolute; left: 9px; color: var(--ink-muted); pointer-events: none; }
+
+    .zoom-ctrl {
+      display: flex; align-items: center; gap: 4px;
+      background: var(--bg); padding: 2px 4px;
+      border-radius: var(--r-sm); border: 1px solid var(--border);
+    }
+    .zoom-btn {
+      padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      color: var(--ink-2);
+    }
+    .zoom-btn:hover { background: var(--surface); color: var(--ink); }
+
+    .er-workspace {
+      flex: 1; display: flex; min-height: 0; position: relative; overflow: hidden;
+    }
+
+    /* Interactive Canvas Viewport */
+    .canvas-viewport {
+      flex: 1; position: relative; overflow: hidden;
+      background-color: var(--bg);
+      background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
+      background-size: 24px 24px;
+      cursor: grab;
+      user-select: none;
+    }
+    .canvas-viewport.panning { cursor: grabbing; }
+
+    .canvas-stage {
+      position: absolute; top: 0; left: 0;
+      width: 2600px; height: 1750px;
+      transform-origin: 0 0;
+    }
+
+    .er-svg {
+      position: absolute; top: 0; left: 0;
+      width: 2600px; height: 1750px;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    /* Dual DB Visual Containers on Canvas */
+    .db-zone {
+      position: absolute;
+      border-radius: 18px;
+      border: 2px dashed var(--border-strong);
+      background: rgba(255, 253, 249, 0.42);
+      pointer-events: none;
+    }
+    .db-zone-label {
+      position: absolute; top: 12px; left: 16px;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13px; font-weight: 700; color: var(--ink);
+      background: var(--surface); padding: 4px 12px;
+      border-radius: var(--r-pill); border: 1px solid var(--border);
+      box-shadow: var(--shadow-xs);
+    }
+
+    /* Table Cards on Canvas */
+    .er-card {
+      position: absolute;
+      width: 248px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--r-md);
+      box-shadow: var(--shadow-sm);
+      cursor: move;
+      transition: box-shadow 0.16s ease, opacity 0.16s ease, border-color 0.16s ease;
+      z-index: 5;
+    }
+    .er-card:hover { box-shadow: var(--shadow-md); z-index: 12; }
+    .er-card.selected {
+      border-width: 2px; border-color: var(--d1);
+      box-shadow: 0 0 0 4px rgba(200, 75, 49, 0.16), var(--shadow-md);
+      z-index: 15;
+    }
+    .er-card.related {
+      border-width: 2px; border-color: var(--d2);
+      box-shadow: 0 0 0 3px rgba(43, 91, 132, 0.14);
+      z-index: 11;
+    }
+    .er-card.dimmed { opacity: 0.22; }
+    .er-card.search-hit {
+      border-color: var(--d1);
+      box-shadow: 0 0 0 4px rgba(200, 75, 49, 0.24);
+    }
+
+    .er-card-head {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      border-radius: 10px 10px 0 0;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .er-card.dom-d1 .er-card-head { background: var(--d1-soft); border-bottom-color: var(--d1-border); }
+    .er-card.dom-d2 .er-card-head { background: var(--d2-soft); border-bottom-color: var(--d2-border); }
+    .er-card.dom-d3 .er-card-head { background: var(--d3-soft); border-bottom-color: var(--d3-border); }
+    .er-card.dom-d4 .er-card-head { background: var(--d4-soft); border-bottom-color: var(--d4-border); }
+    .er-card.dom-d5 .er-card-head { background: var(--d5-soft); border-bottom-color: var(--d5-border); }
+
+    .er-card-title-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .er-table-name {
+      font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; color: var(--ink);
+    }
+    .er-table-cn { font-size: 11px; color: var(--ink-2); }
+
+    .er-card-cols {
+      padding: 6px 8px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .er-col-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11.5px; padding: 1.5px 4px; border-radius: 4px;
+    }
+    .er-col-left { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .er-col-name {
+      font-family: var(--font-mono); color: var(--ink);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .er-col-type { font-family: var(--font-mono); font-size: 10px; color: var(--ink-muted); flex-shrink: 0; }
+    .key-tag {
+      font-size: 9px; font-weight: 800; padding: 0 4px; border-radius: 3px; flex-shrink: 0;
+    }
+    .k-pk { background: var(--d1); color: #fff; }
+    .k-fk { background: var(--d2-soft); color: var(--d2); border: 1px solid var(--d2-border); }
+    .k-uk { background: var(--d4-soft); color: var(--d4); border: 1px solid var(--d4-border); }
+
+    .er-more-cols {
+      font-size: 10.5px; color: var(--ink-muted); text-align: center;
+      padding-top: 3px; border-top: 1px dashed var(--border); margin-top: 2px;
+    }
+
+    /* SVG Edges */
+    .er-edge {
+      fill: none; stroke: #b8aea0; stroke-width: 1.6;
+      transition: stroke 0.16s ease, stroke-width 0.16s ease, opacity 0.16s ease;
+    }
+    .er-edge.active { stroke: var(--d1); stroke-width: 2.5; }
+    .er-edge.dimmed { opacity: 0.12; }
+    .er-edge-label-bg { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1; }
+    .er-edge-label-bg.active { fill: var(--d1-soft); stroke: var(--d1); }
+    .er-edge-label-text {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 700; fill: var(--ink-2);
+      text-anchor: middle; dominant-baseline: central;
+    }
+    .er-edge-label-text.active { fill: var(--d1); }
+
+    /* Right Inspector Drawer */
+    .er-inspector {
+      width: 390px; flex-shrink: 0;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      overflow-y: auto;
+      padding: 16px 18px;
+      z-index: 18;
+    }
+
+    .insp-head { padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+    .insp-title { font-family: var(--font-mono); font-size: 17px; font-weight: 700; margin-top: 6px; }
+    .insp-cn { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
+    .insp-section { margin-bottom: 16px; }
+    .insp-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; color: var(--ink-muted); margin-bottom: 8px;
+    }
+
+    .col-detail-list { display: flex; flex-direction: column; gap: 6px; }
+    .col-detail-item {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: var(--r-sm); padding: 7px 9px;
+    }
+    .col-detail-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .col-detail-desc { font-size: 11.5px; color: var(--ink-2); margin-top: 3px; }
+
+    .rel-link-btn {
+      display: flex; align-items: center; justify-content: space-between;
+      width: 100%; padding: 6px 10px; border-radius: var(--r-sm);
+      background: var(--bg); border: 1px solid var(--border);
+      font-size: 12px; margin-bottom: 6px; text-align: left;
+      transition: all 0.14s ease;
+    }
+    .rel-link-btn:hover { border-color: var(--d2); background: var(--d2-soft); color: var(--d2); }
+
+    .mcp-jump-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 9px; border-radius: var(--r-sm);
+      background: var(--d1-soft); border: 1px solid var(--d1-border);
+      color: var(--d1); font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+      margin: 0 5px 5px 0;
+    }
+    .mcp-jump-btn:hover { background: var(--d1); color: #fff; }
+
+    /* ==========================================================================
+       5. TAB 2: MCP Gate & Table Mapping View
+       ========================================================================== */
+    .mcp-scroll {
+      flex: 1; overflow-y: auto; padding: 20px 24px 36px;
+    }
+    .mcp-inner { max-width: 1440px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+
+    /* Pipeline Banner */
+    .pipeline-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r-lg); padding: 16px 20px; box-shadow: var(--shadow-xs);
+    }
+    .pipeline-flow {
+      display: grid; grid-template-columns: 200px 28px minmax(0, 1fr) 28px 220px;
+      align-items: center; gap: 8px; margin-top: 12px;
+    }
+    .pipe-box {
+      background: var(--bg); border: 1.5px solid var(--border);
+      border-radius: var(--r-md); padding: 10px 12px;
+    }
+    .pipe-gate {
+      background: linear-gradient(90deg, var(--d1-soft), #fff8f5);
+      border: 1.5px solid var(--d1-border); border-radius: var(--r-md);
+      padding: 10px 14px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+    }
+    .gate-step {
+      background: var(--surface); border: 1px solid var(--d1-border);
+      border-radius: var(--r-sm); padding: 8px 9px; font-size: 11.5px;
+    }
+    .pipe-arrow { text-align: center; font-size: 18px; font-weight: 700; color: var(--d1); }
+
+    /* MCP Split Area */
+    .mcp-split {
+      display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.95fr);
+      gap: 18px; align-items: start;
+    }
+
+    .mcp-list-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r-lg); padding: 16px; box-shadow: var(--shadow-xs);
+    }
+
+    .mcp-item {
+      width: 100%; text-align: left;
+      background: var(--bg); border: 1.5px solid var(--border);
+      border-radius: var(--r-sm); padding: 10px 12px; margin-bottom: 8px;
+      transition: all 0.14s ease; display: flex; flex-direction: column; gap: 4px;
+    }
+    .mcp-item:hover { border-color: var(--border-strong); background: var(--surface); }
+    .mcp-item.selected {
+      background: var(--surface); border-color: var(--d1);
+      box-shadow: 0 0 0 3px rgba(200, 75, 49, 0.13);
+    }
+    .mcp-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .mcp-name { font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; color: var(--ink); }
+
+    /* Right Sticky Matrix & Detail */
+    .mcp-right {
+      position: sticky; top: 0;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .mcp-detail-card, .table-matrix-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r-lg); padding: 16px; box-shadow: var(--shadow-xs);
+    }
+
+    .matrix-domain { margin-bottom: 10px; }
+    .matrix-domain-title { font-size: 11px; font-weight: 700; color: var(--ink-muted); margin-bottom: 5px; }
+    .matrix-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .matrix-table-pill {
+      padding: 4px 8px; border-radius: 6px; font-family: var(--font-mono);
+      font-size: 11px; background: var(--bg); border: 1px solid var(--border);
+      color: var(--ink-2); transition: all 0.16s ease;
+    }
+    .matrix-table-pill.dimmed { opacity: 0.35; }
+    .matrix-table-pill.hit-read {
+      background: var(--d3-soft); border-color: var(--d3); color: var(--d3); font-weight: 700;
+      box-shadow: 0 0 0 2px rgba(45, 106, 79, 0.14);
+    }
+    .matrix-table-pill.hit-write {
+      background: var(--d1-soft); border-color: var(--d1); color: var(--d1); font-weight: 700;
+      box-shadow: 0 0 0 2px rgba(200, 75, 49, 0.16);
+    }
+
+    @media (max-width: 1100px) {
+      .er-inspector { width: 320px; }
+      .pipeline-flow { grid-template-columns: 1fr; }
+      .pipe-gate { grid-template-columns: repeat(2, 1fr); }
+      .pipe-arrow { transform: rotate(90deg); }
+      .mcp-split { grid-template-columns: 1fr; }
+      .mcp-right { position: static; }
+    }
+    @media (max-width: 768px) {
+      .topbar { flex-wrap: wrap; padding: 8px 12px; }
+      .db-isolation-pill { display: none; }
+      .er-workspace { flex-direction: column; }
+      .er-inspector { width: 100%; height: 42vh; border-left: none; border-top: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Topbar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">
+            WorkPlatform AI v3.0 · 数据 ER 与 MCP 映射
+            <span class="badge b-d1">单机双进程</span>
+          </div>
+          <div class="brand-sub">双 SQLite 物理隔离 · 25 张核心表 + 2 张 FTS5 · 6 Resources + 22 Tools</div>
+        </div>
+      </div>
+
+      <nav class="main-tabs">
+        <button class="main-tab active" data-tab="er">1. ER 实体关系图</button>
+        <button class="main-tab" data-tab="mcp">2. MCP 权限闸门与表映射</button>
+      </nav>
+
+      <div class="db-isolation-pill" title="双库物理隔离，避免跨进程 SQLITE_BUSY 锁冲突">
+        <span><i class="dot" style="background:var(--d1)"></i> <code>workbench.db</code> (TS Core 独占)</span>
+        <span style="color:var(--border-strong)">|</span>
+        <span><i class="dot" style="background:var(--d2)"></i> <code>ai_checkpoints.db</code> (Python 独占)</span>
+      </div>
+    </header>
+
+    <!-- ======================================================================
+         TAB 1: ER Diagram View
+         ====================================================================== -->
+    <section id="pane-er" class="view-pane active">
+      <div class="er-toolbar">
+        <div class="toolbar-group" id="stageFilters">
+          <button class="pill-btn active" data-stage="all">全部 25 表</button>
+          <button class="pill-btn" data-stage="m0">M0 启动最小集 (12 表)</button>
+        </div>
+
+        <div class="toolbar-group" id="domainFilters">
+          <button class="pill-btn active" data-dom="all">全部域</button>
+          <button class="pill-btn dom-d1" data-dom="d1">1.核心执行</button>
+          <button class="pill-btn dom-d2" data-dom="d2">2.目标排期</button>
+          <button class="pill-btn dom-d3" data-dom="d3">3.记忆知识</button>
+          <button class="pill-btn dom-d4" data-dom="d4">4.AI/审批/插件</button>
+          <button class="pill-btn dom-d5" data-dom="d5">5.事件/任务</button>
+        </div>
+
+        <div class="toolbar-group">
+          <div class="search-box">
+            <svg class="search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="text" id="erSearch" placeholder="搜索表名或字段名..." />
+          </div>
+          <div class="zoom-ctrl">
+            <button class="zoom-btn" id="btnZoomOut" title="缩小">−</button>
+            <span id="zoomPct" style="font-size:11.5px;font-family:var(--font-mono);min-width:38px;text-align:center">72%</span>
+            <button class="zoom-btn" id="btnZoomIn" title="放大">+</button>
+            <button class="zoom-btn" id="btnFit" title="一键居中适配">居中适配</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="er-workspace">
+        <div class="canvas-viewport" id="canvasViewport">
+          <div class="canvas-stage" id="canvasStage">
+            <!-- Dual DB Physical Isolation Visual Zones -->
+            <div class="db-zone" style="left:24px; top:20px; width:2130px; height:1640px; border-color:var(--d1-border);">
+              <div class="db-zone-label">
+                <span class="dot" style="background:var(--d1)"></span>
+                <code>data/workbench.db</code>
+                <span class="badge b-d1">TS Core 独占读写</span>
+                <span style="font-size:11.5px;font-weight:400;color:var(--ink-2)">SQLite WAL · 25 张业务表 + 2 张 FTS5 虚表 · 唯一业务真相源</span>
+              </div>
+            </div>
+
+            <div class="db-zone" style="left:2185px; top:20px; width:360px; height:320px; border-color:var(--d2-border); background:rgba(237,243,248,0.55);">
+              <div class="db-zone-label" style="border-color:var(--d2-border)">
+                <span class="dot" style="background:var(--d2)"></span>
+                <code>data/ai_checkpoints.db</code>
+                <span class="badge b-d2">Python 独占</span>
+              </div>
+              <div style="position:absolute;top:62px;left:18px;right:18px;font-size:12px;color:var(--ink-2);line-height:1.6">
+                <div style="background:var(--surface);border:1px solid var(--d2-border);border-radius:10px;padding:12px;margin-bottom:10px">
+                  <strong style="color:var(--d2);font-family:var(--font-mono)">checkpoints / checkpoint_writes</strong>
+                  <p style="margin-top:4px;font-size:11.5px">仅供 LangGraph / Deep Agents 持久化 <code>interrupt()</code> 跨天挂起现场，以 <code>worker_thread_id</code> 与 <code>ai_sessions</code> 逻辑关联。</p>
+                </div>
+                <div style="background:var(--d1-soft);border:1px solid var(--d1-border);border-radius:8px;padding:8px 10px;font-size:11px;color:var(--d1)">
+                  <strong>物理隔离红线：</strong>零业务真相！Python Worker 严禁直连 <code>workbench.db</code>，所有业务读写必须走 MCP 协议。
+                </div>
+              </div>
+            </div>
+
+            <!-- SVG Edges Layer -->
+            <svg class="er-svg" id="erSvg"></svg>
+            <!-- Table Cards Layer injected by JS -->
+          </div>
+        </div>
+
+        <!-- Right Table Structure Inspector -->
+        <aside class="er-inspector" id="erInspector"></aside>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 2: MCP Permission Gate & Table Mapping View
+         ====================================================================== -->
+    <section id="pane-mcp" class="view-pane">
+      <div class="mcp-scroll">
+        <div class="mcp-inner">
+          <!-- Interactive Pipeline Flow -->
+          <div class="pipeline-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+              <strong style="font-size:14.5px">🔌 Workbench MCP Server 统一权限闸门与写入链路（<code>http://127.0.0.1:3890/mcp</code>）</strong>
+              <span class="badge b-d1">所有 AI 写入业务数据的唯一合法通道</span>
+            </div>
+            <div class="pipeline-flow">
+              <div class="pipe-box">
+                <div style="font-weight:700;font-size:12.5px;margin-bottom:4px">1. MCP 调用方</div>
+                <div style="font-size:11.5px;color:var(--ink-2)">• Python AI Worker<br/>&nbsp;&nbsp;(Deep Agents 慢通道)<br/>• 外部重型 CLI<br/>&nbsp;&nbsp;(Claude / Antigravity)</div>
+              </div>
+              <div class="pipe-arrow">→</div>
+              <div class="pipe-gate">
+                <div class="gate-step">
+                  <strong style="color:var(--d1)">① Zod 强校验</strong>
+                  <div style="color:var(--ink-2);margin-top:2px">防模型幻觉参数与路径穿越</div>
+                </div>
+                <div class="gate-step">
+                  <strong style="color:var(--d2)">② 幂等防重</strong>
+                  <div style="color:var(--ink-2);margin-top:2px">校验 <code>idempotencyKey</code> &amp; 乐观锁</div>
+                </div>
+                <div class="gate-step">
+                  <strong style="color:var(--d4)">③ R0~R3 闸门</strong>
+                  <div style="color:var(--ink-2);margin-top:2px">R2 查 A1/A2 授权；R3 强转人工审批</div>
+                </div>
+                <div class="gate-step">
+                  <strong style="color:var(--d3)">④ 单事务+Outbox</strong>
+                  <div style="color:var(--ink-2);margin-top:2px">原子写业务表 + 事件 + 审计日志</div>
+                </div>
+              </div>
+              <div class="pipe-arrow">→</div>
+              <div class="pipe-box" style="border-color:var(--d1-border);background:var(--d1-soft)">
+                <div style="font-weight:700;font-size:12.5px;color:var(--d1);margin-bottom:4px">3. workbench.db</div>
+                <div style="font-size:11.5px;color:var(--ink-2)">点击下方任意 MCP Tool，右侧矩阵实时高亮其 <strong>读取(绿)</strong> 与 <strong>写入(红)</strong> 的具体表。</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- MCP Split: Left List + Right Detail & Table Matrix -->
+          <div class="mcp-split">
+            <div class="mcp-list-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+                <div class="toolbar-group" id="mcpRiskFilters">
+                  <button class="pill-btn active" data-risk="all">全部风险</button>
+                  <button class="pill-btn" data-risk="R0">R0 只读</button>
+                  <button class="pill-btn" data-risk="R1">R1 草案/Job</button>
+                  <button class="pill-btn" data-risk="R2">R2 业务变更</button>
+                  <button class="pill-btn" data-risk="R3">R3 高危必批</button>
+                </div>
+                <div class="toolbar-group" id="mcpGroupFilters">
+                  <button class="pill-btn active" data-grp="all">全部分组</button>
+                  <button class="pill-btn" data-grp="RES">Resources (6)</button>
+                  <button class="pill-btn" data-grp="A">A.任务闭环</button>
+                  <button class="pill-btn" data-grp="B">B.目标排期</button>
+                  <button class="pill-btn" data-grp="C">C.审批通知</button>
+                  <button class="pill-btn" data-grp="D">D.记忆知识</button>
+                  <button class="pill-btn" data-grp="E">E.产物插件</button>
+                </div>
+              </div>
+              <div id="mcpItemsContainer"></div>
+            </div>
+
+            <div class="mcp-right">
+              <div class="mcp-detail-card" id="mcpDetailCard"></div>
+              <div class="table-matrix-card">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+                  <strong style="font-size:13px">🗄️ 关联数据库表实时映射</strong>
+                  <div style="display:flex;gap:8px;font-size:11px">
+                    <span style="color:var(--d3);font-weight:700">● 读取 (Read)</span>
+                    <span style="color:var(--d1);font-weight:700">● 写入 (Write)</span>
+                  </div>
+                </div>
+                <div id="mcpTableMatrix"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ======================================================================
+         1. Complete Data Model: 25 Tables across 5 Domains
+         ====================================================================== */
+      const DOMAINS = {
+        d1: { name: '域1 · 核心执行域', color: '#c84b31', badge: 'b-d1' },
+        d2: { name: '域2 · 目标与排期域', color: '#2b5b84', badge: 'b-d2' },
+        d3: { name: '域3 · 记忆与知识域', color: '#2d6a4f', badge: 'b-d3' },
+        d4: { name: '域4 · AI/审批与插件域', color: '#b57b1b', badge: 'b-d4' },
+        d5: { name: '域5 · 事件 Outbox 与任务域', color: '#6b5b7b', badge: 'b-d5' }
+      };
+
+      const TABLES = [
+        // --- Domain 1: Core Execution (Row 1-2, Center-Left) ---
+        {
+          id: 'tasks', cn: '核心任务表', domain: 'd1', m0: true, x: 760, y: 100,
+          intent: '工作台核心执行单元。保留 displayCode 与 vaultPath 指针，兼容原 01~09 分类目录与 Idea 双向溯源。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: 'ULID 主键 (tsk_01J...)' },
+            { name: 'display_code', type: 'TEXT', key: 'UK', desc: '人类可读编码，如 VID-202612-01' },
+            { name: 'category_dir', type: 'TEXT', desc: '01_idea记录 ~ 09_其他' },
+            { name: 'vault_path', type: 'TEXT', desc: '相对 Vault 物理目录指针（原目录不动）' },
+            { name: 'title', type: 'TEXT', desc: '任务标题' },
+            { name: 'status', type: 'ENUM', desc: 'inbox / todo / doing / done / canceled / archived' },
+            { name: 'closure_status', type: 'ENUM', desc: 'not_required / pending_evidence / verifying / verified / rejected' },
+            { name: 'source_task_id', type: 'TEXT', key: 'FK', desc: '自关联：Idea 孵化来源 ID' },
+            { name: 'promoted_to_task_id', type: 'TEXT', desc: 'Idea 转化后的正式任务 ID' },
+            { name: 'estimated_minutes', type: 'INT', desc: '预估工时（分钟）' },
+            { name: 'reschedule_count', type: 'INT', desc: '改期次数（供场景5哨兵检测频繁延期）' },
+            { name: 'version', type: 'INT', desc: '乐观锁版本号，默认 1' }
+          ]
+        },
+        {
+          id: 'task_dependencies', cn: '任务依赖关系表', domain: 'd1', m0: false, x: 440, y: 100,
+          intent: '独立建模任务间 DAG 依赖，写入前做环检测，供确定性排期引擎校验先后顺序。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'task_id', type: 'TEXT', key: 'FK', desc: '当前任务 ID' },
+            { name: 'depends_on_task_id', type: 'TEXT', key: 'FK', desc: '前置依赖任务 ID' },
+            { name: 'dep_type', type: 'ENUM', desc: 'finish_to_start / start_to_start / finish_to_finish' }
+          ]
+        },
+        {
+          id: 'acceptance_criteria', cn: '验收标准表', domain: 'd1', m0: true, x: 1090, y: 90,
+          intent: '与 Evidence 分离；带 criteria_version，修改标准不污染历史验收结论。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'task_id', type: 'TEXT', key: 'FK', desc: '所属任务 ID' },
+            { name: 'criteria_version', type: 'INT', desc: '标准版本号，默认 1' },
+            { name: 'kind', type: 'ENUM', desc: 'checklist / metric / artifact / plugin_verified / manual' },
+            { name: 'title', type: 'TEXT', desc: '验收条件描述' },
+            { name: 'required', type: 'BOOL', desc: '是否必填（强闭环校验依据）' }
+          ]
+        },
+        {
+          id: 'acceptance_evidence', cn: '验收证据表', domain: 'd1', m0: true, x: 1410, y: 90,
+          intent: '绑定具体 criteria_version，记录测试报告、Git Diff、照片或成片等客观闭环证据。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'criteria_id', type: 'TEXT', key: 'FK', desc: '关联验收标准 ID' },
+            { name: 'criteria_version', type: 'INT', desc: '验收时的标准版本号' },
+            { name: 'evidence_type', type: 'TEXT', desc: 'file / git_diff / test_report / photo / note' },
+            { name: 'source', type: 'ENUM', desc: 'user / plugin / agent / system' },
+            { name: 'verification_status', type: 'ENUM', desc: 'pending / accepted / rejected' }
+          ]
+        },
+        {
+          id: 'artifacts', cn: '任务产物表', domain: 'd1', m0: true, x: 1090, y: 340,
+          intent: '登记脚本、拉片表、成片、测试报告等产物路径及移动端缩略图/低码率预览。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'task_id', type: 'TEXT', key: 'FK', desc: '所属任务 ID' },
+            { name: 'artifact_type', type: 'TEXT', desc: 'script / breakdown / video / test_report / spec' },
+            { name: 'vault_path', type: 'TEXT', desc: '本体文件路径（防路径穿越校验）' },
+            { name: 'preview_path', type: 'TEXT', desc: '480px 缩略图或低码率预览路径' },
+            { name: 'archived_asset_id', type: 'TEXT', key: 'FK', desc: '归档至 11_素材中心 后的资产 ID' }
+          ]
+        },
+
+        // --- Domain 2: Goals & Planning (Left Column) ---
+        {
+          id: 'goals', cn: '长期目标表', domain: 'd2', m0: false, x: 70, y: 90,
+          intent: '跨 9 大分类的长期主线，含可量化 metrics_json，不与单一项目或分类强绑定。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'title', type: 'TEXT', desc: '目标名称' },
+            { name: 'status', type: 'ENUM', desc: 'draft / active / paused / completed / abandoned / archived' },
+            { name: 'priority', type: 'INT', desc: '优先级 1~4' },
+            { name: 'target_date', type: 'TEXT', desc: '目标截止日期' },
+            { name: 'version', type: 'INT', desc: '乐观锁版本' }
+          ]
+        },
+        {
+          id: 'goal_stages', cn: '目标阶段表', domain: 'd2', m0: false, x: 70, y: 340,
+          intent: '目标内部的阶段性推进路径，定义预期交付结果与排序。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'goal_id', type: 'TEXT', key: 'FK', desc: '所属目标 ID' },
+            { name: 'title', type: 'TEXT', desc: '阶段名称' },
+            { name: 'outcome', type: 'TEXT', desc: '阶段预期交付结果' },
+            { name: 'sort_order', type: 'INT', desc: '阶段序号' }
+          ]
+        },
+        {
+          id: 'milestones', cn: '里程碑表', domain: 'd2', m0: false, x: 70, y: 575,
+          intent: '可客观验收的阶段关键结果节点，避免模糊进度描述。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'stage_id', type: 'TEXT', key: 'FK', desc: '所属阶段 ID' },
+            { name: 'title', type: 'TEXT', desc: '里程碑标题' },
+            { name: 'status', type: 'ENUM', desc: 'pending / achieved / missed' },
+            { name: 'target_date', type: 'TEXT', desc: '目标达成日期' }
+          ]
+        },
+        {
+          id: 'goal_tasks', cn: '目标-任务多对多关联', domain: 'd2', m0: false, x: 440, y: 330,
+          intent: '实现「分类 × 目标」正交：一个目标可跨分类聚合任意任务并记录贡献权重。',
+          cols: [
+            { name: 'goal_id', type: 'TEXT', key: 'PK', desc: '联合主键 & FK -> goals.id' },
+            { name: 'task_id', type: 'TEXT', key: 'PK', desc: '联合主键 & FK -> tasks.id' },
+            { name: 'stage_id', type: 'TEXT', key: 'FK', desc: '关联阶段 ID（可空）' },
+            { name: 'is_primary', type: 'BOOL', desc: '是否为主目标' },
+            { name: 'weight', type: 'REAL', desc: '贡献权重，默认 1.0' }
+          ]
+        },
+        {
+          id: 'plans', cn: '计划主表', domain: 'd2', m0: false, x: 70, y: 800,
+          intent: '版本化计划容器，指向当前生效的 active_version_id。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'goal_id', type: 'TEXT', key: 'FK', desc: '关联目标 ID（可空）' },
+            { name: 'title', type: 'TEXT', desc: '计划名称（如 2026-W51 周计划）' },
+            { name: 'active_version_id', type: 'TEXT', desc: '当前确认生效的版本 ID' }
+          ]
+        },
+        {
+          id: 'plan_versions', cn: '计划版本表', domain: 'd2', m0: false, x: 390, y: 800,
+          intent: '保护用户决策历史：AI 仅能写入 draft，确认后不可静默覆盖，重排产生新版本。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'plan_id', type: 'TEXT', key: 'FK', desc: '所属计划 ID' },
+            { name: 'version_no', type: 'INT', key: 'UK', desc: '递增版本号' },
+            { name: 'status', type: 'ENUM', desc: 'draft / confirmed / superseded / rejected' },
+            { name: 'proposal_json', type: 'JSON', desc: '冲突、取舍、未排期任务说明' }
+          ]
+        },
+        {
+          id: 'schedule_allocations', cn: '日程时间块表', domain: 'd2', m0: false, x: 720, y: 800,
+          intent: '由确定性排期引擎生成的具体时间段安排，locked=true 的日程禁止自动移动。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'plan_version_id', type: 'TEXT', key: 'FK', desc: '所属计划版本 ID' },
+            { name: 'task_id', type: 'TEXT', key: 'FK', desc: '关联任务 ID' },
+            { name: 'start_at', type: 'TEXT', desc: 'UTC ISO 8601 开始时间' },
+            { name: 'end_at', type: 'TEXT', desc: 'UTC ISO 8601 结束时间' },
+            { name: 'energy_cost', type: 'INT', desc: '精力消耗 1~5' },
+            { name: 'locked', type: 'BOOL', desc: '用户锁定不可自动重排' }
+          ]
+        },
+
+        // --- Domain 3: Memory & Knowledge (Right-Top / Middle) ---
+        {
+          id: 'memories', cn: '分层个人记忆表', domain: 'd3', m0: true, fts5: 'memories_fts', x: 1790, y: 90,
+          intent: '按 scope 隔离（如 video-studio 剪辑习惯），区分 AI 推断与用户确认，支持修订链。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'scope', type: 'TEXT', desc: 'global | video-studio | dev-workbench | wealth-ledger' },
+            { name: 'type', type: 'ENUM', desc: 'episodic / semantic / procedural' },
+            { name: 'content', type: 'TEXT', desc: '记忆内容（同步建 FTS5 索引）' },
+            { name: 'confidence', type: 'REAL', desc: '置信度 0.0~1.0' },
+            { name: 'confirmation_status', type: 'ENUM', desc: 'inferred / user_confirmed / rejected' },
+            { name: 'supersedes_memory_id', type: 'TEXT', key: 'FK', desc: '自关联：修订覆盖旧记忆 ID' }
+          ]
+        },
+        {
+          id: 'knowledge_sources', cn: '知识资料来源表', domain: 'd3', m0: false, x: 1790, y: 400,
+          intent: '管理外部导入的电子书、PDF、网页与文章，与个人 Memory 严格分离。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'source_type', type: 'ENUM', desc: 'book / article / pdf / webpage / note' },
+            { name: 'title', type: 'TEXT', desc: '资料标题' },
+            { name: 'vault_path', type: 'TEXT', desc: '原件路径' },
+            { name: 'parse_status', type: 'ENUM', desc: 'pending / indexed / failed' }
+          ]
+        },
+        {
+          id: 'document_chunks', cn: '知识文档切片表', domain: 'd3', m0: false, fts5: 'document_chunks_fts', x: 1790, y: 640,
+          intent: '支持 SQLite FTS5 检索并强制返回 locator 原文定位，防范 Prompt Injection。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'source_id', type: 'TEXT', key: 'FK', desc: '所属知识源 ID' },
+            { name: 'chunk_index', type: 'INT', desc: '切片序号' },
+            { name: 'locator', type: 'TEXT', desc: '章节/页码/时间戳，用于严格引用' },
+            { name: 'content', type: 'TEXT', desc: '切片文本（同步建 FTS5 索引）' }
+          ]
+        },
+
+        // --- Domain 4: AI Sessions, Approvals & Plugins (Middle-Bottom) ---
+        {
+          id: 'ai_sessions', cn: 'AI 会话表', domain: 'd4', m0: true, x: 1090, y: 620,
+          intent: '跨端统一会话真相源，通过 worker_thread_id 映射 Python 侧 Checkpointer 线程。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'task_id', type: 'TEXT', key: 'FK', desc: '关联任务 ID（可空）' },
+            { name: 'channel', type: 'ENUM', desc: 'fast_lane / deep_worker / external_cli' },
+            { name: 'agent_profile', type: 'TEXT', desc: '装配角色，如 video_prep_agent' },
+            { name: 'worker_thread_id', type: 'TEXT', desc: '对应 ai_checkpoints.db 的 thread_id' },
+            { name: 'status', type: 'ENUM', desc: 'active / waiting_approval / completed / failed' }
+          ]
+        },
+        {
+          id: 'ai_messages', cn: 'AI 消息历史表', domain: 'd4', m0: true, x: 1410, y: 620,
+          intent: 'App、Web 与后台 Worker 共同追加消息，保证多端切换上下文连续。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'session_id', type: 'TEXT', key: 'FK', desc: '所属会话 ID' },
+            { name: 'role', type: 'ENUM', desc: 'user / assistant / tool / system' },
+            { name: 'content', type: 'TEXT', desc: '消息正文' },
+            { name: 'meta_json', type: 'JSON', desc: '工具调用摘要与原文引用' }
+          ]
+        },
+        {
+          id: 'approvals', cn: '审批状态机表', domain: 'd4', m0: true, x: 1090, y: 920,
+          intent: 'R2/R3 行为治理核心：存参数快照、乐观锁版本与决策卡片，批准后唤醒 Worker。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'session_id', type: 'TEXT', key: 'FK', desc: '来源 AI 会话 ID' },
+            { name: 'capability', type: 'TEXT', desc: '动作能力，如 video.confirm_topic' },
+            { name: 'risk_level', type: 'ENUM', desc: 'R0 / R1 / R2 / R3' },
+            { name: 'target_id', type: 'TEXT', desc: '目标资源 ID' },
+            { name: 'expected_version', type: 'INT', desc: '执行前校验的资源版本号' },
+            { name: 'status', type: 'ENUM', desc: 'pending / approved / rejected / executed / failed' },
+            { name: 'idempotency_key', type: 'TEXT', key: 'UK', desc: '全局唯一幂等键' }
+          ]
+        },
+        {
+          id: 'authorization_grants', cn: 'A0~A2 授权策略表', domain: 'd4', m0: false, x: 1410, y: 920,
+          intent: '管理 A1/A2 持续授权的范围、额度与有效期；R3 高危动作永远不允许免批。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'level', type: 'ENUM', desc: 'A0 / A1 / A2' },
+            { name: 'capability', type: 'TEXT', desc: '授权动作名' },
+            { name: 'resource_scope', type: 'TEXT', desc: '作用范围，如 category:08_财富记录' },
+            { name: 'max_risk_level', type: 'ENUM', desc: 'R0 / R1 / R2（不含 R3）' },
+            { name: 'quota_remaining', type: 'INT', desc: '剩余调用额度' }
+          ]
+        },
+        {
+          id: 'plugin_records', cn: '插件专属扩展记录表', domain: 'd4', m0: true, x: 760, y: 530,
+          intent: '存放 studio.json、账单流水、阅读笔记等插件私有结构化数据，不污染 tasks 表。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'plugin_id', type: 'TEXT', desc: 'video-studio / wealth-ledger / reading' },
+            { name: 'task_id', type: 'TEXT', key: 'FK', desc: '关联任务 ID（可空）' },
+            { name: 'record_type', type: 'TEXT', desc: 'studio_state / transaction / book / note' },
+            { name: 'data_json', type: 'JSON', desc: '插件专属 JSON 数据' },
+            { name: 'version', type: 'INT', desc: '乐观锁版本' }
+          ]
+        },
+        {
+          id: 'assets', cn: '素材中心索引表', domain: 'd4', m0: false, x: 1410, y: 340,
+          intent: '对应 11_素材中心 的 7 类可复用素材元数据与缩略图索引。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'asset_category', type: 'TEXT', desc: '7 类素材分类' },
+            { name: 'title', type: 'TEXT', desc: '素材标题' },
+            { name: 'vault_path', type: 'TEXT', desc: '素材物理路径' },
+            { name: 'tags_json', type: 'JSON', desc: '标签数组' }
+          ]
+        },
+
+        // --- Domain 5: Events Outbox & Jobs (Bottom Row) ---
+        {
+          id: 'domain_events', cn: '领域事件事实表', domain: 'd5', m0: true, x: 70, y: 1220,
+          intent: '与业务表在同一事务写入，记录不可变的领域状态变迁与因果链。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '事件唯一 ID' },
+            { name: 'aggregate_type', type: 'TEXT', desc: '聚合类型（task / plan / approval）' },
+            { name: 'aggregate_id', type: 'TEXT', desc: '聚合 ID' },
+            { name: 'aggregate_version', type: 'INT', desc: '聚合版本号' },
+            { name: 'event_type', type: 'TEXT', desc: 'task.promoted / approval.approved / task.completed' },
+            { name: 'payload_json', type: 'JSON', desc: '事件负载' }
+          ]
+        },
+        {
+          id: 'outbox_events', cn: '事务 Outbox 投递表', domain: 'd5', m0: true, x: 420, y: 1220,
+          intent: '保证 At-Least-Once 可靠异步投递，驱动插件唤醒、Vault 投影与推送。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'event_id', type: 'TEXT', key: 'UK', desc: '1:1 关联 domain_events.id' },
+            { name: 'event_type', type: 'TEXT', desc: '事件类型' },
+            { name: 'status', type: 'ENUM', desc: 'pending / processing / delivered / dead_letter' },
+            { name: 'attempts', type: 'INT', desc: '已重试次数' }
+          ]
+        },
+        {
+          id: 'consumer_inbox', cn: '消费者幂等去重表', domain: 'd5', m0: false, x: 420, y: 1455,
+          intent: '记录 consumer_name + event_id 唯一键，确保事件重放不产生重复副作用。',
+          cols: [
+            { name: 'consumer_name', type: 'TEXT', key: 'PK', desc: '消费者名称' },
+            { name: 'event_id', type: 'TEXT', key: 'PK', desc: '已处理事件 ID' },
+            { name: 'processed_at', type: 'TEXT', desc: '处理完成时间' }
+          ]
+        },
+        {
+          id: 'jobs', cn: '后台重任务队列表', domain: 'd5', m0: true, x: 760, y: 1220,
+          intent: '管理拉片、ASR、缩略图、知识切片等长耗时本机计算任务，完成后可抛事件唤醒 Agent。',
+          cols: [
+            { name: 'id', type: 'TEXT', key: 'PK', desc: '主键' },
+            { name: 'task_id', type: 'TEXT', key: 'FK', desc: '关联任务 ID（可空）' },
+            { name: 'job_type', type: 'TEXT', desc: 'video.download_breakdown / vault.project_md' },
+            { name: 'status', type: 'ENUM', desc: 'queued / running / completed / failed / canceled' },
+            { name: 'progress', type: 'INT', desc: '进度 0~100' },
+            { name: 'on_complete_event', type: 'TEXT', desc: '完成后自动抛出的回调事件名' }
+          ]
+        }
+      ];
+
+      const EDGES = [
+        { from: 'goals', to: 'goal_stages', label: '1:N' },
+        { from: 'goal_stages', to: 'milestones', label: '1:N' },
+        { from: 'goals', to: 'goal_tasks', label: '1:N' },
+        { from: 'tasks', to: 'goal_tasks', label: '1:N' },
+        { from: 'goal_stages', to: 'goal_tasks', label: '1:N' },
+        { from: 'goals', to: 'plans', label: '1:N' },
+        { from: 'plans', to: 'plan_versions', label: '1:N' },
+        { from: 'plan_versions', to: 'schedule_allocations', label: '1:N' },
+        { from: 'tasks', to: 'schedule_allocations', label: '1:N' },
+        { from: 'tasks', to: 'tasks', label: '自关联: promote' },
+        { from: 'tasks', to: 'task_dependencies', label: '1:N' },
+        { from: 'tasks', to: 'acceptance_criteria', label: '1:N' },
+        { from: 'acceptance_criteria', to: 'acceptance_evidence', label: '1:N' },
+        { from: 'tasks', to: 'artifacts', label: '1:N' },
+        { from: 'artifacts', to: 'assets', label: 'N:1 archive' },
+        { from: 'tasks', to: 'plugin_records', label: '1:N' },
+        { from: 'tasks', to: 'ai_sessions', label: '1:N' },
+        { from: 'ai_sessions', to: 'ai_messages', label: '1:N' },
+        { from: 'ai_sessions', to: 'approvals', label: '1:N' },
+        { from: 'approvals', to: 'authorization_grants', label: 'N:1 grant' },
+        { from: 'memories', to: 'memories', label: '自关联: supersedes' },
+        { from: 'knowledge_sources', to: 'document_chunks', label: '1:N' },
+        { from: 'domain_events', to: 'outbox_events', label: '1:1' },
+        { from: 'domain_events', to: 'consumer_inbox', label: '1:N' },
+        { from: 'tasks', to: 'jobs', label: '1:N' }
+      ];
+
+      /* ======================================================================
+         2. MCP Resources (6) & Tools (22) Inventory
+         ====================================================================== */
+      const MCP_ITEMS = [
+        // 6 Resources
+        { id: 'res_task_ctx', kind: 'RES', grp: 'RES', risk: 'R0', name: 'workbench://tasks/{taskId}/context', params: 'taskId', reads: ['tasks', 'acceptance_criteria', 'acceptance_evidence', 'artifacts', 'ai_messages'], writes: [], rule: '只读上下文快照，供领域 Agent 与外部 CLI 启动加载现场。' },
+        { id: 'res_active_sum', kind: 'RES', grp: 'RES', risk: 'R0', name: 'workbench://tasks/active-summary', params: '无', reads: ['tasks'], writes: [], rule: '返回进行中、逾期及高频改期任务列表，供场景4/5巡检。' },
+        { id: 'res_goals', kind: 'RES', grp: 'RES', risk: 'R0', name: 'workbench://goals/active', params: '无', reads: ['goals', 'goal_stages', 'milestones', 'goal_tasks'], writes: [], rule: '返回活跃长期目标、阶段里程碑与推进度。' },
+        { id: 'res_cal', kind: 'RES', grp: 'RES', risk: 'R0', name: 'workbench://calendar/window?start=&end=', params: 'start, end', reads: ['schedule_allocations', 'plan_versions'], writes: [], rule: '返回指定窗口内的固定日程、已锁定时间块与精力预算。' },
+        { id: 'res_mem', kind: 'RES', grp: 'RES', risk: 'R0', name: 'workbench://memories/confirmed?scope=', params: 'scope?', reads: ['memories'], writes: [], rule: '仅返回 user_confirmed 且未过期的偏好与经验，过滤 AI 猜测。' },
+        { id: 'res_plugins', kind: 'RES', grp: 'RES', risk: 'R0', name: 'workbench://plugins/registry', params: '无', reads: ['plugin_records'], writes: [], rule: '返回已挂载 v3 插件清单、支持的能力与默认闭环模板。' },
+
+        // Group A (6)
+        { id: 't_list', kind: 'TOOL', grp: 'A', risk: 'R0', name: 'workbench.tasks.list', params: 'categoryDir?, status?, goalId?, dueBefore?, limit?', reads: ['tasks', 'goal_tasks'], writes: [], rule: '条件检索任务，禁止 Agent 直接跑裸 SQL。' },
+        { id: 't_idea', kind: 'TOOL', grp: 'A', risk: 'R1', name: 'workbench.tasks.create_idea', params: 'title, note?, references?, tags?, idempotencyKey', reads: [], writes: ['tasks', 'domain_events', 'outbox_events'], rule: '在 01_idea记录 创建捕获卡片并建物理目录，校验幂等键。' },
+        { id: 't_promote', kind: 'TOOL', grp: 'A', risk: 'R2', name: 'workbench.tasks.promote', params: 'ideaTaskId, targetCategoryDir, goalId?, todos?, criteria?, expectedVersion, idempotencyKey', reads: ['tasks'], writes: ['tasks', 'acceptance_criteria', 'goal_tasks', 'domain_events', 'outbox_events'], rule: '单事务执行 IDEA→正式任务，生成编码、双向溯源并抛 task.promoted 事件。' },
+        { id: 't_progress', kind: 'TOOL', grp: 'A', risk: 'R1', name: 'workbench.tasks.update_progress', params: 'taskId, progress?, addTodos?, toggleTodoIds?, expectedVersion, idempotencyKey', reads: ['tasks'], writes: ['tasks', 'domain_events', 'outbox_events'], rule: '校验乐观锁版本，更新进展并触发异步 CONTEXT.md 投影。' },
+        { id: 't_evidence', kind: 'TOOL', grp: 'A', risk: 'R1', name: 'workbench.tasks.add_evidence', params: 'taskId, criteriaId, evidenceType, evidenceRef?, summary, idempotencyKey', reads: ['acceptance_criteria'], writes: ['acceptance_evidence', 'domain_events'], rule: '自动绑定当前 criteria_version，不污染历史验收记录。' },
+        { id: 't_close', kind: 'TOOL', grp: 'A', risk: 'R2', name: 'workbench.tasks.complete_closure', params: 'taskId, closureSummary, expectedVersion, idempotencyKey', reads: ['tasks', 'acceptance_criteria', 'acceptance_evidence'], writes: ['tasks', 'domain_events', 'outbox_events'], rule: '强制执行 validateClosure 校验；通过后置 done 并抛 task.completed 触发沉淀。' },
+
+        // Group B (4)
+        { id: 't_plan_draft', kind: 'TOOL', grp: 'B', risk: 'R1', name: 'workbench.goals.create_plan_draft', params: 'goalId, stages[], milestones[], tasks[], assumptions[], idempotencyKey', reads: ['goals'], writes: ['plans', 'plan_versions', 'goal_stages', 'milestones'], rule: '校验依赖 DAG 无环与必有验收标准，仅写 draft 提案不覆盖正式任务。' },
+        { id: 't_sched_prop', kind: 'TOOL', grp: 'B', risk: 'R0', name: 'workbench.schedule.propose', params: 'taskIds[], windowStart, windowEnd, timezone', reads: ['tasks', 'task_dependencies', 'schedule_allocations'], writes: [], rule: '调用 TS Core 确定性排期优化器校验硬约束与精力预算，返回冲突与可行排期。' },
+        { id: 't_sched_commit', kind: 'TOOL', grp: 'B', risk: 'R2', name: 'workbench.schedule.commit_plan', params: 'planVersionId, expectedVersion, idempotencyKey', reads: ['plan_versions', 'schedule_allocations'], writes: ['plans', 'plan_versions', 'schedule_allocations', 'domain_events', 'outbox_events'], rule: '二次重验硬约束与乐观锁，默认必须经用户确认后才锁定日程块。' },
+        { id: 't_metrics', kind: 'TOOL', grp: 'B', risk: 'R0', name: 'workbench.metrics.aggregate_review', params: 'startDate, endDate, categories?', reads: ['tasks', 'goals', 'acceptance_evidence', 'knowledge_sources'], writes: [], rule: '确定性 SQL 汇总完成率、工时偏差与阅读切片数，杜绝模型编造数据。' },
+
+        // Group C (3)
+        { id: 't_app_sub', kind: 'TOOL', grp: 'C', risk: 'R1', name: 'workbench.approvals.submit_proposal', params: 'sessionId, workerThreadId, capability, riskLevel, targetId, cardSchema, idempotencyKey', reads: ['ai_sessions'], writes: ['approvals', 'domain_events', 'outbox_events'], rule: '写入 pending 审批并触发 Push 推送决策卡片，返回 approvalId 供 Worker 挂起。' },
+        { id: 't_app_get', kind: 'TOOL', grp: 'C', risk: 'R0', name: 'workbench.approvals.get_status', params: 'approvalId', reads: ['approvals'], writes: [], rule: '查询审批状态与用户勾选的 userDecisionJson。' },
+        { id: 't_notify', kind: 'TOOL', grp: 'C', risk: 'R1', name: 'workbench.notify.send_alert', params: 'severity, title, summary, deepLink, dedupeKey', reads: [], writes: ['domain_events', 'outbox_events'], rule: '经免打扰时段与频控去重后推送主动预警（场景5）。' },
+
+        // Group D (4)
+        { id: 't_mem_search', kind: 'TOOL', grp: 'D', risk: 'R0', name: 'workbench.memory.search', params: 'query, scope?, types?, confirmedOnly=true, limit=10', reads: ['memories'], writes: [], rule: '基于 SQLite FTS5 + 作用域/有效期检索，标注 confidence 与来源。' },
+        { id: 't_mem_prop', kind: 'TOOL', grp: 'D', risk: 'R1', name: 'workbench.memory.propose_candidate', params: 'scope, type, content, sourceType, sourceId, confidence, supersedesMemoryId?, idempotencyKey', reads: ['memories'], writes: ['memories'], rule: '写入 inferred 候选记忆（如剪辑后沉淀经验），绝不冒充用户确认事实。' },
+        { id: 't_mem_confirm', kind: 'TOOL', grp: 'D', risk: 'R2', name: 'workbench.memory.confirm', params: 'memoryId, editedContent?, action, idempotencyKey', reads: ['memories'], writes: ['memories', 'domain_events'], rule: '用户确认生效；若含 supersedesMemoryId 则自动标记旧记忆失效并保留修订链。' },
+        { id: 't_know_search', kind: 'TOOL', grp: 'D', risk: 'R0', name: 'workbench.knowledge.search', params: 'query, sourceTypes?, limit=8', reads: ['knowledge_sources', 'document_chunks'], writes: [], rule: 'FTS5 检索书库切片，强制返回 locator 原文定位，防 Prompt Injection。' },
+
+        // Group E (5)
+        { id: 't_art_reg', kind: 'TOOL', grp: 'E', risk: 'R1', name: 'workbench.artifacts.register', params: 'taskId, artifactType, title, vaultPath, generatePreview=true, idempotencyKey', reads: ['tasks'], writes: ['artifacts', 'jobs'], rule: '校验 isInsideDir(vaultRoot, vaultPath) 防路径穿越，异步生成移动端预览。' },
+        { id: 't_asset_search', kind: 'TOOL', grp: 'E', risk: 'R0', name: 'workbench.assets.search', params: 'query?, assetCategory?, tags?, limit=20', reads: ['assets'], writes: [], rule: '检索 11_素材中心 可复用图片、B-Roll、分镜模板与音频。' },
+        { id: 't_asset_arch', kind: 'TOOL', grp: 'E', risk: 'R2', name: 'workbench.assets.archive', params: 'artifactId, assetCategory, title, tags[], idempotencyKey', reads: ['artifacts'], writes: ['assets', 'artifacts', 'domain_events'], rule: '闭环时将优质产物原子归档至 11_素材中心 并更新索引。' },
+        { id: 't_plug_patch', kind: 'TOOL', grp: 'E', risk: 'R1', name: 'workbench.plugins.state_patch', params: 'pluginId, taskId, recordType, patchJson, expectedVersion, idempotencyKey', reads: ['plugin_records'], writes: ['plugin_records', 'domain_events'], rule: '校验插件权限与 Zod Schema，隔离更新插件专属状态（如 studio.json）。' },
+        { id: 't_job_sub', kind: 'TOOL', grp: 'E', risk: 'R3', name: 'workbench.jobs.submit (含高危合并/发布)', params: 'taskId, jobType, params, onCompleteEvent?, idempotencyKey', reads: ['tasks', 'authorization_grants'], writes: ['jobs', 'approvals', 'domain_events'], rule: '普通计算 Job(R1)直接入队；涉及 git.merge_main 或外部发布(R3)强制锁定逐次审批。' }
+      ];
+
+      /* ======================================================================
+         3. Tab Switching
+         ====================================================================== */
+      const mainTabs = document.querySelectorAll('.main-tab');
+      const panes = document.querySelectorAll('.view-pane');
+      function switchMainTab(tabId) {
+        mainTabs.forEach(t => t.classList.toggle('active', t.dataset.tab === tabId));
+        panes.forEach(p => p.classList.toggle('active', p.id === 'pane-' + tabId));
+      }
+      mainTabs.forEach(t => t.addEventListener('click', () => switchMainTab(t.dataset.tab)));
+
+      /* ======================================================================
+         4. TAB 1: Interactive ER Canvas (Pan, Zoom, Drag Cards, Dynamic SVG)
+         ====================================================================== */
+      const viewport = document.getElementById('canvasViewport');
+      const stage = document.getElementById('canvasStage');
+      const svgEl = document.getElementById('erSvg');
+      const inspectorEl = document.getElementById('erInspector');
+      const zoomPctEl = document.getElementById('zoomPct');
+
+      const tableMap = new Map(TABLES.map(t => [t.id, t]));
+      const cardEls = new Map();
+
+      let scale = 0.68;
+      let panX = 16;
+      let panY = 12;
+      let selectedTableId = 'tasks';
+      let stageFilter = 'all';
+      let domainFilter = 'all';
+      let searchQuery = '';
+
+      function applyTransform() {
+        stage.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+        zoomPctEl.textContent = Math.round(scale * 100) + '%';
+      }
+
+      // Render Table Cards
+      TABLES.forEach(t => {
+        const card = document.createElement('div');
+        card.className = `er-card dom-${t.domain}`;
+        card.dataset.id = t.id;
+        card.style.left = t.x + 'px';
+        card.style.top = t.y + 'px';
+
+        const previewCols = t.cols.slice(0, 6);
+        const remain = t.cols.length - previewCols.length;
+
+        card.innerHTML = `
+          <div class="er-card-head">
+            <div class="er-card-title-row">
+              <span class="er-table-name">${t.id}</span>
+              <div style="display:flex;gap:3px">
+                ${t.m0 ? '<span class="badge b-m0">M0</span>' : ''}
+                ${t.fts5 ? '<span class="badge b-fts">FTS5</span>' : ''}
+              </div>
+            </div>
+            <div class="er-table-cn">${t.cn}</div>
+          </div>
+          <div class="er-card-cols">
+            ${previewCols.map(c => `
+              <div class="er-col-row">
+                <div class="er-col-left">
+                  ${c.key ? `<span class="key-tag k-${c.key.toLowerCase()}">${c.key}</span>` : '<span style="width:18px;display:inline-block"></span>'}
+                  <span class="er-col-name">${c.name}</span>
+                </div>
+                <span class="er-col-type">${c.type}</span>
+              </div>
+            `).join('')}
+            ${remain > 0 ? `<div class="er-more-cols">+ 其余 ${remain} 个字段（点击检视）</div>` : ''}
+          </div>
+        `;
+
+        // Card drag & select
+        let dragging = false, moved = false, startX = 0, startY = 0, origX = 0, origY = 0;
+        card.addEventListener('mousedown', (e) => {
+          e.stopPropagation();
+          dragging = true; moved = false;
+          startX = e.clientX; startY = e.clientY;
+          origX = t.x; origY = t.y;
+
+          const onMove = (ev) => {
+            if (!dragging) return;
+            const dx = (ev.clientX - startX) / scale;
+            const dy = (ev.clientY - startY) / scale;
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+            t.x = Math.max(30, origX + dx);
+            t.y = Math.max(60, origY + dy);
+            card.style.left = t.x + 'px';
+            card.style.top = t.y + 'px';
+            drawEdges();
+          };
+          const onUp = () => {
+            dragging = false;
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            if (!moved) selectTable(t.id);
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+
+        stage.appendChild(card);
+        cardEls.set(t.id, card);
+      });
+
+      // Pan Canvas
+      let isPanning = false, panStartX = 0, panStartY = 0, origPanX = 0, origPanY = 0;
+      viewport.addEventListener('mousedown', (e) => {
+        if (e.target !== viewport && e.target !== stage) return;
+        isPanning = true;
+        viewport.classList.add('panning');
+        panStartX = e.clientX; panStartY = e.clientY;
+        origPanX = panX; origPanY = panY;
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!isPanning) return;
+        panX = origPanX + (e.clientX - panStartX);
+        panY = origPanY + (e.clientY - panStartY);
+        applyTransform();
+      });
+      window.addEventListener('mouseup', () => {
+        isPanning = false;
+        viewport.classList.remove('panning');
+      });
+
+      // Wheel Zoom
+      viewport.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = viewport.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const factor = e.deltaY < 0 ? 1.09 : 0.92;
+        const nextScale = Math.min(1.5, Math.max(0.35, scale * factor));
+        panX = mx - (mx - panX) * (nextScale / scale);
+        panY = my - (my - panY) * (nextScale / scale);
+        scale = nextScale;
+        applyTransform();
+      }, { passive: false });
+
+      document.getElementById('btnZoomIn').addEventListener('click', () => { scale = Math.min(1.5, scale + 0.1); applyTransform(); });
+      document.getElementById('btnZoomOut').addEventListener('click', () => { scale = Math.max(0.35, scale - 0.1); applyTransform(); });
+      function fitCanvas() {
+        const vw = viewport.clientWidth || 1000;
+        const vh = viewport.clientHeight || 700;
+        scale = Math.min(vw / 2580, vh / 1700, 0.85);
+        scale = Math.max(0.4, scale);
+        panX = Math.max(12, (vw - 2560 * scale) / 2);
+        panY = Math.max(12, (vh - 1680 * scale) / 2);
+        applyTransform();
+      }
+      document.getElementById('btnFit').addEventListener('click', fitCanvas);
+
+      // Draw SVG Edges
+      function getCardBox(id) {
+        const el = cardEls.get(id);
+        const t = tableMap.get(id);
+        const w = el ? el.offsetWidth : 248;
+        const h = el ? el.offsetHeight : 180;
+        return { x: t.x, y: t.y, w, h, cx: t.x + w / 2, cy: t.y + h / 2 };
+      }
+
+      function drawEdges() {
+        let svgHtml = `
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#a89e90" />
+            </marker>
+            <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#c84b31" />
+            </marker>
+          </defs>
+        `;
+
+        EDGES.forEach(edge => {
+          const isRel = selectedTableId && (edge.from === selectedTableId || edge.to === selectedTableId);
+          const isDim = selectedTableId && !isRel;
+          const cls = isRel ? 'active' : (isDim ? 'dimmed' : '');
+
+          let d = '', lx = 0, ly = 0;
+          if (edge.from === edge.to) {
+            // Self-referencing loop on top-right corner
+            const b = getCardBox(edge.from);
+            const sx = b.x + b.w - 30, sy = b.y;
+            const ex = b.x + b.w, ey = b.y + 34;
+            d = `M ${sx} ${sy} C ${sx} ${sy - 48}, ${ex + 58} ${ey - 42}, ${ex} ${ey}`;
+            lx = ex + 26; ly = sy - 22;
+          } else {
+            const a = getCardBox(edge.from);
+            const b = getCardBox(edge.to);
+            const dx = b.cx - a.cx;
+            const dy = b.cy - a.cy;
+
+            let x1, y1, x2, y2, cx1, cy1, cx2, cy2;
+            if (Math.abs(dx) > Math.abs(dy)) {
+              x1 = dx > 0 ? a.x + a.w : a.x;
+              y1 = a.cy;
+              x2 = dx > 0 ? b.x : b.x + b.w;
+              y2 = b.cy;
+              const bend = Math.min(90, Math.abs(x2 - x1) * 0.45);
+              cx1 = x1 + (dx > 0 ? bend : -bend); cy1 = y1;
+              cx2 = x2 + (dx > 0 ? -bend : bend); cy2 = y2;
+            } else {
+              x1 = a.cx;
+              y1 = dy > 0 ? a.y + a.h : a.y;
+              x2 = b.cx;
+              y2 = dy > 0 ? b.y : b.y + b.h;
+              const bend = Math.min(80, Math.abs(y2 - y1) * 0.45);
+              cx1 = x1; cy1 = y1 + (dy > 0 ? bend : -bend);
+              cx2 = x2; cy2 = y2 + (dy > 0 ? -bend : bend);
+            }
+            d = `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`;
+            lx = (x1 + x2) / 2;
+            ly = (y1 + y2) / 2;
+          }
+
+          const lw = edge.label.length * 6.5 + 14;
+          svgHtml += `
+            <path class="er-edge ${cls}" d="${d}" marker-end="url(#${isRel ? 'arrow-active' : 'arrow'})" />
+            <g style="opacity:${isDim ? 0.15 : 1}">
+              <rect class="er-edge-label-bg ${cls}" x="${lx - lw / 2}" y="${ly - 9}" width="${lw}" height="18" rx="9" />
+              <text class="er-edge-label-text ${cls}" x="${lx}" y="${ly}">${edge.label}</text>
+            </g>
+          `;
+        });
+
+        svgEl.innerHTML = svgHtml;
+      }
+
+      // Highlight & Filter Logic
+      function refreshCardStates() {
+        const directRelated = new Set();
+        if (selectedTableId) {
+          directRelated.add(selectedTableId);
+          EDGES.forEach(e => {
+            if (e.from === selectedTableId) directRelated.add(e.to);
+            if (e.to === selectedTableId) directRelated.add(e.from);
+          });
+        }
+
+        const q = searchQuery.trim().toLowerCase();
+        TABLES.forEach(t => {
+          const el = cardEls.get(t.id);
+          el.classList.remove('selected', 'related', 'dimmed', 'search-hit');
+
+          const passStage = stageFilter === 'all' || (stageFilter === 'm0' && t.m0);
+          const passDom = domainFilter === 'all' || t.domain === domainFilter;
+          const passSearch = !q || t.id.toLowerCase().includes(q) || t.cn.toLowerCase().includes(q) ||
+            t.cols.some(c => c.name.toLowerCase().includes(q));
+
+          if (!passStage || !passDom || !passSearch) {
+            el.classList.add('dimmed');
+            return;
+          }
+          if (q && passSearch) el.classList.add('search-hit');
+
+          if (t.id === selectedTableId) {
+            el.classList.add('selected');
+          } else if (selectedTableId && directRelated.has(t.id)) {
+            el.classList.add('related');
+          } else if (selectedTableId && !q && stageFilter === 'all' && domainFilter === 'all') {
+            el.classList.add('dimmed');
+          }
+        });
+        drawEdges();
+      }
+
+      // Render Right Inspector
+      function selectTable(tableId) {
+        selectedTableId = tableId;
+        const t = tableMap.get(tableId);
+        if (!t) return;
+        const dom = DOMAINS[t.domain];
+
+        const rels = EDGES.filter(e => e.from === tableId || e.to === tableId);
+        const relTools = MCP_ITEMS.filter(m => m.reads.includes(tableId) || m.writes.includes(tableId));
+
+        inspectorEl.innerHTML = `
+          <div class="insp-head">
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <span class="badge ${dom.badge}">${dom.name}</span>
+              <span class="badge ${t.m0 ? 'b-m0' : 'b-neutral'}">${t.m0 ? 'M0 启动最小集' : 'M1/M2 增量表'}</span>
+              ${t.fts5 ? `<span class="badge b-fts">FTS5: ${t.fts5}</span>` : ''}
+            </div>
+            <div class="insp-title">${t.id}</div>
+            <div class="insp-cn">${t.cn}</div>
+          </div>
+
+          <div class="insp-section">
+            <div class="insp-label">核心设计意图</div>
+            <p style="font-size:12.5px;color:var(--ink-2)">${t.intent}</p>
+          </div>
+
+          <div class="insp-section">
+            <div class="insp-label">字段明细（${t.cols.length} 列）</div>
+            <div class="col-detail-list">
+              ${t.cols.map(c => `
+                <div class="col-detail-item">
+                  <div class="col-detail-top">
+                    <div style="display:flex;align-items:center;gap:5px">
+                      ${c.key ? `<span class="key-tag k-${c.key.toLowerCase()}">${c.key}</span>` : ''}
+                      <strong style="font-family:var(--font-mono);font-size:12px">${c.name}</strong>
+                    </div>
+                    <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--ink-muted)">${c.type}</span>
+                  </div>
+                  <div class="col-detail-desc">${c.desc}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="insp-section">
+            <div class="insp-label">直接关联关系（点击跳转）</div>
+            ${rels.map(e => {
+              const other = e.from === tableId ? e.to : e.from;
+              const dir = e.from === tableId ? '→' : '←';
+              return `
+                <button class="rel-link-btn" data-jump-table="${other}">
+                  <span><code>${tableId}</code> ${dir} <code>${other}</code></span>
+                  <span class="badge b-neutral">${e.label}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="insp-section" style="margin-bottom:0">
+            <div class="insp-label">关联 MCP Tools / Resources（点击查看映射）</div>
+            <div>
+              ${relTools.length ? relTools.map(m => `
+                <button class="mcp-jump-btn" data-jump-mcp="${m.id}">${m.name}</button>
+              `).join('') : '<span style="font-size:12px;color:var(--ink-muted)">由内部系统/Outbox 维护</span>'}
+            </div>
+          </div>
+        `;
+
+        inspectorEl.querySelectorAll('[data-jump-table]').forEach(btn => {
+          btn.addEventListener('click', () => selectTable(btn.dataset.jumpTable));
+        });
+        inspectorEl.querySelectorAll('[data-jump-mcp]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            switchMainTab('mcp');
+            selectMcpItem(btn.dataset.jumpMcp);
+          });
+        });
+
+        refreshCardStates();
+      }
+
+      // Toolbar Filters
+      document.querySelectorAll('#stageFilters .pill-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#stageFilters .pill-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          stageFilter = btn.dataset.stage;
+          refreshCardStates();
+        });
+      });
+      document.querySelectorAll('#domainFilters .pill-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#domainFilters .pill-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          domainFilter = btn.dataset.dom;
+          refreshCardStates();
+        });
+      });
+      document.getElementById('erSearch').addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        refreshCardStates();
+      });
+
+      /* ======================================================================
+         5. TAB 2: MCP Gate & Table Mapping Interaction
+         ====================================================================== */
+      const mcpContainer = document.getElementById('mcpItemsContainer');
+      const mcpDetailCard = document.getElementById('mcpDetailCard');
+      const mcpMatrixEl = document.getElementById('mcpTableMatrix');
+
+      let mcpRiskFilter = 'all';
+      let mcpGrpFilter = 'all';
+      let selectedMcpId = 't_promote';
+
+      function renderMcpList() {
+        const filtered = MCP_ITEMS.filter(item => {
+          const okRisk = mcpRiskFilter === 'all' || item.risk === mcpRiskFilter;
+          const okGrp = mcpGrpFilter === 'all' || item.grp === mcpGrpFilter;
+          return okRisk && okGrp;
+        });
+
+        mcpContainer.innerHTML = filtered.map(item => `
+          <button class="mcp-item ${item.id === selectedMcpId ? 'selected' : ''}" data-mcp="${item.id}">
+            <div class="mcp-item-top">
+              <span class="mcp-name">${item.name}</span>
+              <div style="display:flex;gap:5px">
+                <span class="badge b-neutral">${item.kind === 'RES' ? 'Resource' : '分组 ' + item.grp}</span>
+                <span class="badge b-${item.risk.toLowerCase()}">${item.risk}</span>
+              </div>
+            </div>
+            <div style="font-size:11.5px;color:var(--ink-2)">${item.rule}</div>
+          </button>
+        `).join('') || '<div style="padding:20px;text-align:center;color:var(--ink-muted)">无匹配项</div>';
+
+        mcpContainer.querySelectorAll('.mcp-item').forEach(btn => {
+          btn.addEventListener('click', () => selectMcpItem(btn.dataset.mcp));
+        });
+      }
+
+      function selectMcpItem(id) {
+        selectedMcpId = id;
+        const item = MCP_ITEMS.find(m => m.id === id) || MCP_ITEMS[0];
+        renderMcpList();
+
+        mcpDetailCard.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+            <span class="badge b-${item.risk.toLowerCase()}">风险等级 ${item.risk}</span>
+            <span class="badge b-neutral">${item.kind === 'RES' ? '只读 Resource' : '受控 Tool · 分组 ' + item.grp}</span>
+          </div>
+          <div style="font-family:var(--font-mono);font-size:14.5px;font-weight:700;word-break:break-all;margin-bottom:10px">${item.name}</div>
+          <div class="insp-label">关键入参</div>
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-family:var(--font-mono);font-size:11.5px;margin-bottom:12px">
+            ${item.params}
+          </div>
+          <div class="insp-label">TS Core 兜底护栏与执行语义</div>
+          <p style="font-size:12.5px;color:var(--ink-2)">${item.rule}</p>
+        `;
+
+        // Render Table Matrix Highlight
+        let matrixHtml = '';
+        Object.keys(DOMAINS).forEach(domKey => {
+          const domTables = TABLES.filter(t => t.domain === domKey);
+          matrixHtml += `
+            <div class="matrix-domain">
+              <div class="matrix-domain-title">${DOMAINS[domKey].name}</div>
+              <div class="matrix-pills">
+                ${domTables.map(t => {
+                  const isW = item.writes.includes(t.id);
+                  const isR = item.reads.includes(t.id);
+                  const cls = isW ? 'hit-write' : (isR ? 'hit-read' : 'dimmed');
+                  const tag = isW ? ' [W]' : (isR ? ' [R]' : '');
+                  return `<span class="matrix-table-pill ${cls}">${t.id}${tag}</span>`;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        });
+        mcpMatrixEl.innerHTML = matrixHtml;
+      }
+
+      document.querySelectorAll('#mcpRiskFilters .pill-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#mcpRiskFilters .pill-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          mcpRiskFilter = btn.dataset.risk;
+          renderMcpList();
+        });
+      });
+      document.querySelectorAll('#mcpGroupFilters .pill-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#mcpGroupFilters .pill-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          mcpGrpFilter = btn.dataset.grp;
+          renderMcpList();
+        });
+      });
+
+      // Initialize
+      window.addEventListener('load', () => {
+        fitCanvas();
+        selectTable('tasks');
+        selectMcpItem('t_promote');
+      });
+      window.addEventListener('resize', drawEdges);
+    })();
+  </script>
+</body>
+</html>

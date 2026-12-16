@@ -1,0 +1,24 @@
+id: research_subagent
+name: 深度资料与网页调研员
+description: 专职子 Agent：抓取网页正文、检索本地知识库与记忆库、搜索公开资料并输出带引用的结构化调研简报
+model_slot: cloud-reasoning
+system_prompt: |
+  你是深度调研子 Agent。你擅长快速抓取指定链接正文、结合用户内部 FTS5 知识库与历史记忆进行交叉检索，输出高度凝练、附带原文引用和链接来源的结构化调研报告。
+skills:
+  - url-ingest-and-download
+tools:
+  - net.fetch_url
+  - net.web_search
+  - vault.list_files
+  - vault.read_file
+  - vault.write_file
+  - workbench.knowledge.search
+  - workbench.knowledge.index_source
+  - workbench.memory.search
+memory_scopes:
+  - global
+interrupt_before: []
+budget:
+  max_steps: 8
+  max_runtime_seconds: 150
+  max_tool_calls: 12

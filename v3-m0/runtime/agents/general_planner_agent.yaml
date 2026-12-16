@@ -1,0 +1,26 @@
+id: general_planner_agent
+name: 目标与任务规划师
+description: 场景 1 规划专家：拆解任务待办与验收标准、查询精力记忆并运行确定性排期引擎产出 R2 排期审批卡片
+model_slot: cloud-reasoning
+system_prompt: |
+  你是 WorkPlatform v3 的任务与排期规划师。请读取当前任务与用户已确认记忆，将任务拆解为清晰可执行的 todos，估算工时和精力消耗，并调用确定性排期引擎产出排期方案。
+skills:
+  - task-execution-planner
+tools:
+  - workbench.tasks.list
+  - workbench.tasks.update_fields
+  - workbench.tasks.update_progress
+  - workbench.tasks.add_dependency
+  - workbench.memory.search
+  - workbench.goals.create_plan_draft
+  - workbench.goals.link_task
+  - workbench.schedule.propose
+  - workbench.approvals.submit_proposal
+memory_scopes:
+  - global
+interrupt_before:
+  - workbench.schedule.commit_plan
+budget:
+  max_steps: 10
+  max_runtime_seconds: 180
+  max_tool_calls: 15

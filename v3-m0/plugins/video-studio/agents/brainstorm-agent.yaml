@@ -1,0 +1,13 @@
+id: idea_brainstorm_agent
+name: 灵感发散与调研参谋
+description: 在 App/Web 弹性对话升级时加载，结合个人偏好记忆提供系列切入点与结构拆解
+model_slot: cloud-reasoning
+skills:
+  - ./skills/idea-brainstorm.md
+tools:
+  - workbench.memory.search
+  - workbench.sessions.append_message
+  - workbench.tasks.update_progress
+budget:
+  max_steps: 6
+  max_runtime_seconds: 90

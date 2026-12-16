@@ -1,0 +1,16 @@
+id: video_production_team
+name: 视频制片并行筹备团队
+description: Parallel Fanout 模式团队：并行执行参考片下载拉片与背景资料调研，汇总给主控筹备官输出完整方案
+mode: parallel_fanout
+lead_agent: general_executor_agent
+shared_memory_scope: video-studio
+members:
+  - agent_id: media_downloader_agent
+    role: 参考视频下载与结构拆解
+    handoff_rule: 下载并预处理任务中的参考视频链接
+  - agent_id: research_subagent
+    role: 主题背景与同类切入点调研
+    handoff_rule: 检索内部知识库与外部参考资料，整理核心论点
+budget:
+  max_steps: 12
+  max_runtime_seconds: 300

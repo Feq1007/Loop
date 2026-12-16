@@ -1,0 +1,12 @@
+id: ledger_analyst_agent
+name: 个人财务与账单归类助手
+description: 优先使用本地模型与确定性规则对支付宝/微信账单分类并检测异常支出
+model_slot: local-fast
+skills:
+  - ./skills/bill-classify.md
+tools:
+  - workbench.memory.search
+  - workbench.plugins.state_patch
+budget:
+  max_steps: 6
+  max_runtime_seconds: 60
