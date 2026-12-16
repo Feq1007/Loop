@@ -20,6 +20,7 @@ from .graphs.review_analyst_graph import run_action_review_analysis
 from .graphs.idea_brainstorm_graph import run_idea_brainstorm
 from .graphs.memory_distiller import distill_post_mortem_memory
 from .media_runner import execute_video_breakdown_job
+from .parse import execute_content_parse_job
 from .runtime.engine import (
     init_unified_runtime_graph,
     execute_unified_run,
@@ -98,6 +99,7 @@ class UnifiedRuntimeRunRequest(BaseModel):
     prompt: str
     max_steps: int = 12
     metadata: Dict[str, Any] = {}
+    workspace_path: Optional[str] = None
 
 
 class RuntimeInterruptRequest(BaseModel):
@@ -203,6 +205,14 @@ async def execute_job(req: ExecuteJobRequest, background_tasks: BackgroundTasks)
             req.params,
         )
         return {"ok": True, "job_id": req.job_id, "status": "accepted"}
+    if req.job_type == "content.parse":
+        background_tasks.add_task(
+            execute_content_parse_job,
+            req.job_id,
+            req.task_id or "",
+            req.params,
+        )
+        return {"ok": True, "job_id": req.job_id, "status": "accepted"}
     return {"ok": False, "error": f"Unsupported job_type: {req.job_type}"}
 
 
@@ -238,6 +248,7 @@ async def start_unified_runtime_run(
         req.mode,
         req.parent_run_id,
         req.max_steps,
+        workspace_path=req.workspace_path,
     )
     return {
         "ok": True,

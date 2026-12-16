@@ -109,6 +109,26 @@ export function AiChatDrawer() {
     },
   });
 
+  const confirmIdeaMut = useMutation({
+    mutationFn: () => api.confirmSessionIdea(activeSessionId!, {}),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['session', activeSessionId] });
+      pushToast({
+        title: `已生成 Idea ${res.task.displayCode}`,
+        body: res.alreadyMaterialized
+          ? '会话已绑定该 Idea，无需重复迁移'
+          : `临时会话内容已迁入任务空间${res.warnings?.length ? '（有 ' + res.warnings.length + ' 条警告）' : ''}`,
+        tone: 'pine',
+      });
+      navigateTask(res.task.id);
+    },
+    onError: (err) => {
+      pushToast({ title: '生成 Idea 失败', body: (err as Error).message, tone: 'terra' });
+    },
+  });
+
   const runInterruptMut = useMutation({
     mutationFn: (vars: { runId: string; signal: 'pause' | 'cancel' }) =>
       api.interruptAgentRun(vars.runId, { signal: vars.signal }),
@@ -121,6 +141,15 @@ export function AiChatDrawer() {
   });
 
   const messages = detail?.messages || [];
+  const parseJobsRunning = (detail?.parseJobs || []).some(
+    (j) => j.status === 'queued' || j.status === 'running'
+  );
+  const sessionRunActive =
+    latestSessionRun &&
+    (latestSessionRun.status === 'running' ||
+      latestSessionRun.status === 'queued' ||
+      latestSessionRun.status === 'paused' ||
+      latestSessionRun.status === 'waiting_approval');
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
@@ -153,6 +182,20 @@ export function AiChatDrawer() {
         >
           <Plus size={14} />
         </button>
+        {detail && !detail.session.taskId && (detail.parseJobs?.length || 0) > 0 ? (
+          <button
+            className="wp-btn wp-btn-primary wp-btn-sm"
+            title={
+              parseJobsRunning || sessionRunActive
+                ? '解析或分析仍在进行，完成后才能生成 Idea'
+                : '确认生成 Idea 并迁移临时会话内容'
+            }
+            disabled={confirmIdeaMut.isPending || parseJobsRunning || Boolean(sessionRunActive)}
+            onClick={() => confirmIdeaMut.mutate()}
+          >
+            <ArrowUpRight size={13} /> 生成 Idea
+          </button>
+        ) : null}
       </div>
 
       {detail?.session.taskId ? (

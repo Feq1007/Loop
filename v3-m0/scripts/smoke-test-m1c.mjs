@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const BASE = process.env.TS_CORE_URL || 'http://127.0.0.1:3890';
+const BASE = process.env.TS_CORE_URL || 'http://127.0.0.1:3891';
 const TOKEN = process.env.WORKPLATFORM_AUTH_TOKEN || '';
 
 async function req(p, opts = {}) {

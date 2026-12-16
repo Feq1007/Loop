@@ -100,6 +100,10 @@ export function startSseBridge(queryClient: QueryClient): () => void {
       if (job?.taskId) {
         void queryClient.invalidateQueries({ queryKey: ['task', job.taskId] });
       }
+      if (job?.sessionId) {
+        void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+        void queryClient.invalidateQueries({ queryKey: ['session', job.sessionId] });
+      }
       if (job) {
         if (job.status === 'running' || job.status === 'queued') {
           useUiStore.getState().setActiveJobBanner({
@@ -120,6 +124,49 @@ export function startSseBridge(queryClient: QueryClient): () => void {
           }
         }
       }
+    });
+
+    const invalidateParseSession = (sessionId?: string) => {
+      if (sessionId) {
+        void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+        void queryClient.invalidateQueries({ queryKey: ['session', sessionId] });
+      }
+    };
+
+    es.addEventListener('parse_job.updated', (e) => {
+      const data = parsePayload((e as MessageEvent).data);
+      invalidateParseSession(data.job?.sessionId || data.sessionId);
+      const status = data.job?.status;
+      if (data.job?.sessionId && (data.reason === 'created' || status === 'failed' || status === 'canceled')) {
+        useUiStore.getState().pushToast({
+          title: data.reason === 'created' ? '已创建解析任务' : '解析任务失败',
+          body:
+            data.reason === 'created'
+              ? '内容暂存在会话临时空间，可在会话中继续追问'
+              : data.message || `错误码 ${data.job?.resultJson?.errorCode || 'PARSE_FAILED'}`,
+          tone: status === 'failed' || status === 'canceled' ? 'terra' : 'ochre',
+        });
+      }
+    });
+
+    es.addEventListener('content.parse_ready', (e) => {
+      const data = parsePayload((e as MessageEvent).data);
+      invalidateParseSession(data.sessionId);
+      useUiStore.getState().pushToast({
+        title: '内容解析完成',
+        body: '结果已写入工作空间，正在生成初步分析并补充到当前会话',
+        tone: 'pine',
+      });
+    });
+
+    es.addEventListener('content.parse_failed', (e) => {
+      const data = parsePayload((e as MessageEvent).data);
+      invalidateParseSession(data.sessionId);
+      useUiStore.getState().pushToast({
+        title: '内容解析失败',
+        body: data.errorMessage || data.errorCode || '请在会话中查看失败原因',
+        tone: 'terra',
+      });
     });
 
     es.addEventListener('approval.created', (e) => {

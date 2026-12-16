@@ -103,6 +103,7 @@ export interface ArtifactItem {
 export interface JobItem {
   id: string;
   taskId?: string | null;
+  sessionId?: string | null;
   jobType: string;
   status: 'queued' | 'running' | 'completed' | 'failed' | 'canceled';
   progress: number;
@@ -110,8 +111,26 @@ export interface JobItem {
   resultJson?: Record<string, unknown> | null;
   errorMessage?: string | null;
   onCompleteEvent?: string | null;
+  onFailedEvent?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ParseJobSummary {
+  id: string;
+  status: string;
+  progress: number;
+  jobType: string;
+  sessionId?: string | null;
+  taskId?: string | null;
+  sourceType?: string | null;
+  sourceLabel?: string | null;
+  workspaceKind?: string | null;
+  workspacePath?: string | null;
+  resultDocumentPath?: string | null;
+  errorMessage?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface TaskDetailPayload {

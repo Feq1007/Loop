@@ -12,6 +12,7 @@ import type {
   GoalItem,
   HealthResponse,
   JobItem,
+  ParseJobSummary,
   KnowledgeOverview,
   KnowledgeSearchHit,
   MemoryItem,
@@ -221,23 +222,67 @@ export const api = {
   createSession: (body?: { taskId?: string; agentProfile?: string }) =>
     request<AiSessionItem>('/api/v1/sessions', { method: 'POST', body: body || {} }),
   getSessionDetail: (sessionId: string) =>
-    request<{ session: AiSessionItem; messages: AiMessageItem[] }>(
+    request<{
+      session: AiSessionItem;
+      messages: AiMessageItem[];
+      parseJobs?: ParseJobSummary[];
+      sessionSpacePath?: string;
+    }>(
       `/api/v1/sessions/${encodeURIComponent(sessionId)}`
     ),
   sendSessionMessage: (
     sessionId: string,
-    body: { content: string; forceDeep?: boolean; agentId?: string; teamId?: string }
+    body: {
+      content: string;
+      forceDeep?: boolean;
+      agentId?: string;
+      teamId?: string;
+      attachments?: Array<{
+        assetId?: string;
+        vaultPath?: string;
+        fileName?: string;
+        mimeType?: string;
+        sizeBytes?: number;
+      }>;
+    }
   ) =>
     request<{
-      mode: 'fast_lane' | 'deep_worker';
+      mode: 'fast_lane' | 'deep_worker' | 'parse_task' | 'parse_task_status';
       runId?: string;
       steeredRunId?: string;
       sessionId: string;
-      taskId: string;
+      taskId: string | null;
+      sessionSpacePath?: string | null;
       createdIdea?: TaskItem | null;
+      parseJobs?: ParseJobSummary[];
       userMessage: AiMessageItem;
       assistantMessage: AiMessageItem | null;
     }>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/messages`, { method: 'POST', body }),
+  uploadSessionAttachment: (
+    sessionId: string,
+    body: { fileName: string; mimeType?: string; base64Data: string }
+  ) =>
+    request<{
+      relPath: string;
+      vaultPath: string;
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+    }>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/attachments`, { method: 'POST', body }),
+  confirmSessionIdea: (
+    sessionId: string,
+    body?: { title?: string; goalNote?: string; categoryDir?: string }
+  ) =>
+    request<{
+      task: TaskItem;
+      parseJobs: ParseJobSummary[];
+      movedFiles: string[];
+      alreadyMaterialized: boolean;
+      warnings: string[];
+    }>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/confirm-idea`, {
+      method: 'POST',
+      body: body || {},
+    }),
   promoteSession: (sessionId: string, body: { targetCategoryDir: string; title?: string }) =>
     request<{ idea: TaskItem; promotedTask: TaskItem }>(
       `/api/v1/sessions/${encodeURIComponent(sessionId)}/promote`,

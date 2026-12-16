@@ -6,7 +6,7 @@ if [ ! -f ".env" ]; then
   echo "[Init] Created .env from .env.example (LLM_MODE=mock)"
 fi
 
-echo "Starting TS Core (3890) and Python AI Worker (8001)..."
+echo "Starting TS Core (3891) and Python AI Worker (8001)..."
 (cd apps/server && npm run dev) &
 SERVER_PID=$!
 
@@ -15,7 +15,7 @@ WORKER_PID=$!
 
 trap "kill $SERVER_PID $WORKER_PID 2>/dev/null || true" EXIT INT TERM
 
-echo "Web Console : http://127.0.0.1:3890"
-echo "MCP Server  : http://127.0.0.1:3890/mcp"
+echo "Web Console : http://127.0.0.1:3891"
+echo "MCP Server  : http://127.0.0.1:3891/mcp"
 echo "AI Worker   : http://127.0.0.1:8001/health"
 wait

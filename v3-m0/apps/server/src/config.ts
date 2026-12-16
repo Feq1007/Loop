@@ -34,7 +34,7 @@ const parsedOrigins = (process.env.ALLOWED_ORIGINS || '')
 
 export const config = {
   host: process.env.SERVER_HOST || '127.0.0.1',
-  port: Number(process.env.SERVER_PORT || 3890),
+  port: Number(process.env.SERVER_PORT || 3891),
   authToken: process.env.WORKPLATFORM_AUTH_TOKEN || '',
   allowedOrigins: parsedOrigins.length > 0 ? parsedOrigins : defaultOrigins,
   dbPath: resolveFromRoot(process.env.WORKBENCH_DB_PATH || './data/workbench.db'),

@@ -11,7 +11,7 @@ def _resolve(p: str) -> Path:
     return path if path.is_absolute() else (REPO_ROOT / path).resolve()
 
 
-TS_CORE_URL = os.getenv("TS_CORE_URL", "http://127.0.0.1:3890").rstrip("/")
+TS_CORE_URL = os.getenv("TS_CORE_URL", "http://127.0.0.1:3891").rstrip("/")
 AUTH_TOKEN = os.getenv("WORKPLATFORM_AUTH_TOKEN", "")
 VAULT_ROOT = _resolve(os.getenv("VAULT_ROOT", "./vault_sandbox"))
 PLUGINS_ROOT = REPO_ROOT / "plugins"

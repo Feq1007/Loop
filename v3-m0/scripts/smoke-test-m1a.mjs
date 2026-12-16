@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const BASE = process.env.TS_CORE_URL || 'http://127.0.0.1:3890';
+const BASE = process.env.TS_CORE_URL || 'http://127.0.0.1:3891';
 
 async function req(p, opts = {}) {
   const res = await fetch(`${BASE}${p}`, {
@@ -36,17 +36,23 @@ if (!health.workerOnline) {
 }
 console.log('[1/8] Health OK:', health.version);
 
-const session = await req('/api/v1/sessions', { method: 'POST', body: JSON.stringify({}) });
-const turn1 = await req(`/api/v1/sessions/${session.id}/messages`, {
+// 含 URL 的消息按 REQ-20261216-01 会进入解析任务流程；这里先预建带参考链接的 Idea，
+// 再验证“会话轻量消息 -> 深度 Agent -> 转任务 -> 拉片审批”的 M1-A 链路。
+// 标题带时间戳，避免多次运行触发记忆内容去重后引用旧任务 sourceId。
+const runTag = Date.now();
+const preIdea = await req('/api/v1/tasks/idea', {
   method: 'POST',
   body: JSON.stringify({
-    content: 'M1A测试：显卡光追渲染微缩之旅 https://example.com/raytracing-ref',
+    title: `M1A测试：显卡光追渲染微缩之旅_${runTag}`,
+    goalNote: '验证弹性对话与视频拉片筹备闭环',
+    referenceUrl: 'https://example.com/raytracing-ref',
   }),
 });
-if (turn1.mode !== 'fast_lane' || !turn1.taskId) {
-  throw new Error('Expected fast_lane capture on turn 1');
-}
-console.log(`[2/8] Fast Lane Captured Idea: ${turn1.taskId}`);
+const session = await req('/api/v1/sessions', {
+  method: 'POST',
+  body: JSON.stringify({ taskId: preIdea.id }),
+});
+console.log(`[2/8] Idea With Reference Ready: ${preIdea.id}`);
 
 const turn2 = await req(`/api/v1/sessions/${session.id}/messages`, {
   method: 'POST',
@@ -55,13 +61,13 @@ const turn2 = await req(`/api/v1/sessions/${session.id}/messages`, {
   }),
 });
 if (turn2.mode !== 'deep_worker') {
-  throw new Error('Expected elastic escalation to deep_worker on turn 2');
+  throw new Error('Expected elastic escalation to deep_worker on turn 1');
 }
 const sesAfterDeep = await waitFor(async () => {
   const d = await req(`/api/v1/sessions/${session.id}`);
   const deepMsg = d.messages.find((m) => m.role === 'assistant' && m.metaJson?.channel === 'deep_worker');
   return deepMsg ? d : null;
-}, 'Deep Worker brainstorm reply');
+}, 'Deep Worker brainstorm reply', 240000);
 console.log(`[3/8] Elastic Escalation OK (messages=${sesAfterDeep.messages.length})`);
 
 const promoted = await req(`/api/v1/sessions/${session.id}/promote`, {

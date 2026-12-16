@@ -1,4 +1,8 @@
-# WorkPlatform AI v3.0 — M0 最小闭环代码脚手架
+# WorkPlatform AI v3.0 — 运行说明（当前版本 3.6.0-runtime）
+
+> **说明**：下方保留 M0 脚手架时期的目录与流程介绍，当前实际代码已扩展至 M0–M4、Agent OS Runtime 与 `content.parse` 主流程。
+> 当前服务：TS Core `http://127.0.0.1:3891`（v2 旧主壳仍在 `3890`）、Python AI Worker `http://127.0.0.1:8001`。
+> 接口见 [`docs/REST接口汇总.md`](../docs/REST接口汇总.md)，需求与主流程见 [`docs/需求文档.md`](../docs/需求文档.md)（REQ-20261216-01）。
 
 本脚手架用于快速跑通 **WorkPlatform AI v3.0（家里常开 · 单机双进程版）** 的核心端到端验证管线：
 
@@ -58,7 +62,7 @@ cd ../..
 * **Windows**：直接双击 `start-dev.bat`
 * **macOS / Linux**：`bash start-dev.sh`
 
-启动后打开浏览器访问：**`http://127.0.0.1:3890`**（内置 M0 联调控制台）。
+启动后打开浏览器访问：**`http://127.0.0.1:3891`**（React SPA；M0 联调控制台仍可通过旧接口访问）。
 
 ### 3. 一键冒烟测试（自动化验证 7 步闭环）
 

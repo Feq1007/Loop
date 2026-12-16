@@ -18,6 +18,8 @@ export interface StartAgentRunInput {
   parentRunId?: string;
   maxSteps?: number;
   metadata?: Record<string, unknown>;
+  /** 会话临时空间或任务工作空间的 Vault 相对路径；无 taskId 时供 Worker 工具解析文件 */
+  workspacePath?: string;
   /** 若由 Python 子 Agent 委派创建，只需落库不二次派发 HTTP */
   registerOnly?: boolean;
 }
@@ -57,7 +59,10 @@ export async function startAgentRun(input: StartAgentRunInput) {
       maxSteps,
       summary: null,
       errorMessage: null,
-      metaJson: input.metadata || {},
+      metaJson: {
+        ...(input.metadata || {}),
+        ...(input.workspacePath ? { workspacePath: input.workspacePath } : {}),
+      },
       startedAt: ts,
       finishedAt: null,
       updatedAt: ts,
@@ -109,6 +114,7 @@ async function dispatchRunToWorker(run: typeof agentRuns.$inferSelect) {
       prompt: run.prompt,
       max_steps: run.maxSteps,
       metadata: run.metaJson || {},
+      workspace_path: (run.metaJson as Record<string, unknown> | null)?.workspacePath || null,
     }),
   });
   if (!res.ok) {

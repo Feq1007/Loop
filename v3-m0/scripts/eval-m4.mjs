@@ -302,13 +302,15 @@ if (doubleDecide.ok) {
 }
 
 // 4.2 MCP Idempotency Replay
-const idemKey = `m4_idem_${Date.now()}`;
+// 记忆内容带本次运行标记，避免与历史 eval 记录内容完全重复时被去重返回旧记忆
+const m4Tag = Date.now();
+const idemKey = `m4_idem_${m4Tag}`;
 const firstCall = await jsonReq('/mcp/tools/workbench.memory.propose_candidate', {
   method: 'POST',
   body: JSON.stringify({
     scope: 'dev-studio',
     type: 'procedural',
-    content: 'M4 初始记忆：单测必须先于合并执行',
+    content: `M4 初始记忆(${m4Tag})：单测必须先于合并执行`,
     sourceType: 'eval_m4',
     idempotencyKey: idemKey,
   }),
@@ -318,39 +320,40 @@ const secondCall = await jsonReq('/mcp/tools/workbench.memory.propose_candidate'
   body: JSON.stringify({
     scope: 'dev-studio',
     type: 'procedural',
-    content: 'M4 初始记忆：单测必须先于合并执行',
+    content: `M4 初始记忆(${m4Tag})：单测必须先于合并执行`,
     sourceType: 'eval_m4',
     idempotencyKey: idemKey,
   }),
 });
-if (!secondCall.body?.idempotentReplay || firstCall.body.data.id !== secondCall.body.data.id) {
+const firstMem = firstCall.body?.data?.memory ?? firstCall.body?.data;
+const secondMem = secondCall.body?.data?.memory ?? secondCall.body?.data;
+if (!secondCall.body?.idempotentReplay || firstMem?.id !== secondMem?.id) {
   throw new Error('GATE 4 FAILED: MCP idempotency replay contract broken');
 }
 
 // 4.3 Memory Supersede Chain
-const mem1Id = firstCall.body.data.id;
+const mem1Id = firstMem.id;
 await jsonReq(`/api/v1/memories/${mem1Id}/confirm`, {
   method: 'POST',
   body: JSON.stringify({ action: 'confirm' }),
 });
-const mem2 = (
-  await jsonReq('/mcp/tools/workbench.memory.propose_candidate', {
-    method: 'POST',
-    body: JSON.stringify({
-      scope: 'dev-studio',
-      type: 'procedural',
-      content: 'M4 修订记忆：单测与类型检查必须全部通过才可提交 R3 合并审批',
-      sourceType: 'eval_m4',
-      supersedesMemoryId: mem1Id,
-      idempotencyKey: `m4_sup_${Date.now()}`,
-    }),
-  })
-).body.data;
+const mem2Resp = await jsonReq('/mcp/tools/workbench.memory.propose_candidate', {
+  method: 'POST',
+  body: JSON.stringify({
+    scope: 'dev-studio',
+    type: 'procedural',
+    content: `M4 修订记忆(${m4Tag})：单测与类型检查必须全部通过才可提交 R3 合并审批`,
+    sourceType: 'eval_m4',
+    supersedesMemoryId: mem1Id,
+    idempotencyKey: `m4_sup_${Date.now()}`,
+  }),
+});
+const mem2 = mem2Resp.body?.data?.memory ?? mem2Resp.body?.data;
 await jsonReq(`/api/v1/memories/${mem2.id}/confirm`, {
   method: 'POST',
   body: JSON.stringify({ action: 'confirm' }),
 });
-const mems = (await jsonReq('/api/v1/memories?scope=dev-studio&confirmedOnly=true')).body.data;
+const mems = (await jsonReq('/api/v1/memories?scope=dev-studio&confirmedOnly=true&includeSuperseded=true')).body.data;
 const oldMem = mems.find((m) => m.id === mem1Id);
 if (!oldMem || !oldMem.validUntil) {
   throw new Error(`GATE 4 FAILED: superseded memory ${mem1Id} did not receive validUntil`);

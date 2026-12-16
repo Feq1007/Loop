@@ -2,7 +2,7 @@
 
 > 生成时间：2026-12-16
 > 口径：以当前活跃开发线 **v3 AI 底座** 为主（`D:/WorkPlatform/v3-m0/`），附 v2 主壳 legacy 概览。
-> 源码依据：`apps/server/src/routes/api.ts`（单文件 `registerRoutes()`，124 个路由）、`apps/ai-worker/app/main.py`（12 个 FastAPI 端点）、`server.mjs`（v2 手写路由判断）。
+> 源码依据：`apps/server/src/routes/api.ts`（单文件 `registerRoutes()`，130 个路由）、`apps/ai-worker/app/main.py`（12 个 FastAPI 端点）、`server.mjs`（v2 手写路由判断）。
 > 服务地址：TS Core `http://127.0.0.1:3891` ｜ Python AI Worker `http://127.0.0.1:8001` ｜ v2 主壳 `http://127.0.0.1:3890`。
 > 约定：v3 响应统一包在 `{ "data": ... }`；写操作支持 `Idempotency-Key` 请求头幂等；除标注外均为本地回环、无 token（`authRequired=false`）。
 
@@ -12,14 +12,14 @@
 
 | 服务 | GET | POST | PUT | PATCH | DELETE | 合计 |
 |---|---:|---:|---:|---:|---:|---:|
-| v3 TS Core (3891) | 50 | 65 | 3 | 1 | 5 | **124** |
+| v3 TS Core (3891) | 53 | 68 | 3 | 1 | 5 | **130** |
 | v3 AI Worker (8001) | 1 | 11 | 0 | 0 | 0 | **12** |
-| v3 合计 | 51 | 76 | 3 | 1 | 5 | **136** |
+| v3 合计 | 54 | 79 | 3 | 1 | 5 | **142** |
 | v2 主壳 (3890, legacy) | 手写路由判断，约 121 处 | — | — | — | — | ~121 |
 
 ---
 
-# 一、v3 TS Core（124 个）
+# 一、v3 TS Core（130 个）
 
 ## 1. 系统、前端托管与事件流（4）
 
@@ -107,17 +107,27 @@
 | GET | `/api/v1/vault/stream` | **Range 206** 媒体流（`relPath`，防穿越） |
 | GET | `/api/v1/vault/file` | 读取 Vault 文本文件（`relPath`，防穿越） |
 
-## 9. 弹性会话与异步 Jobs（M1-A，7）
+## 9. 弹性会话、临时空间与异步 Jobs（M1-A + REQ-20261216-01，13）
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
 | GET | `/api/v1/sessions` | 最近 20 个会话 |
 | POST | `/api/v1/sessions` | 建会话（`taskId` / `agentProfile`） |
-| GET | `/api/v1/sessions/:id` | 会话详情（含消息） |
-| POST | `/api/v1/sessions/:id/messages` | 对话一轮（`content` / `forceDeep` / `agentId` / `teamId`） |
-| POST | `/api/v1/sessions/:id/promote` | 会话升级为正式任务（`targetCategoryDir`） |
-| GET | `/api/v1/jobs` | Job 列表（`taskId`） |
-| GET | `/api/v1/jobs/:id` | Job 详情（异步算力状态） |
+| GET | `/api/v1/sessions/:id` | 会话详情（含消息、最近 `parseJobs` 摘要、`sessionSpacePath`） |
+| POST | `/api/v1/sessions/:id/messages` | 对话一轮（`content` / `forceDeep` / `agentId` / `teamId` / `attachments`）；有来源时返回 `mode: parse_task`、`intent`、`parseJobs`、`sessionSpacePath` |
+| POST | `/api/v1/sessions/:id/attachments` | 上传附件到会话临时空间 `.session_space/<sessionId>/attachments/`（不写 `assets`，`fileName` / `mimeType` / `base64Data`） |
+| GET | `/api/v1/sessions/:id/space` | 查看会话临时空间元信息与文件清单 |
+| POST | `/api/v1/sessions/:id/confirm-idea` | 用户确认生成 Idea：创建 `01_idea记录` 任务、迁移临时会话内容、登记 artifacts、更新 jobs/session（`title` / `goalNote` / `categoryDir`） |
+| POST | `/api/v1/sessions/:id/promote` | 会话升级为正式任务（先需 `confirm-idea` 绑定 Idea，`targetCategoryDir`） |
+| POST | `/api/v1/parse-jobs` | 创建 `content.parse` 解析任务（`sessionId` / `taskId` / `source` / `instruction` / `requestedAction`） |
+| GET | `/api/v1/parse-jobs` | 解析任务列表（`sessionId` / `taskId` / `status` / `limit`） |
+| GET | `/api/v1/parse-jobs/:id` | 解析任务详情（含 `paramsJson` / `resultJson` / summary） |
+| GET | `/api/v1/jobs` | Job 列表（`taskId` / `sessionId`） |
+| GET | `/api/v1/jobs/:id` | Job 详情（异步算力状态；解析任务含 `sessionId` / `onFailedEvent` / `resultJson` 结果地址） |
+
+> 解析任务 `content.parse`：消息含 URL/附件时立即创建，`taskId` 在临时阶段为 `null`，内容写入 `.session_space/<sessionId>/`；
+> 完成后 Outbox 事件 `content.parse_ready` 通知当前会话并启动 `content_analyst_agent` 续写分析；失败事件 `content.parse_failed` 通知会话。
+> 确认生成 Idea 前不写 `assets` / `11_素材中心` / 任务 artifacts。
 
 ## 10. 任务与强闭环（9）
 
@@ -139,10 +149,10 @@
 |---|---|---|
 | GET | `/api/v1/approvals` | 审批列表（`status`） |
 | POST | `/api/v1/approvals/:id/decide` | R2/R3 决策（`decision` / `selectedOption` / `comment`） |
-| GET | `/api/v1/memories` | 记忆检索（`query` / `scope` / `confirmedOnly`） |
+| GET | `/api/v1/memories` | 记忆检索（`query` / `scope` / `confirmedOnly` / `includeSuperseded`） |
 | POST | `/api/v1/memories/candidates` | 提交 inferred 候选记忆 |
 | POST | `/api/v1/memories/:id/confirm` | 确认/拒绝候选（`action`） |
-| POST | `/api/v1/memories/:id/correct` | 记忆修订（`newContent`，supersedes 链） |
+| POST | `/api/v1/memories/:id/correct` | 记忆修订（`newContent`，supersedes 链；旧记忆 validUntil 保留历史，需 `includeSuperseded=true` 查询） |
 | DELETE | `/api/v1/memories/:id` | 删除记忆 |
 | POST | `/api/v1/internal/worker-event` | Worker → Core 广播 SSE 内部钩子 |
 
@@ -161,7 +171,7 @@
 | PUT / DELETE | `/api/v1/runtime/teams/:id` | 更新 / 删除 Team |
 | GET | `/api/v1/runtime/runs` | Run 列表（`taskId` / `sessionId` / `status` / `limit`） |
 | GET | `/api/v1/runtime/runs/:id` | Run 详情（步骤轨迹） |
-| POST | `/api/v1/runtime/runs` | 起 Run（`prompt` / `agentId` / `teamId` / `registerOnly`） |
+| POST | `/api/v1/runtime/runs` | 起 Run（`prompt` / `agentId` / `teamId` / `workspacePath` / `registerOnly`） |
 | POST | `/api/v1/runtime/runs/:id/interrupt` | 中断控制（`signal`: pause/cancel/steer） |
 | POST | `/api/v1/runtime/runs/:id/resume` | 原地恢复（`decision` / `steeringNote`） |
 | POST | `/api/v1/internal/runtime/runs/:id/steps` | 内部：记录步骤 |

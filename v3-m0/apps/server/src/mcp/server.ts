@@ -247,9 +247,11 @@ const TOOLS: McpToolDef[] = [
     requiresIdempotency: true,
     schema: z.object({
       taskId: z.string().optional(),
+      sessionId: z.string().optional(),
       jobType: z.string(),
       params: z.record(z.unknown()),
       onCompleteEvent: z.string().optional(),
+      onFailedEvent: z.string().optional(),
       idempotencyKey: z.string().min(1),
     }),
     handler: (i) => submitJob(i),

@@ -469,6 +469,7 @@ export const jobs = sqliteTable(
   {
     id: text('id').primaryKey(),
     taskId: text('task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    sessionId: text('session_id').references(() => aiSessions.id, { onDelete: 'set null' }),
     jobType: text('job_type').notNull(),
     status: text('status').notNull().default('queued'),
     progress: integer('progress').notNull().default(0),
@@ -476,12 +477,14 @@ export const jobs = sqliteTable(
     resultJson: text('result_json', { mode: 'json' }).$type<Record<string, unknown>>(),
     errorMessage: text('error_message'),
     onCompleteEvent: text('on_complete_event'),
+    onFailedEvent: text('on_failed_event'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
   (t) => ({
     statusIdx: index('idx_jobs_status').on(t.status, t.createdAt),
     taskIdx: index('idx_jobs_task').on(t.taskId),
+    sessionIdx: index('idx_jobs_session').on(t.sessionId, t.createdAt),
   })
 );
 

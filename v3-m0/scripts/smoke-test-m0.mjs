@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const BASE = process.env.TS_CORE_URL || 'http://127.0.0.1:3890';
+const BASE = process.env.TS_CORE_URL || 'http://127.0.0.1:3891';
 
 async function req(p, opts = {}) {
   const res = await fetch(`${BASE}${p}`, {
@@ -38,10 +38,12 @@ if (!health.workerOnline) {
 }
 console.log('[1/7] Health OK. Vault Root:', health.vaultRoot);
 
+// 标题带时间戳：记忆内容去重会在完全重复时返回旧候选，避免回归测试误判 sourceId
+const runTag = Date.now();
 const idea = await req('/api/v1/tasks/idea', {
   method: 'POST',
   body: JSON.stringify({
-    title: 'M0冒烟测试：CPU流水线微缩科普',
+    title: `M0冒烟测试：CPU流水线微缩科普_${runTag}`,
     goalNote: '验证端到端中断审批与记忆沉淀',
     referenceUrl: 'https://example.com/cpu-ref',
     tags: ['smoke-test'],

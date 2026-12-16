@@ -28,8 +28,17 @@ import {
   getSessionDetail,
   handleUserChatTurn,
   promoteSessionToCategory,
+  uploadSessionAttachment,
+  confirmIdeaFromSession,
+  getSessionSpaceInfo,
 } from '../domain/session-service.js';
 import { listJobs, getJob, submitJob } from '../domain/job-service.js';
+import {
+  createParseJobsFromRequest,
+  getParseJob,
+  listParseJobs,
+  parseJobSummary,
+} from '../domain/parse-job-service.js';
 import {
   getPluginRecord,
   listPluginRecords,
@@ -707,22 +716,92 @@ export async function registerRoutes(app: FastifyInstance) {
     return { data: detail };
   });
 
-  app.post('/api/v1/sessions/:id/messages', async (req) => {
+  app.post('/api/v1/sessions/:id/messages', async (req, reply) => {
     const { id } = req.params as { id: string };
     const body = req.body as {
       content: string;
       forceDeep?: boolean;
       agentId?: string;
       teamId?: string;
+      attachments?: Array<{
+        assetId?: string;
+        vaultPath?: string;
+        fileName?: string;
+        mimeType?: string;
+        sizeBytes?: number;
+      }>;
     };
-    const out = await handleUserChatTurn({
-      sessionId: id,
-      content: body.content,
-      forceDeep: body.forceDeep,
-      agentId: body.agentId,
-      teamId: body.teamId,
-    });
-    return { data: out };
+    try {
+      const out = await handleUserChatTurn({
+        sessionId: id,
+        content: body.content,
+        forceDeep: body.forceDeep,
+        agentId: body.agentId,
+        teamId: body.teamId,
+        attachments: body.attachments,
+      });
+      return { data: out };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // --- 会话临时空间 / 附件 / 确认生成 Idea ---
+  app.post('/api/v1/sessions/:id/attachments', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as {
+      fileName?: string;
+      mimeType?: string;
+      base64Data?: string;
+    };
+    try {
+      if (!body.fileName || !body.base64Data) {
+        return reply.code(400).send({ error: 'fileName and base64Data are required' });
+      }
+      return {
+        data: uploadSessionAttachment({
+          sessionId: id,
+          fileName: body.fileName,
+          mimeType: body.mimeType,
+          base64Data: body.base64Data,
+        }),
+      };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/v1/sessions/:id/space', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return { data: getSessionSpaceInfo(id) };
+    } catch (err) {
+      return reply.code(404).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/v1/sessions/:id/confirm-idea', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as {
+      title?: string;
+      goalNote?: string;
+      categoryDir?: string;
+      idempotencyKey?: string;
+    };
+    try {
+      return {
+        data: confirmIdeaFromSession({
+          sessionId: id,
+          title: body.title,
+          goalNote: body.goalNote,
+          categoryDir: body.categoryDir,
+          idempotencyKey:
+            body.idempotencyKey || (req.headers['idempotency-key'] as string) || undefined,
+        }),
+      };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
   });
 
   app.post('/api/v1/sessions/:id/promote', async (req) => {
@@ -736,10 +815,61 @@ export async function registerRoutes(app: FastifyInstance) {
     return { data: out };
   });
 
+  // --- 解析任务门面（底层为 jobs，jobType=content.parse） ---
+  app.post('/api/v1/parse-jobs', async (req, reply) => {
+    const body = (req.body || {}) as {
+      sessionId?: string;
+      taskId?: string;
+      source?: any;
+      instruction?: string;
+      requestedAction?: string[];
+      idempotencyKey?: string;
+    };
+    try {
+      if (!body.source) return reply.code(400).send({ error: 'source is required' });
+      const out = createParseJobsFromRequest({
+        sessionId: body.sessionId,
+        taskId: body.taskId,
+        source: body.source,
+        instruction: body.instruction,
+        requestedAction: body.requestedAction,
+        idempotencyKey:
+          body.idempotencyKey || (req.headers['idempotency-key'] as string) || undefined,
+      });
+      return { data: { ...out, summary: parseJobSummary(out.job) } };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/v1/parse-jobs', async (req) => {
+    const q = req.query as {
+      sessionId?: string;
+      taskId?: string;
+      status?: string;
+      limit?: string;
+    };
+    return {
+      data: listParseJobs({
+        sessionId: q.sessionId,
+        taskId: q.taskId,
+        status: q.status,
+        limit: q.limit ? Number(q.limit) : 50,
+      }),
+    };
+  });
+
+  app.get('/api/v1/parse-jobs/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const job = getParseJob(id);
+    if (!job) return reply.code(404).send({ error: 'PARSE_JOB_NOT_FOUND' });
+    return { data: { ...job, summary: parseJobSummary(job) } };
+  });
+
   // --- 异步 Jobs 查询 ---
   app.get('/api/v1/jobs', async (req) => {
-    const { taskId } = req.query as { taskId?: string };
-    return { data: listJobs(taskId) };
+    const { taskId, sessionId } = req.query as { taskId?: string; sessionId?: string };
+    return { data: listJobs(taskId, sessionId) };
   });
 
   app.get('/api/v1/jobs/:id', async (req, reply) => {
@@ -965,12 +1095,18 @@ export async function registerRoutes(app: FastifyInstance) {
 
   // --- 记忆库 API ---
   app.get('/api/v1/memories', async (req) => {
-    const q = req.query as { query?: string; scope?: string; confirmedOnly?: string };
+    const q = req.query as {
+      query?: string;
+      scope?: string;
+      confirmedOnly?: string;
+      includeSuperseded?: string;
+    };
     return {
       data: searchMemories({
         query: q.query,
         scope: q.scope,
         confirmedOnly: q.confirmedOnly === 'true',
+        includeSuperseded: q.includeSuperseded === 'true',
         limit: 50,
       }),
     };
@@ -1157,6 +1293,7 @@ export async function registerRoutes(app: FastifyInstance) {
       parentRunId?: string;
       maxSteps?: number;
       metadata?: Record<string, unknown>;
+      workspacePath?: string;
       registerOnly?: boolean;
     };
     if (!body.prompt || !body.prompt.trim()) {

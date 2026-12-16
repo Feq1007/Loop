@@ -5,6 +5,7 @@ import { config, nowIso } from '../config.js';
 import { projectTaskToVault } from '../domain/vault-projector.js';
 import { broadcastSse } from '../domain/events.js';
 import { executeApprovedDevMerge } from '../domain/dev-sandbox-service.js';
+import { handleParseJobFailed, handleParseJobReady } from '../domain/session-service.js';
 
 async function notifyPythonWorker(pathName: string, body: Record<string, unknown>) {
   const res = await fetch(`${config.workerUrl}${pathName}`, {
@@ -89,6 +90,20 @@ async function handleOutboxEvent(evt: typeof outboxEvents.$inferSelect) {
           plugin_id: 'video-studio',
           breakdown_job_id: payload.jobId,
         });
+      }
+      break;
+    }
+
+    case 'content.parse_ready': {
+      if (typeof payload.jobId === 'string') {
+        await handleParseJobReady(payload.jobId);
+      }
+      break;
+    }
+
+    case 'content.parse_failed': {
+      if (typeof payload.jobId === 'string') {
+        await handleParseJobFailed(payload.jobId);
       }
       break;
     }

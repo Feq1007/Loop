@@ -77,6 +77,24 @@ def _is_inside(base: Path, target: Path) -> bool:
         return False
 
 
+def _is_blocked_network(ip: ipaddress._BaseAddress) -> bool:
+    """SSRF 防护：拦截回环/内网/链路本地/保留/组播地址。
+
+    例外：198.18.0.0/15 是常见的本地 TUN/Clash fake-IP 段（仅 DNS 映射用，
+    并非内网地址）。放行该段可以让配置了 fake-IP 的本机代理网络正常访问公网 URL。
+    """
+    if isinstance(ip, ipaddress.IPv4Address):
+        if ip in ipaddress.ip_network("198.18.0.0/15"):
+            return False
+    return bool(
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_multicast
+    )
+
+
 def _assert_safe_url(url: str) -> urllib.parse.ParseResult:
     parsed = urllib.parse.urlparse(url.strip())
     if parsed.scheme not in ("http", "https"):
@@ -93,7 +111,7 @@ def _assert_safe_url(url: str) -> urllib.parse.ParseResult:
 
     try:
         ip = ipaddress.ip_address(host)
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+        if _is_blocked_network(ip):
             raise ValueError(f"SSRF_BLOCKED_IP: {host}")
         return parsed
     except ValueError as e:
@@ -105,7 +123,7 @@ def _assert_safe_url(url: str) -> urllib.parse.ParseResult:
         for info in infos:
             addr_str = info[4][0]
             ip = ipaddress.ip_address(addr_str)
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            if _is_blocked_network(ip):
                 raise ValueError(f"SSRF_BLOCKED_RESOLVED_IP: {host} -> {addr_str}")
     except socket.gaierror:
         # 让后续 httpx 抛出清晰网络错误

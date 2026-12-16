@@ -1,6 +1,7 @@
+import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-import re
 
 from ..config import VAULT_ROOT
 from ..mcp_client import WorkbenchMcpClient
@@ -72,6 +73,7 @@ async def assemble_seven_layer_context(
     session_id: Optional[str] = None,
     team: Optional[Dict[str, Any]] = None,
     max_steps: int = 12,
+    workspace_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     7 层上下文与分层记忆装配器：
@@ -96,26 +98,43 @@ async def assemble_seven_layer_context(
         except Exception:
             pass
 
-    # L5: Task full context + Vault files
+    # L5: Task full context + Vault files（无 task 时使用会话临时工作空间）
     task_detail: Optional[Dict[str, Any]] = None
     task_vault_path = ""
     vault_files: List[str] = []
+    base_dir: Optional[Path] = None
     if task_id:
         try:
             task_detail = await mcp.read_resource(f"workbench://tasks/{task_id}/context")
             task_obj = (task_detail or {}).get("task") or {}
             task_vault_path = str(task_obj.get("vaultPath") or "")
-            if task_vault_path:
-                base_dir = (VAULT_ROOT / task_vault_path).resolve()
-                if base_dir.exists() and base_dir.is_dir():
-                    for p in sorted(base_dir.rglob("*")):
-                        if p.is_file() and ".git" not in p.parts:
-                            rel = str(p.relative_to(base_dir)).replace("\\", "/")
-                            vault_files.append(rel)
-                            if len(vault_files) >= 35:
-                                break
         except Exception:
             task_detail = None
+
+    if not task_vault_path and workspace_path:
+        try:
+            candidate = (VAULT_ROOT / str(workspace_path)).resolve()
+            if candidate.is_relative_to(VAULT_ROOT.resolve()) and candidate.exists() and candidate.is_dir():
+                task_vault_path = str(workspace_path)
+                base_dir = candidate
+        except Exception:
+            base_dir = None
+
+    if base_dir is None and task_vault_path:
+        try:
+            candidate = (VAULT_ROOT / task_vault_path).resolve()
+            if candidate.is_relative_to(VAULT_ROOT.resolve()) and candidate.exists() and candidate.is_dir():
+                base_dir = candidate
+        except Exception:
+            base_dir = None
+
+    if base_dir is not None:
+        for p in sorted(base_dir.rglob("*")):
+            if p.is_file() and ".git" not in p.parts:
+                rel = str(p.relative_to(base_dir)).replace("\\", "/")
+                vault_files.append(rel)
+                if len(vault_files) >= 35:
+                    break
 
     # L4: Relevant Knowledge Base snippets via FTS5
     kb_hits: List[str] = []
@@ -200,6 +219,43 @@ async def assemble_seven_layer_context(
         if vault_files:
             lines.append("- 目录内现有文件: " + ", ".join(vault_files[:20]))
         sections.append("## 当前任务上下文（Active Task Context）\n" + "\n".join(lines))
+
+    if workspace_path and not (task_detail and task_detail.get("task")):
+        ws_lines = [f"- 工作空间: `{workspace_path}`（会话临时/工作空间，工具相对路径以此为根）"]
+        if vault_files:
+            ws_lines.append("- 文件: " + ", ".join(vault_files[:25]))
+        sections.append("## 当前会话工作空间（Session Workspace）\n" + "\n".join(ws_lines))
+
+    if session_id:
+        try:
+            parse_jobs = await mcp.api_get(
+                "/api/v1/parse-jobs", params={"sessionId": session_id, "limit": 10}
+            )
+            if isinstance(parse_jobs, list) and parse_jobs:
+                pj_lines: List[str] = []
+                for pj in parse_jobs[:10]:
+                    params = pj.get("paramsJson") or {}
+                    result = pj.get("resultJson") or {}
+                    if isinstance(params, str):
+                        try:
+                            params = json.loads(params)
+                        except Exception:
+                            params = {}
+                    if isinstance(result, str):
+                        try:
+                            result = json.loads(result)
+                        except Exception:
+                            result = {}
+                    src = params.get("source") or {}
+                    src_label = src.get("url") if src.get("type") == "url" else src.get("vaultPath")
+                    doc = result.get("parsedDocumentPath") or ""
+                    pj_lines.append(
+                        f"- `{pj.get('id')}` 状态={pj.get('status')} 进度={pj.get('progress')}% "
+                        f"来源={src_label or '未知'} 结果文档={doc or '未生成'}"
+                    )
+                sections.append("## 解析任务上下文（Parse Jobs）\n" + "\n".join(pj_lines))
+        except Exception:
+            pass
 
     if team:
         member_lines = [

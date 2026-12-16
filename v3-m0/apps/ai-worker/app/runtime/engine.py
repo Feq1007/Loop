@@ -20,6 +20,7 @@ class RuntimeGraphState(TypedDict, total=False):
     parent_run_id: Optional[str]
     session_id: Optional[str]
     task_id: Optional[str]
+    workspace_path: Optional[str]
     agent_id: str
     team_id: Optional[str]
     mode: str
@@ -291,6 +292,7 @@ async def node_prepare_context(state: RuntimeGraphState) -> RuntimeGraphState:
         session_id=state.get("session_id"),
         team=team,
         max_steps=int(state.get("max_steps") or agent.get("budget", {}).get("maxSteps", 12)),
+        workspace_path=state.get("workspace_path"),
     )
 
     messages: List[Dict[str, Any]] = [{"role": "system", "content": ctx["system_prompt"]}]
@@ -816,6 +818,7 @@ async def execute_unified_run(
     parent_run_id: Optional[str] = None,
     max_steps: int = 12,
     depth: int = 0,
+    workspace_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     if _compiled_runtime_graph is None:
         raise RuntimeError("unified_runtime_graph not initialized")
@@ -828,6 +831,7 @@ async def execute_unified_run(
                 "parent_run_id": parent_run_id,
                 "session_id": session_id,
                 "task_id": task_id,
+                "workspace_path": workspace_path,
                 "agent_id": agent_id,
                 "team_id": team_id,
                 "mode": mode,

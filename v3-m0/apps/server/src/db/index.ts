@@ -309,6 +309,7 @@ export function initDatabase() {
     CREATE TABLE IF NOT EXISTS jobs (
       id TEXT PRIMARY KEY,
       task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+      session_id TEXT REFERENCES ai_sessions(id) ON DELETE SET NULL,
       job_type TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'queued',
       progress INTEGER NOT NULL DEFAULT 0,
@@ -316,11 +317,13 @@ export function initDatabase() {
       result_json TEXT,
       error_message TEXT,
       on_complete_event TEXT,
+      on_failed_event TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, created_at);
     CREATE INDEX IF NOT EXISTS idx_jobs_task ON jobs(task_id);
+    CREATE INDEX IF NOT EXISTS idx_jobs_session ON jobs(session_id, created_at);
 
     CREATE TABLE IF NOT EXISTS assets (
       id TEXT PRIMARY KEY,
@@ -676,6 +679,9 @@ export function initDatabase() {
     `ALTER TABLE agent_runs ADD COLUMN trace_id TEXT;`,
     `CREATE INDEX IF NOT EXISTS idx_runs_root ON agent_runs(root_run_id, started_at);`,
     `CREATE INDEX IF NOT EXISTS idx_runs_sched ON agent_runs(status, priority, started_at);`,
+    `ALTER TABLE jobs ADD COLUMN session_id TEXT;`,
+    `ALTER TABLE jobs ADD COLUMN on_failed_event TEXT;`,
+    `CREATE INDEX IF NOT EXISTS idx_jobs_session ON jobs(session_id, created_at);`,
   ]) {
     try {
       sqlite.exec(alterSql);
