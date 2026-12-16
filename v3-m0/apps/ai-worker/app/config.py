@@ -31,7 +31,7 @@ OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 
 ASR_MODE = os.getenv("ASR_MODE", "cli").lower()
 SENSEVOICE_CLI_PATH = os.getenv(
-    "SENSEVOICE_CLI_PATH", "D:/Software/Tools/sensevice/llama-funasr-cli.exe"
+    "SENSEVOICE_CLI_PATH", "D:/Software/Tools/sensevice/llama-funasr-sensevoice.exe"
 ).strip()
 SENSEVOICE_MODEL_PATH = os.getenv("SENSEVOICE_MODEL_PATH", "").strip()
-SENSEVOICE_CLI_ARGS = os.getenv("SENSEVOICE_CLI_ARGS", "-m {model} -f {audio}").strip()
+SENSEVOICE_CLI_ARGS = os.getenv("SENSEVOICE_CLI_ARGS", "-m {model} -a {audio}").strip()

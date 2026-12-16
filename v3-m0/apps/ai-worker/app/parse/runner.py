@@ -7,13 +7,17 @@
 """
 
 import asyncio
+import base64
+import html
 import json
 import mimetypes
 import os
 import re
 import shutil
+import socket
 import subprocess
 import time
+import urllib.parse
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -40,6 +44,9 @@ from ..runtime.tools import (
 mcp = WorkbenchMcpClient()
 
 MAX_PARSE_DOWNLOAD_BYTES = int(os.getenv("PARSE_MAX_DOWNLOAD_MB", "1024")) * 1024 * 1024
+MAX_KEYFRAMES = max(1, int(os.getenv("PARSE_MAX_KEYFRAMES", "20")))
+UMI_OCR_URL = os.getenv("UMI_OCR_URL", "http://127.0.0.1:1260/api/ocr").strip()
+YTDLP_COOKIES_FILE = os.getenv("YTDLP_COOKIES_FILE", "").strip()
 TEXT_PREVIEW_LIMIT = 30_000
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".flv"}
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
@@ -72,16 +79,12 @@ def _safe_url_or_error(url: str):
         raise ParseJobError("SSRF_BLOCKED", msg, retryable=False)
 
 
-_RESOLVED_TOOLS: Dict[str, Optional[str]] = {}
-
-
 def _resolve_executable(name: str) -> Optional[str]:
     """解析可执行文件；Windows 下兼容 npm 生成的 .bat/.cmd 包装脚本。
 
     subprocess 以参数列表调用 .bat 可能失败，因此读取包装脚本中的真实 .exe 路径。
+    每次调用重新探测 PATH/包装脚本，避免进程内缓存导致热更新配置后不生效。
     """
-    if name in _RESOLVED_TOOLS:
-        return _RESOLVED_TOOLS[name]
     found = shutil.which(name)
     resolved: Optional[str] = found
     if found and Path(found).suffix.lower() in (".bat", ".cmd"):
@@ -92,8 +95,24 @@ def _resolve_executable(name: str) -> Optional[str]:
                 resolved = m.group(1)
         except Exception:
             pass
-    _RESOLVED_TOOLS[name] = resolved
     return resolved
+
+
+def _http_port_open(url: str, timeout: float = 0.3) -> bool:
+    try:
+        parsed = urllib.parse.urlparse(url)
+        host = parsed.hostname
+        if not host:
+            return False
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except Exception:
+        return False
+
+
+def _umi_ocr_available() -> bool:
+    return bool(UMI_OCR_URL) and _http_port_open(UMI_OCR_URL)
 
 
 def _capabilities() -> Dict[str, bool]:
@@ -101,11 +120,15 @@ def _capabilities() -> Dict[str, bool]:
         Path(SENSEVOICE_CLI_PATH).exists() or shutil.which(SENSEVOICE_CLI_PATH) is not None
     )
     model_exists = bool(SENSEVOICE_MODEL_PATH) and Path(SENSEVOICE_MODEL_PATH).exists()
+    umi_ocr = _umi_ocr_available()
+    tesseract = _resolve_executable("tesseract") is not None
     return {
         "yt_dlp": _resolve_executable("yt-dlp") is not None,
         "ffmpeg": _resolve_executable("ffmpeg") is not None,
         "asr": bool(cli_exists and model_exists and ASR_MODE == "cli"),
-        "ocr": shutil.which("tesseract") is not None,
+        "ocr": bool(umi_ocr or tesseract),
+        "umi_ocr": umi_ocr,
+        "tesseract": tesseract,
     }
 
 
@@ -140,6 +163,27 @@ def _find_files(root: Path) -> List[Path]:
     return [p for p in root.rglob("*") if p.is_file()]
 
 
+def _collect_new_download_files(
+    source_dir: Path, before_files: set
+) -> tuple[List[Path], List[Path], int]:
+    """统计 yt-dlp 本次新产出文件总大小；超过总上限时清理新文件并抛错。"""
+    files = _find_files(source_dir)
+    new_files = [p for p in files if p not in before_files]
+    total_bytes = sum(p.stat().st_size for p in new_files)
+    if total_bytes > MAX_PARSE_DOWNLOAD_BYTES:
+        for p in new_files:
+            try:
+                p.unlink(missing_ok=True)
+            except Exception:
+                pass
+        raise ParseJobError(
+            "FILE_TOO_LARGE",
+            f"yt-dlp 下载总大小 {total_bytes} 超过上限 {MAX_PARSE_DOWNLOAD_BYTES} 字节",
+            retryable=False,
+        )
+    return files, new_files, total_bytes
+
+
 def _prefer_file(files: List[Path], exts: set, prefer_terms: Optional[List[str]] = None) -> Optional[Path]:
     candidates = [p for p in files if p.suffix.lower() in exts]
     if not candidates:
@@ -152,26 +196,54 @@ def _prefer_file(files: List[Path], exts: set, prefer_terms: Optional[List[str]]
     return max(candidates, key=lambda p: p.stat().st_size)
 
 
-def _parse_subtitle_text(path: Path) -> str:
+def _clean_subtitle_text(raw: str) -> str:
+    text = re.sub(r"<[^>]+>", "", raw or "")
+    text = html.unescape(text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _parse_subtitle_cues(path: Path) -> List[Dict[str, str]]:
+    """解析 VTT/SRT 字幕为带 start/end 的结构化段落，保留时间戳。"""
     try:
-        raw = path.read_text(encoding="utf-8", errors="replace")
+        raw = path.read_text(encoding="utf-8", errors="replace").replace("\ufeff", "")
     except Exception:
-        return ""
-    lines: List[str] = []
-    for line in raw.splitlines():
-        s = line.strip()
-        if not s:
+        return []
+    raw = raw.replace("\r\n", "\n").replace("\r", "\n")
+    blocks = re.split(r"\n\s*\n", raw)
+    cues: List[Dict[str, str]] = []
+    for block in blocks:
+        lines = [ln.strip() for ln in block.split("\n")]
+        # 跳过 WEBVTT 头、NOTE/STYLE/REGION 块与空行
+        while lines and (
+            not lines[0]
+            or lines[0].upper().startswith("WEBVTT")
+            or lines[0].upper().startswith("NOTE")
+            or lines[0].upper().startswith("STYLE")
+            or lines[0].upper().startswith("REGION")
+        ):
+            lines.pop(0)
+        if not lines:
             continue
-        if s.upper().startswith("WEBVTT") or s.startswith("NOTE "):
+        ts_idx = next((i for i, ln in enumerate(lines) if "-->" in ln), -1)
+        if ts_idx < 0:
             continue
-        if re.match(r"^\d+$", s):
-            continue
-        if "-->" in s:
-            continue
-        if s.startswith("Kind:") or s.startswith("Language:"):
-            continue
-        lines.append(s)
-    return "\n".join(lines)
+        ts_line = lines[ts_idx]
+        left, right = ts_line.split("-->", 1)
+        start = left.strip().split(" ")[0] if left.strip() else ""
+        right_parts = right.strip().split(" ")
+        end = right_parts[0] if right_parts else ""
+        text = _clean_subtitle_text(" ".join(lines[ts_idx + 1 :]))
+        if start and end and text:
+            cues.append({"start": start, "end": end, "text": text})
+    return cues
+
+
+def _plain_text_from_cues(cues: List[Dict[str, str]]) -> str:
+    return "\n".join(c["text"] for c in cues)
+
+
+def _timed_text_from_cues(cues: List[Dict[str, str]]) -> str:
+    return "\n".join(f"[{c['start']} --> {c['end']}] {c['text']}" for c in cues)
 
 
 def _read_text_best_effort(path: Path, limit_chars: int = TEXT_PREVIEW_LIMIT) -> str:
@@ -221,6 +293,12 @@ async def _download_http_simple(url: str, target_dir: Path) -> Dict[str, Any]:
     ) as client:
         async with client.stream("GET", url) as resp:
             _safe_url_or_error(str(resp.url))
+            if resp.status_code in (401, 403):
+                raise ParseJobError(
+                    "DOWNLOAD_AUTH_REQUIRED",
+                    f"HTTP {resp.status_code}：平台要求登录态/Cookie 或签名校验（请检查链接权限，或配置 YTDLP_COOKIES_FILE 后重试）",
+                    retryable=True,
+                )
             resp.raise_for_status()
             ctype = (resp.headers.get("content-type") or "application/octet-stream").split(";")[0].strip()
             inferred = ""
@@ -269,6 +347,26 @@ def _run_cmd(argv: List[str], timeout: int) -> subprocess.CompletedProcess:
     )
 
 
+def _looks_like_auth_error(text: str) -> bool:
+    low = (text or "").lower()
+    return any(
+        marker in low
+        for marker in (
+            "http error 401",
+            "http error 403",
+            "401 unauthorized",
+            "403 forbidden",
+            "forbidden",
+            "sign in to confirm",
+            "login required",
+            "requires authentication",
+            "cookies are needed",
+            "use --cookies",
+            "not available in your country",
+        )
+    )
+
+
 async def _download_url(url: str, source_dir: Path, caps: Dict[str, bool]) -> Dict[str, Any]:
     parsed = _safe_url_or_error(url)
     host = (parsed.hostname or "").lower()
@@ -277,6 +375,7 @@ async def _download_url(url: str, source_dir: Path, caps: Dict[str, bool]) -> Di
 
     if (is_video_site or is_manifest) and caps.get("yt_dlp"):
         out_tpl = str(source_dir / "video_%(id)s.%(ext)s")
+        before_files = set(_find_files(source_dir))
         argv = [
             "yt-dlp",
             "--no-playlist",
@@ -293,6 +392,9 @@ async def _download_url(url: str, source_dir: Path, caps: Dict[str, bool]) -> Di
             out_tpl,
             url,
         ]
+        if YTDLP_COOKIES_FILE:
+            if Path(YTDLP_COOKIES_FILE).exists():
+                argv[-1:-1] = ["--cookies", YTDLP_COOKIES_FILE]
         try:
             proc = await asyncio.to_thread(_run_cmd, argv, 600)
         except subprocess.TimeoutExpired:
@@ -301,8 +403,16 @@ async def _download_url(url: str, source_dir: Path, caps: Dict[str, bool]) -> Di
             raise ParseJobError("DOWNLOAD_FAILED", f"yt-dlp 启动失败: {exc}", retryable=True)
         if proc.returncode != 0:
             err = (proc.stderr or proc.stdout or "")[-600:]
+            if _looks_like_auth_error(err):
+                raise ParseJobError(
+                    "DOWNLOAD_AUTH_REQUIRED",
+                    "平台要求登录态/Cookie 或签名校验（可配置 YTDLP_COOKIES_FILE 后重试）: " + err,
+                    retryable=True,
+                )
             raise ParseJobError("DOWNLOAD_FAILED", f"yt-dlp 下载失败: {err}", retryable=True)
-        files = _find_files(source_dir)
+
+        files, _new_files, downloaded_bytes = _collect_new_download_files(source_dir, before_files)
+
         media = None
         for p in files:
             if p.suffix.lower() in VIDEO_EXTENSIONS | AUDIO_EXTENSIONS:
@@ -319,6 +429,7 @@ async def _download_url(url: str, source_dir: Path, caps: Dict[str, bool]) -> Di
                     "contentType": "video/mp4" if is_video_site else "application/octet-stream",
                     "url": url,
                     "sizeBytes": 0,
+                    "downloadedBytes": downloaded_bytes,
                     "downloadMode": "yt-dlp-metadata-only",
                     "partial": True,
                 }
@@ -329,6 +440,7 @@ async def _download_url(url: str, source_dir: Path, caps: Dict[str, bool]) -> Di
             "contentType": ctype,
             "url": url,
             "sizeBytes": media.stat().st_size,
+            "downloadedBytes": downloaded_bytes,
             "downloadMode": "yt-dlp",
         }
 
@@ -380,6 +492,8 @@ def _extract_keyframes(media_path: Optional[Path], job_dir: Path, caps: Dict[str
             "select='gt(scene,0.35)',scale=480:-1",
             "-vsync",
             "vfr",
+            "-frames:v",
+            str(MAX_KEYFRAMES),
             str(kf_dir / "shot_%03d.jpg"),
         ]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
@@ -395,21 +509,58 @@ def _extract_keyframes(media_path: Optional[Path], job_dir: Path, caps: Dict[str
     if not files:
         shutil.rmtree(kf_dir, ignore_errors=True)
         return None, warnings
+    if len(files) > MAX_KEYFRAMES:
+        for extra in files[MAX_KEYFRAMES:]:
+            try:
+                extra.unlink(missing_ok=True)
+            except Exception:
+                pass
+        files = files[:MAX_KEYFRAMES]
     return kf_dir, warnings
 
 
+def _extract_audio_16k(ffmpeg_bin: str, media_path: Path, wav_path: Path) -> bool:
+    try:
+        proc = subprocess.run(
+            [
+                ffmpeg_bin,
+                "-y",
+                "-i",
+                str(media_path),
+                "-vn",
+                "-ar",
+                "16000",
+                "-ac",
+                "1",
+                "-c:a",
+                "pcm_s16le",
+                str(wav_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        return proc.returncode == 0 and wav_path.exists()
+    except Exception:
+        return False
+
+
 async def _maybe_asr(media_path: Optional[Path], job_dir: Path, caps: Dict[str, bool]) -> tuple[Optional[str], List[str]]:
+    """对视频音轨或纯音频文件执行本地 ASR；ASR 未配置时返回空并交给调用方如实降级。"""
     if not media_path or not media_path.exists():
         return None, []
     if not caps.get("asr"):
-        return None, ["ASR 未配置，仅使用平台字幕与元信息解析视频内容"]
+        return None, []
+    ffmpeg_bin = _resolve_executable("ffmpeg")
+    if not ffmpeg_bin:
+        return None, ["ffmpeg 不可用，无法提取音频音轨"]
     wav_path = job_dir / "audio_16k.wav"
     try:
-        from ..media_runner import _extract_16k_wav, _invoke_sensevoice_cli
-
-        ok = await asyncio.to_thread(_extract_16k_wav, media_path, wav_path)
+        ok = await asyncio.to_thread(_extract_audio_16k, ffmpeg_bin, media_path, wav_path)
         if not ok or not wav_path.exists():
             return None, ["ffmpeg 音轨提取失败，跳过本地 ASR"]
+        from ..media_runner import _invoke_sensevoice_cli
+
         out = await asyncio.to_thread(_invoke_sensevoice_cli, wav_path)
         lines = out.get("lines") or []
         return "\n".join(lines), []
@@ -478,19 +629,31 @@ async def _parse_video(
         zh = [p for p in subtitles if re.search(r"(zh|chs|cht|中文)", p.name, re.IGNORECASE)]
         en = [p for p in subtitles if re.search(r"(en|english)", p.name, re.IGNORECASE)]
         chosen_subs = (zh or en or subtitles)[:2]
-    transcript_parts: List[Dict[str, Any]] = []
+    subtitle_parts: List[Dict[str, Any]] = []
     for sub in chosen_subs:
-        text = _parse_subtitle_text(sub)
-        if text.strip():
-            transcript_parts.append({"file": sub.name, "text": text})
-    full_text = "\n\n".join(x["text"] for x in transcript_parts)
+        cues = _parse_subtitle_cues(sub)
+        if cues:
+            subtitle_parts.append(
+                {
+                    "file": sub.name,
+                    "cues": cues,
+                    "text": _plain_text_from_cues(cues),
+                    "timedText": _timed_text_from_cues(cues),
+                }
+            )
+    if subtitles and not subtitle_parts:
+        warnings.append("检测到字幕文件但未能解析出带时间戳的段落")
+    subtitle_text = "\n\n".join(x["text"] for x in subtitle_parts)
+    timed_text = "\n\n".join(x["timedText"] for x in subtitle_parts)
 
     asr_text, asr_warnings = await _maybe_asr(media, job_dir, caps)
     warnings.extend(asr_warnings)
+    if not caps.get("asr"):
+        warnings.append("ASR 未配置：视频内容基于平台字幕、元信息与关键帧解析")
+    full_text = subtitle_text
     if asr_text and asr_text.strip():
         full_text = (full_text + "\n\n[ASR 转写]\n" + asr_text).strip()
-        transcript_parts.append({"file": "asr", "text": asr_text})
-    if not full_text.strip():
+    if not full_text.strip() and not timed_text.strip():
         warnings.append("未获取到字幕或可用的 ASR 转写，视频内容初步分析将受限于元信息/关键帧")
 
     keyframes_dir, kf_warnings = _extract_keyframes(media, job_dir, caps)
@@ -502,9 +665,14 @@ async def _parse_video(
             {
                 "source": source.get("url") or source.get("vaultPath"),
                 "title": title,
-                "subtitles": transcript_parts,
+                "subtitles": subtitle_parts,
                 "fullText": full_text,
+                "timedText": timed_text,
                 "asrMode": "config_cli" if (asr_text and caps.get("asr")) else "none",
+                "asr": {
+                    "text": asr_text or "",
+                    "mode": "config_cli" if (asr_text and caps.get("asr")) else "none",
+                },
             },
             ensure_ascii=False,
             indent=2,
@@ -519,18 +687,23 @@ async def _parse_video(
         "原页面": info.get("webpageUrl") or source.get("url"),
         "本地文件": media.name if media else None,
         "字幕文件": ", ".join(p.name for p in chosen_subs) or None,
+        "字幕段落数": sum(len(x["cues"]) for x in subtitle_parts) or None,
         "关键帧目录": str(keyframes_dir.relative_to(job_dir)).replace("\\", "/") if keyframes_dir else None,
         "文件大小(字节)": media.stat().st_size if media else None,
     }
     body_parts: List[str] = []
     if info.get("description"):
         body_parts.append("### 简介\n" + str(info["description"])[:4000])
-    if full_text.strip():
+    if timed_text.strip():
+        body_parts.append("### 字幕文本（带时间戳）\n" + timed_text[:TEXT_PREVIEW_LIMIT])
+    elif full_text.strip():
         body_parts.append("### 转写/字幕文本\n" + full_text[:TEXT_PREVIEW_LIMIT])
-    elif keyframes_dir:
+    if asr_text and asr_text.strip() and timed_text.strip():
+        body_parts.append("### 本地 ASR 转写\n" + asr_text[:TEXT_PREVIEW_LIMIT])
+    if not timed_text.strip() and not full_text.strip() and keyframes_dir:
         kf_files = sorted(keyframes_dir.glob("*.jpg"))
         body_parts.append(
-            "### 关键帧\n" + "\n".join(f"- {p.name}" for p in kf_files[:20])
+            "### 关键帧\n" + "\n".join(f"- {p.name}" for p in kf_files[:MAX_KEYFRAMES])
         )
     body_parts.append("### 结构化数据\n- 见同目录 transcript.json / result.json")
     return {
@@ -583,28 +756,183 @@ async def _parse_text_or_html(
     }
 
 
-def _parse_media_metadata_only(path: Optional[Path], content_type: str, source: Dict[str, Any], caps: Dict[str, bool], kind: str) -> Dict[str, Any]:
-    title = path.stem if path else (Path(str(source.get("url", "media"))).stem or "媒体内容")
+async def _ocr_with_umi(path: Path) -> Dict[str, Any]:
+    if not _umi_ocr_available():
+        raise ParseJobError(
+            "PARSER_UNAVAILABLE",
+            f"Umi-OCR 服务不可达（{UMI_OCR_URL}）",
+            retryable=True,
+        )
+    raw_b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+    payload = {
+        "base64": raw_b64,
+        "options": {"data.format": "dict", "tbpu.parser": "multi_para"},
+    }
+    async with httpx.AsyncClient(timeout=60.0, trust_env=False) as client:
+        resp = await client.post(UMI_OCR_URL, json=payload)
+        resp.raise_for_status()
+        body = resp.json()
+    code = body.get("code")
+    if code == 101:
+        return {"engine": "umi-ocr", "code": code, "text": "", "lines": []}
+    if code != 100:
+        raise RuntimeError(f"Umi-OCR 返回错误码 {code}: {str(body.get('data'))[:200]}")
+    data = body.get("data")
+    lines: List[Dict[str, Any]] = []
+    text_parts: List[str] = []
+    if isinstance(data, list):
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            text = str(item.get("text") or "")
+            if not text:
+                continue
+            end = str(item.get("end") or "")
+            lines.append({"text": text, "score": item.get("score"), "end": end})
+            text_parts.append(text)
+            if end:
+                text_parts.append(end)
+    elif isinstance(data, str):
+        text_parts.append(data)
+        lines = [{"text": ln.strip()} for ln in data.splitlines() if ln.strip()]
+    return {
+        "engine": "umi-ocr",
+        "code": code,
+        "text": "".join(text_parts).strip(),
+        "lines": lines,
+        "time": body.get("time"),
+    }
+
+
+def _ocr_with_tesseract(path: Path) -> Dict[str, Any]:
+    exe = _resolve_executable("tesseract")
+    if not exe:
+        raise ParseJobError("PARSER_UNAVAILABLE", "未安装 Tesseract OCR", retryable=True)
+    proc = subprocess.run(
+        [exe, str(path), "stdout", "-l", "chi_sim+eng"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"Tesseract 识别失败: {(proc.stderr or '')[-200:]}")
+    text = (proc.stdout or "").strip()
+    lines = [{"text": ln.strip()} for ln in text.splitlines() if ln.strip()]
+    return {"engine": "tesseract", "code": 100, "text": text, "lines": lines}
+
+
+async def _parse_image(
+    path: Path,
+    content_type: str,
+    source: Dict[str, Any],
+    caps: Dict[str, bool],
+) -> Dict[str, Any]:
+    title = path.stem
     warnings: List[str] = []
-    if kind == "image":
-        warnings.append("未配置 OCR/视觉能力，仅提取图片文件元信息（后续可在解析器配置中启用）")
+    ocr_data: Optional[Dict[str, Any]] = None
+    if caps.get("umi_ocr") or _umi_ocr_available():
+        try:
+            ocr_data = await _ocr_with_umi(path)
+        except Exception as exc:
+            warnings.append(f"Umi-OCR 识别失败: {str(exc)[:200]}")
+    ocr_text = str(ocr_data.get("text") or "").strip() if ocr_data else ""
+    if not ocr_text and _resolve_executable("tesseract"):
+        try:
+            ocr_data = await asyncio.to_thread(_ocr_with_tesseract, path)
+            ocr_text = str(ocr_data.get("text") or "").strip()
+        except Exception as exc:
+            warnings.append(f"Tesseract OCR 失败: {str(exc)[:200]}")
+    if not ocr_text:
+        if ocr_data and ocr_data.get("code") == 101:
+            warnings.append("OCR 未识别到可提取文字")
+        elif not caps.get("ocr"):
+            warnings.append("未配置 OCR 引擎（Umi-OCR/Tesseract），仅提取图片基础元信息")
+        else:
+            warnings.append("OCR 引擎不可用或调用失败，仅提取图片基础元信息")
+        body = "（当前仅提取基础元信息）"
     else:
-        warnings.append("未配置音频 ASR 能力，仅提取音频文件元信息（后续可在解析器配置中启用）")
+        body = "### OCR 识别文本\n" + ocr_text[:TEXT_PREVIEW_LIMIT]
     metadata = {
         "标题": title,
-        "文件": path.name if path else None,
-        "类型": content_type or kind,
-        "大小(字节)": path.stat().st_size if path else None,
+        "文件": path.name,
+        "类型": content_type or "image",
+        "大小(字节)": path.stat().st_size,
         "链接": source.get("url"),
+        "OCR引擎": ocr_data.get("engine") if ocr_text else None,
     }
-    markdown = _render_markdown(kind, title, source, metadata, "（当前仅提取基础元信息）", warnings, caps)
+    markdown = _render_markdown("image", title, source, metadata, body, warnings, caps)
     return {
         "title": title,
         "markdown": markdown,
         "metadata": metadata,
         "warnings": warnings,
         "capabilities": caps,
-        "sourceType": kind,
+        "sourceType": "image",
+        "extra": {"ocr": ocr_data} if ocr_data else {},
+    }
+
+
+async def _parse_audio(
+    job_dir: Path,
+    path: Path,
+    content_type: str,
+    source: Dict[str, Any],
+    caps: Dict[str, bool],
+) -> Dict[str, Any]:
+    title = path.stem
+    warnings: List[str] = []
+    asr_text, asr_warnings = await _maybe_asr(path, job_dir, caps)
+    warnings.extend(asr_warnings)
+    if not asr_text:
+        if not caps.get("asr"):
+            warnings.append("ASR 未配置：当前仅提取音频基础元信息；配置 ASR 后可转写音频内容")
+        elif not any("ASR" in w or "转写" in w for w in warnings):
+            warnings.append("音频转写未产出文本，当前仅提取基础元信息")
+    full_text = asr_text or ""
+    transcript_path = job_dir / "transcript.json"
+    transcript_path.write_text(
+        json.dumps(
+            {
+                "source": source.get("url") or source.get("vaultPath"),
+                "title": title,
+                "subtitles": [],
+                "fullText": full_text,
+                "timedText": "",
+                "asr": {
+                    "text": full_text,
+                    "mode": "config_cli" if (asr_text and caps.get("asr")) else "none",
+                },
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    metadata = {
+        "标题": title,
+        "文件": path.name,
+        "类型": content_type or "audio",
+        "大小(字节)": path.stat().st_size,
+        "链接": source.get("url"),
+    }
+    body = ("### 本地 ASR 转写\n" + full_text[:TEXT_PREVIEW_LIMIT]) if full_text else "（当前仅提取基础元信息）"
+    markdown = _render_markdown("audio", title, source, metadata, body, warnings, caps)
+    return {
+        "title": title,
+        "markdown": markdown,
+        "metadata": metadata,
+        "warnings": warnings,
+        "capabilities": caps,
+        "sourceType": "audio",
+        "transcriptPath": str(transcript_path.relative_to(VAULT_ROOT.resolve())).replace("\\", "/"),
+        "extra": {
+            "asr": {
+                "text": full_text,
+                "mode": "config_cli" if (asr_text and caps.get("asr")) else "none",
+            }
+        },
     }
 
 
@@ -674,9 +1002,13 @@ async def execute_content_parse_job(job_id: str, task_id: str, params: Dict[str,
                 raise ParseJobError("PARSE_FAILED", "文本类来源缺少可读取文件")
             parsed = await _parse_text_or_html(media_path, ctype, source, caps)
         elif kind == "image":
-            parsed = _parse_media_metadata_only(media_path, ctype, source, caps, "image")
+            if not media_path:
+                raise ParseJobError("PARSE_FAILED", "图片来源缺少可读取文件")
+            parsed = await _parse_image(media_path, ctype, source, caps)
         elif kind == "audio":
-            parsed = _parse_media_metadata_only(media_path, ctype, source, caps, "audio")
+            if not media_path:
+                raise ParseJobError("PARSE_FAILED", "音频来源缺少可读取文件")
+            parsed = await _parse_audio(job_dir, media_path, ctype, source, caps)
         else:
             raise ParseJobError("UNSUPPORTED_CONTENT_TYPE", f"暂不支持的内容类型: {kind}")
 
@@ -705,6 +1037,8 @@ async def execute_content_parse_job(job_id: str, task_id: str, params: Dict[str,
             "materializedAt": None,
             "elapsedSeconds": round(time.monotonic() - started, 2),
         }
+        if isinstance(parsed.get("extra"), dict):
+            result_json.update(parsed["extra"])
         result_json_path.write_text(json.dumps(result_json, ensure_ascii=False, indent=2), encoding="utf-8")
 
         await _report(job_id, "completed", 100, "内容解析完成", result=result_json)
