@@ -4,6 +4,7 @@ import { startSseBridge } from './api/sse-bridge';
 import { useUiStore } from './stores/ui-store';
 import { AppShell } from './components/AppShell';
 import { IdeaIncubatorPage } from './pages/IdeaIncubatorPage';
+import { SessionHistoryPage } from './pages/SessionHistoryPage';
 import { TodayDashboard } from './pages/TodayDashboard';
 import { CategoryBoard } from './pages/CategoryBoard';
 import { TaskWorkspace } from './pages/TaskWorkspace';
@@ -24,6 +25,7 @@ export function App() {
   return (
     <AppShell>
       {activeView === 'incubator' ? <IdeaIncubatorPage /> : null}
+      {activeView === 'sessions' ? <SessionHistoryPage /> : null}
       {activeView === 'today' ? <TodayDashboard /> : null}
       {activeView === 'category' ? <CategoryBoard /> : null}
       {activeView === 'task' ? <TaskWorkspace /> : null}

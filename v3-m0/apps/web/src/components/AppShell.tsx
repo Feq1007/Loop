@@ -23,6 +23,7 @@ import {
   TrendingUp,
   Inbox,
   X,
+  History,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useUiStore } from '../stores/ui-store';
@@ -75,6 +76,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     authToken,
     toasts,
     navigateIncubator,
+    navigateSessions,
     navigateToday,
     navigateCategory,
     navigateGoals,
@@ -206,6 +208,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
             <span className="wp-badge wp-badge-pine" style={{ fontSize: 10, padding: '1px 7px' }}>
               NEW
+            </span>
+          </button>
+
+          <button
+            className={`wp-nav-item ${activeView === 'sessions' ? 'active' : ''}`}
+            onClick={navigateSessions}
+          >
+            <span className="wp-nav-left">
+              <History size={15} />
+              <span className="wp-nav-label">历史会话查询</span>
             </span>
           </button>
 

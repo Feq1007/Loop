@@ -1,7 +1,16 @@
 import { create } from 'zustand';
 import type { SentinelAlert } from '../types/api';
 
-export type MainView = 'incubator' | 'today' | 'category' | 'task' | 'goals' | 'review' | 'assets' | 'runtime';
+export type MainView =
+  | 'incubator'
+  | 'sessions'
+  | 'today'
+  | 'category'
+  | 'task'
+  | 'goals'
+  | 'review'
+  | 'assets'
+  | 'runtime';
 export type DrawerTab = 'approvals' | 'chat';
 
 export interface ToastNotice {
@@ -34,6 +43,8 @@ interface UiState {
   toasts: ToastNotice[];
 
   navigateIncubator: () => void;
+  navigateSessions: () => void;
+  openSessionInIncubator: (sessionId: string) => void;
   navigateToday: () => void;
   navigateCategory: (categoryDir: string) => void;
   navigateWealthTask: (taskId: string) => void;
@@ -78,6 +89,9 @@ export const useUiStore = create<UiState>((set) => ({
   toasts: [],
 
   navigateIncubator: () => set({ activeView: 'incubator' }),
+  navigateSessions: () => set({ activeView: 'sessions' }),
+  openSessionInIncubator: (sessionId) =>
+    set({ activeView: 'incubator', activeSessionId: sessionId || null }),
   navigateToday: () => set({ activeView: 'today' }),
   navigateCategory: (categoryDir) =>
     set({ activeView: 'category', activeCategoryDir: categoryDir }),

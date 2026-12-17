@@ -404,6 +404,24 @@ export interface AiSessionItem {
   updatedAt: string;
 }
 
+export interface SessionHistoryItem extends AiSessionItem {
+  messageCount: number;
+  firstUserMessage?: string | null;
+  lastMessagePreview?: string | null;
+  lastMessageRole?: string | null;
+  linkedTask?: {
+    id: string;
+    displayCode: string;
+    title: string;
+    categoryDir: string;
+    status: string;
+  } | null;
+  parseJobCount: number;
+  parseJobsCompleted: number;
+  parseJobsRunning: number;
+  parseJobsFailed: number;
+}
+
 export interface AiMessageItem {
   id: string;
   sessionId: string;

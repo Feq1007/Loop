@@ -24,6 +24,7 @@ import {
 } from '../domain/memory-service.js';
 import {
   listSessions,
+  querySessionHistory,
   createSession,
   getSessionDetail,
   handleUserChatTurn,
@@ -703,6 +704,25 @@ export async function registerRoutes(app: FastifyInstance) {
 
   // --- 弹性会话 API ---
   app.get('/api/v1/sessions', async () => ({ data: listSessions(20) }));
+
+  app.get('/api/v1/sessions/history', async (req) => {
+    const q = req.query as {
+      q?: string;
+      status?: string;
+      channel?: string;
+      binding?: string;
+      limit?: string;
+    };
+    return {
+      data: querySessionHistory({
+        q: q.q,
+        status: q.status,
+        channel: q.channel,
+        binding: q.binding,
+        limit: q.limit ? Number(q.limit) : 60,
+      }),
+    };
+  });
 
   app.post('/api/v1/sessions', async (req) => {
     const body = (req.body || {}) as { taskId?: string; agentProfile?: string };

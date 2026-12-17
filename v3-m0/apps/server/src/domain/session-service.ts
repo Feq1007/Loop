@@ -210,6 +210,84 @@ export function listSessions(limit = 20) {
     .all();
 }
 
+export function querySessionHistory(filter?: {
+  q?: string;
+  status?: string;
+  channel?: string;
+  binding?: string; // all | with_task | temp_only | with_parse
+  limit?: number;
+}) {
+  const limit = Math.min(Math.max(filter?.limit ?? 60, 1), 200);
+  const q = String(filter?.q || '').trim().toLowerCase();
+  const statusFilter = filter?.status && filter.status !== 'all' ? filter.status : null;
+  const channelFilter = filter?.channel && filter.channel !== 'all' ? filter.channel : null;
+  const bindingFilter = filter?.binding && filter.binding !== 'all' ? filter.binding : null;
+
+  const allSessions = db.select().from(aiSessions).orderBy(desc(aiSessions.updatedAt)).limit(300).all();
+  const allTasks = db.select().from(tasks).all();
+  const taskMap = new Map(allTasks.map((t) => [t.id, t]));
+
+  const results = [];
+  for (const s of allSessions) {
+    if (statusFilter && s.status !== statusFilter) continue;
+    if (channelFilter && s.channel !== channelFilter) continue;
+
+    const linkedTask = s.taskId ? taskMap.get(s.taskId) || null : null;
+    const msgs = db
+      .select()
+      .from(aiMessages)
+      .where(eq(aiMessages.sessionId, s.id))
+      .orderBy(asc(aiMessages.createdAt))
+      .all();
+    const parseJobs = listParseJobs({ sessionId: s.id, limit: 50 }).map(parseJobSummary);
+
+    if (bindingFilter === 'with_task' && !s.taskId) continue;
+    if (bindingFilter === 'temp_only' && Boolean(s.taskId)) continue;
+    if (bindingFilter === 'with_parse' && parseJobs.length === 0) continue;
+
+    if (q) {
+      const haystacks = [
+        s.id,
+        s.agentProfile || '',
+        linkedTask?.displayCode || '',
+        linkedTask?.title || '',
+        ...msgs.map((m) => m.content),
+        ...parseJobs.map((j) => j.sourceLabel || ''),
+      ];
+      const matched = haystacks.some((h) => String(h || '').toLowerCase().includes(q));
+      if (!matched) continue;
+    }
+
+    const firstUserMsg = msgs.find((m) => m.role === 'user')?.content || null;
+    const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+
+    results.push({
+      ...s,
+      messageCount: msgs.length,
+      firstUserMessage: firstUserMsg ? firstUserMsg.slice(0, 140) : null,
+      lastMessagePreview: lastMsg ? lastMsg.content.slice(0, 140) : null,
+      lastMessageRole: lastMsg?.role || null,
+      linkedTask: linkedTask
+        ? {
+            id: linkedTask.id,
+            displayCode: linkedTask.displayCode,
+            title: linkedTask.title,
+            categoryDir: linkedTask.categoryDir,
+            status: linkedTask.status,
+          }
+        : null,
+      parseJobCount: parseJobs.length,
+      parseJobsCompleted: parseJobs.filter((j) => j.status === 'completed').length,
+      parseJobsRunning: parseJobs.filter((j) => j.status === 'queued' || j.status === 'running').length,
+      parseJobsFailed: parseJobs.filter((j) => j.status === 'failed').length,
+    });
+
+    if (results.length >= limit) break;
+  }
+
+  return results;
+}
+
 export function createSession(input: { taskId?: string; agentProfile?: string }) {
   const id = `ses_${ulid()}`;
   const ts = nowIso();
@@ -734,13 +812,18 @@ export async function handleUserChatTurn(input: {
 
   if (escalate) {
     const chosenAgentId = input.agentId || 'general_executor_agent';
+    const workspace = getSessionWorkspace({
+      sessionId: input.sessionId,
+      taskId: taskId || undefined,
+    });
     const run = await startAgentRun({
       sessionId: input.sessionId,
       taskId,
       agentId: input.teamId ? undefined : chosenAgentId,
       teamId: input.teamId,
       prompt: input.content,
-      metadata: { source: 'elastic_session' },
+      workspacePath: workspace.workspacePath,
+      metadata: { source: 'elastic_session', workspacePath: workspace.workspacePath },
     });
 
     broadcastSse('session.escalated', {

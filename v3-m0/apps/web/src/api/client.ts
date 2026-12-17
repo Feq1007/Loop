@@ -3,6 +3,7 @@ import type {
   ActionReviewMetrics,
   AiMessageItem,
   AiSessionItem,
+  SessionHistoryItem,
   ApprovalItem,
   AssetItem,
   CalendarAllocationItem,
@@ -219,6 +220,22 @@ export const api = {
 
   // Elastic AI Sessions
   listSessions: () => request<AiSessionItem[]>('/api/v1/sessions'),
+  listSessionHistory: (params?: {
+    q?: string;
+    status?: string;
+    channel?: string;
+    binding?: string;
+    limit?: number;
+  }) => {
+    const q = new URLSearchParams();
+    if (params?.q) q.set('q', params.q);
+    if (params?.status) q.set('status', params.status);
+    if (params?.channel) q.set('channel', params.channel);
+    if (params?.binding) q.set('binding', params.binding);
+    if (params?.limit) q.set('limit', String(params.limit));
+    const qs = q.toString();
+    return request<SessionHistoryItem[]>(`/api/v1/sessions/history${qs ? `?${qs}` : ''}`);
+  },
   createSession: (body?: { taskId?: string; agentProfile?: string }) =>
     request<AiSessionItem>('/api/v1/sessions', { method: 'POST', body: body || {} }),
   getSessionDetail: (sessionId: string) =>

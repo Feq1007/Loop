@@ -13,6 +13,14 @@ import {
   ShieldCheck,
   Check,
   X,
+  Paperclip,
+  Image as ImageIcon,
+  Film,
+  Link2,
+  Loader2,
+  Wrench,
+  FolderOpen,
+  History,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useUiStore } from '../stores/ui-store';
@@ -35,6 +43,25 @@ function getNextSaturdayDate(): string {
   const diff = (6 - now.getDay() + 7) % 7 || 7;
   const target = new Date(now.getTime() + diff * 86400000);
   return target.toISOString().slice(0, 10);
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const idx = result.indexOf(',');
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error || new Error('文件读取失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
 }
 
 function inferDefaultsFromText(allText: string) {
@@ -158,11 +185,22 @@ export function IdeaIncubatorPage() {
   const navigateWealthTask = useUiStore((s) => s.navigateWealthTask);
   const navigateTask = useUiStore((s) => s.navigateTask);
   const navigateRuntime = useUiStore((s) => s.navigateRuntime);
+  const navigateSessions = useUiStore((s) => s.navigateSessions);
+  const storeSessionId = useUiStore((s) => s.activeSessionId);
+  const setStoreSessionId = useUiStore((s) => s.setActiveSessionId);
   const pushToast = useUiStore((s) => s.pushToast);
 
-  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(storeSessionId);
   const [input, setInput] = useState('');
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [dragOver, setDragOver] = useState(false);
   const [showSaveDrawer, setShowSaveDrawer] = useState(false);
+
+  useEffect(() => {
+    if (storeSessionId !== sessionId) {
+      setSessionId(storeSessionId);
+    }
+  }, [storeSessionId]);
 
   // Idea Crystallization Form State
   const [ideaTitle, setIdeaTitle] = useState('');
@@ -189,6 +227,7 @@ export function IdeaIncubatorPage() {
   } | null>(null);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const { data: sessionDetail } = useQuery({
     queryKey: ['session', sessionId],
@@ -196,7 +235,10 @@ export function IdeaIncubatorPage() {
     enabled: Boolean(sessionId),
     refetchInterval: (q) => {
       const st = q.state.data?.session?.status;
-      return st === 'running' || st === 'escalating' ? 1800 : false;
+      const jobsRunning = (q.state.data?.parseJobs || []).some(
+        (j) => j.status === 'queued' || j.status === 'running'
+      );
+      return st === 'running' || st === 'escalating' || jobsRunning ? 1800 : false;
     },
   });
 
@@ -208,9 +250,12 @@ export function IdeaIncubatorPage() {
   });
 
   const messages = sessionDetail?.messages || [];
-  const hasStarted = messages.length > 0;
+  const parseJobs = sessionDetail?.parseJobs || [];
+  const parseJobsRunning = parseJobs.some((j) => j.status === 'queued' || j.status === 'running');
+  const hasStarted = messages.length > 0 || parseJobs.length > 0;
   const activeRun = sessionRuns.find((r) => !r.parentRunId && (r.status === 'running' || r.status === 'queued'));
-  const isThinking = Boolean(activeRun);
+  const isThinking = Boolean(activeRun) || parseJobsRunning;
+  const hasUrlInInput = /https?:\/\/[^\s)]+/.test(input);
 
   useEffect(() => {
     if (hasStarted) {
@@ -238,28 +283,80 @@ export function IdeaIncubatorPage() {
 
   const sendMut = useMutation({
     mutationFn: async (textOverride?: string) => {
-      const text = (textOverride ?? input).trim();
-      if (!text) return null;
+      const rawText = (textOverride ?? input).trim();
+      if (!rawText && pendingFiles.length === 0) return null;
+      const text = rawText || '请先帮我解析这些文件，并结合我的需求进一步提问和探讨。';
       let sid = sessionId;
       if (!sid) {
         const created = await api.createSession({ agentProfile: 'idea_mentor_agent' });
         sid = created.id;
         setSessionId(sid);
+        setStoreSessionId(sid);
       }
+
+      const uploadedAttachments: Array<{
+        vaultPath: string;
+        fileName: string;
+        mimeType: string;
+        sizeBytes: number;
+      }> = [];
+      for (const file of pendingFiles) {
+        const base64Data = await fileToBase64(file);
+        const up = await api.uploadSessionAttachment(sid, {
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          base64Data,
+        });
+        uploadedAttachments.push({
+          vaultPath: up.vaultPath,
+          fileName: up.fileName,
+          mimeType: up.mimeType,
+          sizeBytes: up.sizeBytes,
+        });
+      }
+
       return api.sendSessionMessage(sid, {
         content: text,
         forceDeep: true,
         agentId: 'idea_mentor_agent',
+        attachments: uploadedAttachments.length > 0 ? uploadedAttachments : undefined,
       });
     },
     onSuccess: (res) => {
       if (!res) return;
       setInput('');
+      setPendingFiles([]);
       void queryClient.invalidateQueries({ queryKey: ['session', res.sessionId] });
       void queryClient.invalidateQueries({ queryKey: ['runtime-runs'] });
       void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      if (res.mode === 'parse_task') {
+        pushToast({
+          title: `已创建 ${res.parseJobs?.length || 1} 个后台解析任务`,
+          body: '内容暂存于临时会话空间，解析完成后将自动通知并补充分析',
+          tone: 'pine',
+        });
+      }
     },
     onError: (err) => pushToast({ title: '发送失败', body: (err as Error).message, tone: 'terra' }),
+  });
+
+  const confirmTempIdeaMut = useMutation({
+    mutationFn: () => api.confirmSessionIdea(sessionId!, {}),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['session', sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      setSavedResult({
+        task: res.task,
+        summaryPath: res.movedFiles[0] || res.task.vaultPath,
+      });
+      pushToast({
+        title: `已确认生成 Idea ${res.task.displayCode}`,
+        body: `临时会话解析文件已迁入任务空间（${res.movedFiles.length} 个文件）`,
+        tone: 'pine',
+      });
+    },
+    onError: (err) => pushToast({ title: '确认生成 Idea 失败', body: (err as Error).message, tone: 'terra' }),
   });
 
   // 经 Agent OS v2.0 Workflow (idea-crystallize) 生成 R2 Proposal，禁止绕过防火墙直写
@@ -396,10 +493,24 @@ export function IdeaIncubatorPage() {
 
   const resetCanvas = () => {
     setSessionId(null);
+    setStoreSessionId(null);
     setInput('');
+    setPendingFiles([]);
     setShowSaveDrawer(false);
     setSavedResult(null);
     setIdeaTitle('');
+  };
+
+  const addFiles = (files: FileList | File[]) => {
+    const incoming = Array.from(files).filter((f) => f.size > 0);
+    if (incoming.length === 0) return;
+    setPendingFiles((prev) => {
+      const map = new Map(prev.map((f) => [`${f.name}_${f.size}`, f]));
+      for (const f of incoming) {
+        map.set(`${f.name}_${f.size}`, f);
+      }
+      return Array.from(map.values()).slice(0, 6);
+    });
   };
 
   return (
@@ -421,10 +532,14 @@ export function IdeaIncubatorPage() {
           <FluidRingLogo compact={hasStarted} thinking={isThinking || sendMut.isPending} />
           {hasStarted ? (
             <div>
-              <div style={{ fontWeight: 800, fontSize: 16 }}>灵感启迪 · Idea Mentor</div>
+              <div style={{ fontWeight: 800, fontSize: 16 }}>灵感启迪 · 主流程工作台</div>
               <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                已挂载 Skill：<code>idea-discovery-mentor</code>
-                {isThinking ? ' · 正在多维挖掘与检索参考...' : ' · 可随时收敛保存为 Idea'}
+                通用启发性 Agent：<code>idea_mentor_agent</code> · 支持查询/读写工具与异步解析
+                {parseJobsRunning
+                  ? ' · 正在后台解析文件/链接...'
+                  : isThinking
+                    ? ' · 正在检索思考与追问...'
+                    : ' · 可随时追问或保存为 Idea'}
               </div>
             </div>
           ) : null}
@@ -432,9 +547,22 @@ export function IdeaIncubatorPage() {
 
         {hasStarted ? (
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button className="wp-btn wp-btn-sm" onClick={navigateSessions} title="检索与切换历史会话">
+              <History size={12} /> 历史会话
+            </button>
             <button className="wp-btn wp-btn-sm" onClick={navigateRuntime} title="前往 AI 运行时中心优化 Skill 提示词">
               <SlidersHorizontal size={12} /> 优化 Skill
             </button>
+            {parseJobs.length > 0 && !sessionDetail?.session.taskId ? (
+              <button
+                className="wp-btn wp-btn-sm"
+                disabled={confirmTempIdeaMut.isPending || parseJobsRunning}
+                onClick={() => confirmTempIdeaMut.mutate()}
+                title="将临时空间解析内容直接迁入新建 Idea"
+              >
+                <FolderOpen size={12} /> 确认生成 Idea (迁入解析文件)
+              </button>
+            ) : null}
             <button className="wp-btn wp-btn-pine wp-btn-sm" onClick={openSaveForm}>
               <BookmarkCheck size={13} /> 总结并保存为 Idea
             </button>
@@ -457,9 +585,79 @@ export function IdeaIncubatorPage() {
             marginBottom: 18,
           }}
         >
+          {/* Live Async Parse Jobs Status Bar */}
+          {parseJobs.length > 0 ? (
+            <div
+              className="wp-card"
+              style={{
+                padding: '10px 14px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                background: 'rgba(255, 255, 255, 0.92)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+                <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {parseJobsRunning ? <Loader2 size={13} className="wp-spin" /> : <FolderOpen size={13} />}
+                  异步内容解析任务 ({parseJobs.length})
+                </strong>
+                <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                  {sessionDetail?.session.taskId
+                    ? `📌 已绑定 Idea 任务空间`
+                    : `📁 暂存于临时空间 ${sessionDetail?.sessionSpacePath || '.session_space'}（未进素材库）`}
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {parseJobs.map((j) => (
+                  <div
+                    key={j.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '6px 10px',
+                      borderRadius: 10,
+                      background: 'rgba(15, 23, 42, 0.03)',
+                      fontSize: 12,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <span
+                        className={`wp-badge ${
+                          j.status === 'completed'
+                            ? 'wp-badge-pine'
+                            : j.status === 'failed'
+                              ? 'wp-badge-danger'
+                              : 'wp-badge-cobalt'
+                        }`}
+                      >
+                        {j.status} {j.progress}%
+                      </span>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {j.sourceLabel || j.sourceType || j.jobType}
+                      </span>
+                    </div>
+                    {j.resultDocumentPath ? (
+                      <code style={{ fontSize: 11, color: '#0d7a4f', flexShrink: 0 }}>
+                        {j.resultDocumentPath.split('/').slice(-2).join('/')}
+                      </code>
+                    ) : j.errorMessage ? (
+                      <span style={{ fontSize: 11, color: '#dc2626', flexShrink: 0 }}>{j.errorMessage}</span>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           {messages.map((m) => {
             const isUser = m.role === 'user';
             if (m.role === 'system') return null;
+            const toolsUsed = Array.isArray((m.metaJson as any)?.toolsUsed)
+              ? ((m.metaJson as any).toolsUsed as string[])
+              : [];
             return (
               <div
                 key={m.id}
@@ -477,7 +675,18 @@ export function IdeaIncubatorPage() {
                 {isUser ? (
                   <div style={{ fontSize: 13.5, whiteSpace: 'pre-wrap' }}>{m.content}</div>
                 ) : (
-                  <MarkdownBlock content={m.content} />
+                  <>
+                    {toolsUsed.length > 0 ? (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
+                        {toolsUsed.map((t, idx) => (
+                          <span key={idx} className="wp-badge wp-badge-cobalt" style={{ fontSize: 10.5 }}>
+                            <Wrench size={10} /> {t}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                    <MarkdownBlock content={m.content} />
+                  </>
                 )}
               </div>
             );
@@ -725,33 +934,116 @@ export function IdeaIncubatorPage() {
         </div>
       ) : null}
 
-      {/* Centered Minimal Input Pill */}
-      <div className="wp-incubator-pill">
-        <textarea
-          rows={hasStarted ? 2 : 2}
-          placeholder={
-            hasStarted
-              ? '继续补充你的想法、追问细节，或告诉我预计何时开始处理...'
-              : '输入你的一个 Idea，例如：我想做一个每周六晚上定期导入支付宝和微信账单的计划...'
-          }
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && input.trim()) {
-              e.preventDefault();
-              sendMut.mutate(undefined);
-            }
+      {/* Centered Minimal Input Pill (supports files + links + drag/paste) */}
+      <div
+        style={{ width: '100%', maxWidth: 760, display: 'flex', flexDirection: 'column', gap: 8 }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files);
+        }}
+      >
+        {pendingFiles.length > 0 || hasUrlInInput ? (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 6px' }}>
+            {hasUrlInInput ? (
+              <span className="wp-badge wp-badge-cobalt" style={{ fontSize: 11.5 }}>
+                <Link2 size={11} /> 已识别链接：发送后将自动创建后台解析任务
+              </span>
+            ) : null}
+            {pendingFiles.map((f, idx) => {
+              const isImg = f.type.startsWith('image/');
+              const isVid = f.type.startsWith('video/');
+              return (
+                <span
+                  key={`${f.name}_${idx}`}
+                  className="wp-badge wp-badge-pine"
+                  style={{ fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  {isImg ? <ImageIcon size={11} /> : isVid ? <Film size={11} /> : <FileText size={11} />}
+                  {f.name} ({formatBytes(f.size)})
+                  <button
+                    type="button"
+                    onClick={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      cursor: 'pointer',
+                      padding: 0,
+                      lineHeight: 1,
+                      color: 'inherit',
+                    }}
+                    title="移除附件"
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        ) : null}
+
+        <div
+          className="wp-incubator-pill"
+          style={{
+            outline: dragOver ? '2px dashed #10a368' : undefined,
           }}
-        />
-        <button
-          className="wp-btn wp-btn-pine"
-          style={{ width: 42, height: 42, padding: 0, borderRadius: '50%', flexShrink: 0 }}
-          disabled={!input.trim() || sendMut.isPending}
-          onClick={() => sendMut.mutate(undefined)}
-          title="发送（Enter）"
         >
-          <Send size={16} />
-        </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/*,video/*,audio/*,.pdf,.md,.txt,.csv,.json"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              if (e.target.files) addFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            className="wp-btn wp-btn-sm"
+            style={{ width: 38, height: 38, padding: 0, borderRadius: '50%', flexShrink: 0 }}
+            onClick={() => fileInputRef.current?.click()}
+            title="上传照片、视频、音频或文档"
+          >
+            <Paperclip size={15} />
+          </button>
+          <textarea
+            rows={2}
+            placeholder={
+              hasStarted
+                ? '继续回答追问、补充要求，或直接拖入照片/视频/粘贴链接...'
+                : '输入你的想法、粘贴视频/网页链接，或拖入照片/视频文件开始探索...'
+            }
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onPaste={(e) => {
+              if (e.clipboardData.files?.length) {
+                addFiles(e.clipboardData.files);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && (input.trim() || pendingFiles.length > 0)) {
+                e.preventDefault();
+                sendMut.mutate(undefined);
+              }
+            }}
+          />
+          <button
+            className="wp-btn wp-btn-pine"
+            style={{ width: 42, height: 42, padding: 0, borderRadius: '50%', flexShrink: 0 }}
+            disabled={(!input.trim() && pendingFiles.length === 0) || sendMut.isPending}
+            onClick={() => sendMut.mutate(undefined)}
+            title="发送（Enter）"
+          >
+            <Send size={16} />
+          </button>
+        </div>
       </div>
     </div>
   );

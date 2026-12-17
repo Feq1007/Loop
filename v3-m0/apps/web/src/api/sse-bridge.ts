@@ -237,6 +237,7 @@ export function startSseBridge(queryClient: QueryClient): () => void {
     es.addEventListener('session.message', (e) => {
       const data = parsePayload((e as MessageEvent).data);
       void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['session-history'] });
       if (data.sessionId) {
         void queryClient.invalidateQueries({ queryKey: ['session', data.sessionId] });
       }
