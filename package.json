@@ -10,6 +10,7 @@
   "scripts": {
     "build:shared": "npm --prefix packages/shared run build",
     "dev:server": "npm --prefix apps/server run dev",
+    "dev:web": "python -m http.server 8766 --bind 127.0.0.1 --directory apps/web",
     "build:server": "npm --prefix apps/server run build",
     "test:server": "npm --prefix apps/server run test",
     "check:server": "npm --prefix apps/server run build",

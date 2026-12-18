@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 echo ======================================================
-echo   WorkPlatform v3.5 - Starting Dual Process
+echo   WorkPlatform v3.5 - Starting Core + Worker + Loop UI
 echo ======================================================
 
 if not exist ".env" (
@@ -17,10 +17,12 @@ if not defined WORKPLATFORM_INTERNAL_SECRET (
 start "WorkPlatform TS Core (3891)" cmd /k "cd apps\server && npm run dev"
 timeout /t 2 >nul
 start "WorkPlatform Python AI Worker (8001)" cmd /k "cd apps\ai-worker && python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload"
+start "WorkPlatform Loop UI (8766)" cmd /k "npm run dev:web"
 
 echo.
 echo [Ready]
-echo   Web Test Console : http://127.0.0.1:3891
+echo   Loop UI          : http://127.0.0.1:8766
+echo   Core Legacy UI   : http://127.0.0.1:3891
 echo   MCP Endpoint     : http://127.0.0.1:3891/mcp
 echo   Python AI Worker : http://127.0.0.1:8001/health
 echo.

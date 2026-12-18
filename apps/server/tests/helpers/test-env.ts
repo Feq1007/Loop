@@ -50,7 +50,7 @@ export function createIsolatedTestEnv(prefix = 'workplatform-test-'): IsolatedTe
   process.env.WORKPLATFORM_INTERNAL_SECRET = 'test-internal-secret';
   process.env.WORKPLATFORM_CAP_TOKEN_SECRET = 'test-cap-token-secret';
   process.env.WORKPLATFORM_AUTH_TOKEN = '';
-  process.env.ALLOWED_ORIGINS = 'http://127.0.0.1:5173';
+  process.env.ALLOWED_ORIGINS = 'http://127.0.0.1:5173,http://127.0.0.1:8766';
   process.env.LLM_MODE = 'mock';
   delete process.env.ENABLE_MOCK_EXECUTOR;
 

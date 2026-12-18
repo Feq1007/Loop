@@ -8,8 +8,8 @@
 
 - 主线分支：`refactor/v3.5-unified`
 - 重构前快照：`backup/pre-phase0-20261218`（只读回溯）
-- 当前里程碑：`Phase 0`（止血、清仓与工程铁笼）已完成；后续阶段见 [需求文档.md](<docs/需求文档.md>)
-- 现行技术底座：TypeScript Core（Fastify + Drizzle + SQLite WAL）+ Python AI Worker（FastAPI + LangGraph）+ React 19 Web SPA（Phase 2 迁回 `apps/web`）
+- 当前里程碑：`Phase 0`（止血、清仓与工程铁笼）已完成并通过二次复核；重构长期目标见 [重构总计划](<docs/refactor/refactoring_master_plan.md>)，第一阶段执行规格见 [Phase 0 执行规格](<docs/refactor/phase0_spec.md>)
+- 现行技术底座：TypeScript Core（Fastify + Drizzle + SQLite WAL）+ Python AI Worker（FastAPI + LangGraph）+ 当前 Loop 静态前端（目标 Phase 2 迁入 React 19 Web SPA）
 
 > 设计规范与需求规则的唯一入口见文末「文档」；禁止从 `docs/archive/` 或 `legacy/` 读取旧实现作为现行依据。
 
@@ -44,7 +44,7 @@
 
    若 npm 默认源不可达，可显式使用可用源，例如 `npm install --registry=https://registry.npmjs.org`。
 
-3. 启动（开两个终端）：
+3. 启动（开三个终端）：
 
    ```bash
    # TS Core，默认 http://127.0.0.1:3891
@@ -53,15 +53,19 @@
    # Python AI Worker，默认 http://127.0.0.1:8001
    cd apps/ai-worker
    .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8001
+
+   # 当前 Loop 静态前端，默认 http://127.0.0.1:8766
+   npm run dev:web
    ```
 
-   Windows 也可使用根目录的 [`start-dev.bat`](<start-dev.bat>)（Linux/macOS：`start-dev.sh`）。
+   Windows 也可使用根目录的 [`start-dev.bat`](<start-dev.bat>)（Linux/macOS：`start-dev.sh`）；脚本会同时启动 Core、Worker 与 Loop 静态前端。
 
-4. 健康检查：
+4. 健康检查与页面：
 
    - Core：`GET http://127.0.0.1:3891/api/v1/health`
    - Worker：`GET http://127.0.0.1:8001/health`
-   - 页面：Core 会直接托管构建后的 Web 产物（`apps/web/dist`）；未构建时提供内置联调页面。
+   - Loop 前端：`http://127.0.0.1:8766`（由 `npm run dev:web` 提供；`apps/web` 当前仍为 Phase 0 保留的静态原型）
+   - Core 根路径 `http://127.0.0.1:3891`：未发现构建后的 `apps/web/dist` 时提供旧 M1-B 联调页面
 
 ## 目录职责
 
@@ -69,7 +73,7 @@
 |---|---|
 | `apps/server/` | TypeScript Core：Fastify API、Drizzle/SQLite、Outbox、Agent Runtime 调度、MCP、SSE、测试 |
 | `apps/ai-worker/` | Python AI Worker：FastAPI、LangGraph 统一运行时、内容解析（yt-dlp/ffmpeg/ASR/OCR） |
-| `apps/web/` | React 19 + TypeScript Web SPA（Phase 2 从 `legacy/v3-web-spa` 迁回） |
+| `apps/web/` | 当前为 Loop 静态前端（`npm run dev:web`，8766）；目标 Phase 2 从 `legacy/v3-web-spa` 迁回 React 19 + TypeScript Web SPA |
 | `apps/mobile/` | Expo 移动端（冻结，Phase 5 对齐） |
 | `packages/shared/` | 前后端共享契约：错误码、状态枚举、插件 Manifest Zod Schema |
 | `plugins/` | Hub & Spoke 流程插件（dev-studio / reading / video-studio / wealth-ledger） |
@@ -98,6 +102,9 @@ npm run verify
 
 ## 文档
 
+- [`docs/refactor/refactoring_master_plan.md`](<docs/refactor/refactoring_master_plan.md>) — 重构总计划（目标、架构收敛与阶段路线）
+- [`docs/refactor/phase0_spec.md`](<docs/refactor/phase0_spec.md>) — Phase 0 / 第一阶段执行规格（原始文档原样入库）
+- [`docs/refactor/phase0_review_20261219.md`](<docs/refactor/phase0_review_20261219.md>) — Phase 0 二次复核报告
 - [`docs/需求文档.md`](<docs/需求文档.md>) — 唯一需求台账（所有新需求必须先登记）
 - [`docs/WorkPlatform AI v3.0 完整架构与实施方案.md`](<docs/WorkPlatform AI v3.0 完整架构与实施方案.md>) — 基础工程参考
 - [`docs/DESIGN_SYSTEM.md`](<docs/DESIGN_SYSTEM.md>) — 唯一 UI/交互规范

@@ -128,6 +128,11 @@ if (fs.existsSync(envExample)) {
 const serverFiles = walk(path.join(ROOT, 'apps', 'server', 'src'), {
   extensions: ['.ts', '.mts', '.cts', '.mjs', '.js'],
 });
+// 现行 Loop 静态前端也属于生产源码范围；Phase 2 删除静态原型前同样受红线约束。
+const webSourceFiles = walk(path.join(ROOT, 'apps', 'web', 'js'), {
+  extensions: ['.js', '.mjs'],
+});
+const policyFiles = [...serverFiles, ...webSourceFiles];
 
 // 3. 生产源码不得注册假适配器
 failures.push(
@@ -141,7 +146,7 @@ failures.push(
 failures.push(
   ...checkAllowlisted(
     'reqBodyAsAny',
-    findMatches('reqBodyAsAny', serverFiles, /\breq\.body\s+as\s+any\b/g)
+    findMatches('reqBodyAsAny', policyFiles, /\breq\.body\s+as\s+any\b/g)
   )
 );
 
@@ -149,7 +154,7 @@ failures.push(
 failures.push(
   ...checkAllowlisted(
     'verdictAccept',
-    findMatches('verdictAccept', serverFiles, /\bverdict\s*:\s*['"]accept['"]/g)
+    findMatches('verdictAccept', policyFiles, /\bverdict\s*:\s*['"]accept['"]/g)
   )
 );
 
@@ -157,7 +162,7 @@ failures.push(
 failures.push(
   ...checkAllowlisted(
     'corsReflection',
-    findMatches('corsReflection', serverFiles, /Access-Control-Allow-Origin[^\n]*\borigin\b/gi)
+    findMatches('corsReflection', policyFiles, /Access-Control-Allow-Origin[^\n]*\borigin\b/gi)
   )
 );
 
@@ -167,7 +172,7 @@ failures.push(
     'queryTokenAuth',
     findMatches(
       'queryTokenAuth',
-      serverFiles,
+      policyFiles,
       /\bqueryToken\b|[?&]token=|req\.query[^\n]*\btoken\b/g
     )
   )

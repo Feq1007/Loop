@@ -195,6 +195,34 @@ describe('Phase 0 HTTP security', () => {
     expect(ok.statusCode).toBe(200);
   });
 
+  it('keeps the Loop static frontend origin and preflight headers working', async () => {
+    const allowed = await app!.inject({
+      method: 'OPTIONS',
+      url: '/api/v1/loop/bootstrap',
+      headers: {
+        origin: 'http://127.0.0.1:8766',
+        'access-control-request-method': 'GET',
+        'access-control-request-headers': 'x-workspace-uid,content-type',
+      },
+    });
+    expect(allowed.statusCode).toBe(204);
+    expect(allowed.headers['access-control-allow-origin']).toBe('http://127.0.0.1:8766');
+    expect(String(allowed.headers['access-control-allow-headers']).toLowerCase()).toContain(
+      'x-workspace-uid'
+    );
+
+    const blocked = await app!.inject({
+      method: 'OPTIONS',
+      url: '/api/v1/loop/bootstrap',
+      headers: {
+        origin: 'http://evil.example',
+        'access-control-request-method': 'GET',
+      },
+    });
+    expect(blocked.statusCode).toBe(403);
+    expect(blocked.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
   it('requires auth for MCP endpoints', async () => {
     const noAuth = await app!.inject({ method: 'GET', url: '/mcp/tools' });
     expect(noAuth.statusCode).toBe(401);

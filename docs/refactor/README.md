@@ -1,0 +1,23 @@
+# 重构目标与第一阶段规格（官方入库）
+
+本目录保存从 Antigravity 原始计划原样复制的两份基线文档，作为 WorkPlatform v3.5 重构的官方目标与第一阶段（Phase 0）动作规格。
+
+- [`refactoring_master_plan.md`](refactoring_master_plan.md) — **重构总计划**：产品北极星、目标统一架构、防跑偏手段、阶段路线与已确认决策（长期目标）。
+- [`phase0_spec.md`](phase0_spec.md) — **Phase 0 / 第一阶段执行规格**：四个原子切片、P0 缺陷清单与 5 项 Exit Gate（第一阶段动作与验收基线）。
+- [`phase0_review_20261219.md`](phase0_review_20261219.md) — 2026-12-19 对 Phase 0 完成情况的二次复核报告（结论、逐项证据、修复项与残留项）。
+
+## 入库来源与完整性
+
+- 来源：`C:\Users\admin\.gemini\antigravity\brain\deb6baab-791f-4254-93cd-2069775fdd8b\refactoring_master_plan.md`、`phase0_spec.md`。
+- 入库日期：2026-12-19。
+- 两份文件按原样复制（未改写内容）；仓库根 `.gitattributes` 对这两份文件禁用换行转换，确保 checkout 后仍保持原字节。SHA-256：
+  - `refactoring_master_plan.md`：`0DB95FF474294B0739280FA51B36F46ADFC10B25EF1997661A473B0B0679EE4D`
+  - `phase0_spec.md`：`7E3BDA91717D16ACF213C6BF4F0C0BD33ADB5FF299274F498BA3D5812DAD9FBF`
+- 需要修订目标或阶段动作时，先登记 [`docs/需求文档.md`](../需求文档.md) 并在评审后另行更新；不要直接篡改这两份原始基线。
+
+## 当前执行状态
+
+- 主线：`refactor/v3.5-unified`；只读快照：`backup/pre-phase0-20261218`。
+- Phase 0：四个切片已分别提交，二次复核结论为 **PASS**（详见复核报告与 `REQ-20261218-01`、`REQ-20261219-01`）。
+- 第一阶段结束后，后续阶段按 `refactoring_master_plan.md` 的 Phase 1+ 推进；当前如出现新需求，必须先进入 `docs/需求文档.md`。
+- Phase 0 保留的 Loop 静态前端属于过渡实现（`apps/web`，端口 8766）；Phase 2 将按总计划迁入 React 19 Web SPA，不得在旧原型上新增功能。

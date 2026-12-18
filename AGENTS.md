@@ -10,7 +10,7 @@ WorkPlatform 是一个**本地优先、主动式的 AI 个人工作台**：任�
 
 - **TS Core**：`apps/server` — Fastify + Drizzle + SQLite WAL + Outbox/SSE + MCP；唯一业务 API 前缀 `/api/v1/*`，默认端口 `3891`。
 - **Python AI Worker**：`apps/ai-worker` — FastAPI + LangGraph 统一运行时与内容解析；默认端口 `8001`。
-- **Web SPA**：`apps/web` — React 19 + TypeScript + TanStack Query；Phase 2 从 `legacy/v3-web-spa` 迁回，不得在旧静态原型上继续加功能。
+- **Web（当前/目标）**：`apps/web` 当前保留 Loop 静态前端（Phase 0 不重写，`npm run dev:web` 在 `8766` 提供，不得在旧原型上继续加功能）；重构目标为 React 19 + TypeScript + TanStack Query，Phase 2 从 `legacy/v3-web-spa` 迁回。
 - **Shared Contracts**：`packages/shared` — 错误码、状态枚举、插件 Manifest 与未来请求/响应 Schema 的唯一来源；前后端不得绕过它私自造字段。
 - **Plugins**：`plugins/*` — Hub & Spoke 插件，必须通过严格 Manifest 校验并声明权限。
 - **Runtime Registry**：`runtime/agents`、`runtime/skills`、`runtime/teams` — 只允许被正式加载器消费的注册表文件，禁止测试垃圾。
@@ -68,8 +68,9 @@ WorkPlatform 是一个**本地优先、主动式的 AI 个人工作台**：任�
 ## 8. 文档权威顺序
 
 1. 本文件（工程宪法）
-2. [`docs/需求文档.md`](<docs/需求文档.md>)（唯一需求台账）
-3. [`docs/DESIGN_SYSTEM.md`](<docs/DESIGN_SYSTEM.md>)、[`docs/PRODUCT_V4.md`](<docs/PRODUCT_V4.md>)（UI/产品规范）
-4. [`docs/WorkPlatform AI v3.0 完整架构与实施方案.md`](<docs/WorkPlatform AI v3.0 完整架构与实施方案.md>)（基础工程参考）
-5. 代码与测试（实现事实）
-6. `docs/archive/`、`legacy/`（仅历史，不得作为现行依据）
+2. [`docs/refactor/refactoring_master_plan.md`](<docs/refactor/refactoring_master_plan.md>)（重构目标与阶段计划）、[`docs/refactor/phase0_spec.md`](<docs/refactor/phase0_spec.md>)（第一阶段/Phase 0 执行规格；原始文档原样入库）
+3. [`docs/需求文档.md`](<docs/需求文档.md>)（唯一需求台账）
+4. [`docs/DESIGN_SYSTEM.md`](<docs/DESIGN_SYSTEM.md>)、[`docs/PRODUCT_V4.md`](<docs/PRODUCT_V4.md>)（UI/产品规范）
+5. [`docs/WorkPlatform AI v3.0 完整架构与实施方案.md`](<docs/WorkPlatform AI v3.0 完整架构与实施方案.md>)（基础工程参考）
+6. 代码与测试（实现事实）
+7. `docs/archive/`、`legacy/`（仅历史，不得作为现行依据）

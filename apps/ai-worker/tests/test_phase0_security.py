@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import httpx
 
+from app.parse import runner as parse_runner
 from app.runtime import tools as runtime_tools
 from app.runtime.tools import RuntimeToolExecutor, _get_with_safe_redirects
 
@@ -193,6 +194,53 @@ class SsrfRedirectTests(unittest.IsolatedAsyncioTestCase):
             await _get_with_safe_redirects(client, "http://93.184.216.34/start")
         self.assertEqual(client.requested, ["http://93.184.216.34/start"])
         self.assertFalse(any("127.0.0.1" in url for url in client.requested))
+
+    async def test_parse_runner_redirect_blocks_loopback_before_download(self):
+        class FakeStreamResponse:
+            def __init__(self, url, location):
+                self.url = httpx.URL(url)
+                self.headers = {"location": location}
+                self.is_redirect = True
+                self.status_code = 302
+
+        class FakeStreamContext:
+            def __init__(self, response):
+                self.response = response
+
+            async def __aenter__(self):
+                return self.response
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        class FakeAsyncClient:
+            def __init__(self, **kwargs):
+                self.requested = []
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+            def stream(self, method, url):
+                self.requested.append(url)
+                return FakeStreamContext(
+                    FakeStreamResponse(url, "http://127.0.0.1:9/internal-secret")
+                )
+
+        fake_client = FakeAsyncClient()
+        with tempfile.TemporaryDirectory() as td, patch.object(
+            parse_runner.httpx, "AsyncClient", lambda **kwargs: fake_client
+        ):
+            with self.assertRaises(parse_runner.ParseJobError) as ctx:
+                await parse_runner._download_http_simple(
+                    "http://93.184.216.34/start",
+                    Path(td),
+                )
+        self.assertEqual(ctx.exception.code, "SSRF_BLOCKED")
+        self.assertEqual(fake_client.requested, ["http://93.184.216.34/start"])
+        self.assertFalse(any("127.0.0.1" in url for url in fake_client.requested))
 
 
 if __name__ == "__main__":

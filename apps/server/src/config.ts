@@ -35,8 +35,12 @@ function parseProjectionMode(val?: string): VaultProjectionMode {
 const defaultOrigins = [
   'http://127.0.0.1:3891',
   'http://127.0.0.1:5173',
+  'http://127.0.0.1:8765',
+  'http://127.0.0.1:8766',
   'http://localhost:3891',
   'http://localhost:5173',
+  'http://localhost:8765',
+  'http://localhost:8766',
 ];
 
 const parsedOrigins = (process.env.ALLOWED_ORIGINS || '')
@@ -109,8 +113,9 @@ export function corsHeadersForOrigin(origin?: string): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+    // X-Workspace-Uid 仅为兼容当前 Loop 静态前端；服务端已不再读取它修改 vaultRoot。
     'Access-Control-Allow-Headers':
-      'Content-Type,Authorization,Idempotency-Key,X-Capability-Token,X-Internal-Secret',
+      'Content-Type,Authorization,Idempotency-Key,X-Capability-Token,X-Internal-Secret,X-Workspace-Uid',
     Vary: 'Origin',
   };
 }
