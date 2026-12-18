@@ -1,4 +1,5 @@
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 
@@ -6,6 +7,19 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(__dirname, '../../..');
 
 dotenv.config({ path: path.join(REPO_ROOT, '.env') });
+
+/**
+ * 读取共享密钥；未配置时生成进程内随机 32B secret 并回填到 env，
+ * 让同进程派生的子进程（以及测试）可通过环境变量拿到同一值。
+ * 独立启动的 Python Worker 必须通过 .env / 启动环境共享同一个值。
+ */
+function resolveProcessSecret(envName: string): string {
+  const configured = process.env[envName]?.trim();
+  if (configured) return configured;
+  const generated = crypto.randomBytes(32).toString('hex');
+  process.env[envName] = generated;
+  return generated;
+}
 
 function resolveFromRoot(p: string): string {
   return path.isAbsolute(p) ? p : path.resolve(REPO_ROOT, p);
@@ -19,16 +33,10 @@ function parseProjectionMode(val?: string): VaultProjectionMode {
 }
 
 const defaultOrigins = [
-  'http://127.0.0.1:3890',
   'http://127.0.0.1:3891',
   'http://127.0.0.1:5173',
-  'http://127.0.0.1:8765',
-  'http://127.0.0.1:8766',
-  'http://localhost:3890',
   'http://localhost:3891',
   'http://localhost:5173',
-  'http://localhost:8765',
-  'http://localhost:8766',
 ];
 
 const parsedOrigins = (process.env.ALLOWED_ORIGINS || '')
@@ -40,6 +48,8 @@ export const config = {
   host: process.env.SERVER_HOST || '127.0.0.1',
   port: Number(process.env.SERVER_PORT || 3891),
   authToken: process.env.WORKPLATFORM_AUTH_TOKEN || '',
+  internalSecret: resolveProcessSecret('WORKPLATFORM_INTERNAL_SECRET'),
+  capabilityTokenSecret: resolveProcessSecret('WORKPLATFORM_CAP_TOKEN_SECRET'),
   allowedOrigins: parsedOrigins.length > 0 ? parsedOrigins : defaultOrigins,
   dbPath: resolveFromRoot(process.env.WORKBENCH_DB_PATH || './data/workbench.db'),
   vaultRoot: resolveFromRoot(process.env.VAULT_ROOT || './vault_sandbox'),
@@ -77,6 +87,27 @@ export const ASSET_CATEGORIES = [
 export function isInsideDir(baseDir: string, targetPath: string): boolean {
   const rel = path.relative(path.resolve(baseDir), path.resolve(targetPath));
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/** 只接受显式白名单 Origin；不再默认信任 *.ts.net 或任意来源。 */
+export function isOriginAllowed(origin?: string): boolean {
+  if (!origin) return false;
+  return config.allowedOrigins.includes(origin);
+}
+
+/**
+ * 生成集中式 CORS 响应头。只有 isOriginAllowed 校验通过的 Origin 才会被回显；
+ * 不启用 Access-Control-Allow-Credentials（本系统使用 Authorization 头而非 Cookie）。
+ */
+export function corsHeadersForOrigin(origin?: string): Record<string, string> {
+  if (!origin || !isOriginAllowed(origin)) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+    'Access-Control-Allow-Headers':
+      'Content-Type,Authorization,Idempotency-Key,X-Capability-Token,X-Internal-Secret',
+    Vary: 'Origin',
+  };
 }
 
 export function sanitizeFolderPart(input: string): string {

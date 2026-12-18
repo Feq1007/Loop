@@ -18,7 +18,9 @@ export type ProposalOperation =
   | 'task.update_fields'
   | 'idea.crystallize'
   | 'task.promote'
-  | 'memory.confirm';
+  | 'memory.confirm'
+  // Phase 0 安全止血：未映射的 R2/R3 写工具一律以通用提案挂起，等待人工审批。
+  | 'mcp_tool_call';
 
 export type ProposalRiskLevel = 'R1' | 'R2' | 'R3';
 

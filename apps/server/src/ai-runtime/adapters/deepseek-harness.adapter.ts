@@ -33,6 +33,9 @@ interface DeepSeekSession {
   summaryPayload?: Record<string, any>;
   summaryText?: string;
   startedMs: number;
+  finishedMs?: number;
+  timedOut?: boolean;
+  timeoutHandle?: NodeJS.Timeout;
   result?: ExecutionResult;
 }
 
@@ -85,18 +88,104 @@ export class DeepSeekCodingHarnessAdapter implements ExecutionAdapter {
     }
     const exists = fs.existsSync(DEFAULT_HARNESS_SCRIPT);
     const hasKey = Boolean(process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY);
+    const allowMock = process.env.ALLOW_HARNESS_MOCK === '1';
+    const healthy = exists && (hasKey || allowMock);
     return {
-      healthy: exists,
+      healthy,
       latencyMs: 3,
-      detail: exists
-        ? hasKey
+      detail: !exists
+        ? 'Harness script missing'
+        : hasKey
           ? `DeepSeek Harness CLI ready (${process.env.OPENAI_MODEL || 'deepseek-chat'})`
-          : 'DeepSeek Harness CLI ready (sandbox mode)'
-        : 'Harness script missing',
+          : allowMock
+            ? 'DeepSeek Harness CLI ready (explicit test mock mode)'
+            : 'DEEPSEEK_API_KEY_REQUIRED',
     };
   }
 
+  private pruneSessions(): void {
+    const ttlMs = Number(process.env.DEEPSEEK_HARNESS_SESSION_TTL_MS) || 10 * 60_000;
+    const maxSessions = Number(process.env.DEEPSEEK_HARNESS_MAX_SESSIONS) || 100;
+    const now = Date.now();
+    for (const [runId, session] of this.sessions) {
+      if (session.state === 'running' || session.state === 'paused' || session.state === 'waiting_approval') {
+        continue;
+      }
+      if (!session.finishedMs) session.finishedMs = now;
+      if (now - session.finishedMs > ttlMs) {
+        this.sessions.delete(runId);
+      }
+    }
+    if (this.sessions.size <= maxSessions) return;
+    const finished = [...this.sessions.entries()]
+      .filter(([, session]) => session.state !== 'running' && session.state !== 'paused')
+      .sort((a, b) => a[1].startedMs - b[1].startedMs);
+    for (const [runId] of finished) {
+      if (this.sessions.size <= maxSessions) break;
+      this.sessions.delete(runId);
+    }
+  }
+
+  private handleTimeout(session: DeepSeekSession, timeoutMs: number): void {
+    if (session.state !== 'running' || session.timedOut) return;
+    session.timedOut = true;
+    session.state = 'failed';
+    session.finishedMs = Date.now();
+    const child = session.child;
+    if (child && !child.killed) {
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+      const killTimer = setTimeout(() => {
+        try {
+          if (!child.killed) child.kill('SIGKILL');
+        } catch {
+          // ignore
+        }
+      }, 2000);
+      killTimer.unref?.();
+    }
+    const durationMs = Math.max(1, Date.now() - session.startedMs);
+    session.result = {
+      status: 'failed',
+      summary: `[DeepSeekCodingHarness] Timed out after ${timeoutMs}ms`,
+      structuredOutput: {
+        executorId: this.id,
+        workspaceDir: session.workspaceDir,
+        timedOut: true,
+      },
+      artifacts: [],
+      evidence: [
+        {
+          type: 'deepseek_harness_trace',
+          ref: session.handle.externalRefId,
+          summary: `DeepSeek Coding Harness timed out after ${timeoutMs}ms`,
+        },
+      ],
+      proposedChanges: [],
+      usage: {
+        promptTokens: 0,
+        completionTokens: 0,
+        estimatedCost: 0,
+        stepsUsed: session.events.length,
+        durationMs,
+      },
+      error: {
+        code: 'DEEPSEEK_HARNESS_TIMEOUT',
+        message: `Execution exceeded maxRuntimeMs=${timeoutMs}`,
+        retryable: false,
+      },
+    };
+    this.pushEvent(session, 'run.timeout', `DeepSeek Coding Harness timed out after ${timeoutMs}ms`, {
+      timeoutMs,
+    });
+    this.completeHook?.(session.input.runId, session.result);
+  }
+
   async start(input: ExecutionInput): Promise<ExecutionHandle> {
+    this.pruneSessions();
     const existing = this.sessions.get(input.runId);
     if (existing) return existing.handle;
 
@@ -147,6 +236,7 @@ export class DeepSeekCodingHarnessAdapter implements ExecutionAdapter {
         'https://api.deepseek.com/v1',
       DEEPSEEK_MODEL: process.env.DEEPSEEK_MODEL || process.env.OPENAI_MODEL || 'deepseek-chat',
       LLM_MODE: process.env.LLM_MODE || 'real',
+      ...(process.env.ALLOW_HARNESS_MOCK ? { ALLOW_HARNESS_MOCK: process.env.ALLOW_HARNESS_MOCK } : {}),
     };
 
     const customCmd = process.env.DEEPSEEK_HARNESS_CMD;
@@ -175,6 +265,14 @@ export class DeepSeekCodingHarnessAdapter implements ExecutionAdapter {
       startedMs: Date.now(),
     };
     this.sessions.set(input.runId, session);
+
+    const envMaxRuntime = Number(process.env.DEEPSEEK_HARNESS_MAX_RUNTIME_MS);
+    const policyMaxRuntime = Math.max(1, Number(input.snapshot.executionPolicy?.timeoutSeconds || 300)) * 1000;
+    const timeoutMs =
+      Number.isFinite(envMaxRuntime) && envMaxRuntime > 0 ? envMaxRuntime : policyMaxRuntime;
+    const timeoutHandle = setTimeout(() => this.handleTimeout(session, timeoutMs), timeoutMs);
+    timeoutHandle.unref?.();
+    session.timeoutHandle = timeoutHandle;
 
     let stdoutBuf = '';
     child.stdout?.on('data', (chunk: Buffer) => {
@@ -212,10 +310,12 @@ export class DeepSeekCodingHarnessAdapter implements ExecutionAdapter {
     });
 
     child.on('close', (code) => {
-      if (session.state === 'cancelled') return;
+      if (session.state === 'cancelled' || session.timedOut) return;
+      if (session.timeoutHandle) clearTimeout(session.timeoutHandle);
       const durationMs = Math.max(1, Date.now() - session.startedMs);
       const ok = code === 0;
       session.state = ok ? 'completed' : 'failed';
+      session.finishedMs = Date.now();
 
       const fileList = Array.isArray(session.summaryPayload?.artifacts)
         ? (session.summaryPayload!.artifacts as string[])
@@ -271,6 +371,7 @@ export class DeepSeekCodingHarnessAdapter implements ExecutionAdapter {
       };
 
       this.completeHook?.(input.runId, session.result);
+      this.pruneSessions();
     });
 
     return handle;
@@ -287,7 +388,9 @@ export class DeepSeekCodingHarnessAdapter implements ExecutionAdapter {
   async cancel(handle: ExecutionHandle): Promise<void> {
     const session = this.sessions.get(handle.runId);
     if (!session) return;
+    if (session.timeoutHandle) clearTimeout(session.timeoutHandle);
     session.state = 'cancelled';
+    session.finishedMs = Date.now();
     if (session.child && !session.child.killed) {
       try {
         session.child.kill('SIGTERM');

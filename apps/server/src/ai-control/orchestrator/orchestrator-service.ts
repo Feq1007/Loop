@@ -118,20 +118,6 @@ function ensureAdapterHooks() {
     });
   };
 
-  executorRegistry.mockExternalAdapter.setCallbacks({
-    onEvent: makeOnEvent(executorRegistry.mockExternalAdapter.id),
-    onComplete: (runId: string, res: ExecutionResult) => {
-      finalizeOrchestratedRun(runId, res);
-    },
-  });
-
-  executorRegistry.localProcessAdapter.setCallbacks({
-    onEvent: makeOnEvent(executorRegistry.localProcessAdapter.id),
-    onComplete: (runId: string, res: ExecutionResult) => {
-      finalizeOrchestratedRun(runId, res);
-    },
-  });
-
   executorRegistry.deepseekHarnessAdapter.setCallbacks({
     onEvent: makeOnEvent(executorRegistry.deepseekHarnessAdapter.id),
     onComplete: (runId: string, res: ExecutionResult) => {

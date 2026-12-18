@@ -1,7 +1,5 @@
 import type { ExecutionAdapter, ExecutorCapabilities } from './execution-adapter.js';
 import { PythonBuiltinAdapter } from './python-builtin.adapter.js';
-import { MockExternalAdapter } from './mock-external.adapter.js';
-import { LocalProcessHarnessAdapter } from './local-process.adapter.js';
 import { DeepSeekCodingHarnessAdapter } from './deepseek-harness.adapter.js';
 
 export interface ExecutorRuntimeMetrics {
@@ -26,18 +24,14 @@ class ExecutorRegistry {
   private metrics = new Map<string, ExecutorRuntimeMetrics>();
 
   readonly builtinAdapter: PythonBuiltinAdapter;
-  readonly mockExternalAdapter: MockExternalAdapter;
-  readonly localProcessAdapter: LocalProcessHarnessAdapter;
   readonly deepseekHarnessAdapter: DeepSeekCodingHarnessAdapter;
 
   constructor() {
+    // Phase 0：生产默认只注册真实执行器；Mock/LocalProcess 假适配器不再自动注册。
+    // 测试若需要它们，必须显式 import 并通过 register() 手动注入（且不得进入生产路径）。
     this.builtinAdapter = new PythonBuiltinAdapter();
-    this.mockExternalAdapter = new MockExternalAdapter();
-    this.localProcessAdapter = new LocalProcessHarnessAdapter();
     this.deepseekHarnessAdapter = new DeepSeekCodingHarnessAdapter();
     this.register(this.builtinAdapter);
-    this.register(this.mockExternalAdapter);
-    this.register(this.localProcessAdapter);
     this.register(this.deepseekHarnessAdapter);
   }
 

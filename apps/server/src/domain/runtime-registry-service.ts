@@ -950,6 +950,10 @@ export function upsertCustomTool(input: {
   if (!SAFE_TOOL_NAME_RE.test(name)) {
     throw new Error('INVALID_TOOL_NAME: must start with letter and contain only letters/digits/._-');
   }
+  // Phase 0：shell_template 属 R1 宿主机命令执行面，禁止通过任何入口注册；旧记录也不得执行。
+  if (input.toolType === 'shell_template') {
+    throw new Error('SHELL_TEMPLATE_DISABLED');
+  }
   const ts = nowIso();
   const existing = db.select().from(customTools).where(eq(customTools.name, name)).get();
 

@@ -146,6 +146,7 @@ import {
 } from '../domain/growth-assessment-service.js';
 import { sseBus, broadcastSse } from '../domain/events.js';
 import { CATEGORY_MAP, config, isInsideDir } from '../config.js';
+import { resolveMcpAuth } from '../http-auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_HTML = path.resolve(__dirname, '../../public/index.html');
@@ -592,10 +593,15 @@ export async function registerRoutes(app: FastifyInstance) {
   });
 
   // --- 存量目录无损扫描与导入接口 ---
-  app.post('/api/v1/migration/scan', async (req) => {
+  app.post('/api/v1/migration/scan', async (req, reply) => {
     const body = (req.body || {}) as { vaultRoot?: string; dryRun?: boolean; only?: string };
+    if (typeof body.vaultRoot === 'string' && body.vaultRoot.trim()) {
+      return reply.code(403).send({
+        error: 'MIGRATION_SCAN_VAULT_ROOT_FORBIDDEN',
+        message: 'REST migration/scan 不接收自定义 vaultRoot；如需迁移请使用受控 CLI（npm run migrate:legacy）。',
+      });
+    }
     const report = runLegacyMigration({
-      vaultRoot: body.vaultRoot,
       dryRun: body.dryRun ?? true,
       only: body.only,
     });
@@ -1086,6 +1092,11 @@ export async function registerRoutes(app: FastifyInstance) {
     if (!isInsideDir(config.vaultRoot, full) || !fs.existsSync(full)) {
       return reply.code(404).send({ error: 'FILE_NOT_FOUND' });
     }
+    const stat = fs.statSync(full);
+    if (!stat.isFile()) return reply.code(404).send({ error: 'FILE_NOT_FOUND' });
+    if (stat.size > 5 * 1024 * 1024) {
+      return reply.code(413).send({ error: 'FILE_TOO_LARGE', maxBytes: 5 * 1024 * 1024 });
+    }
     return { data: { relPath, content: fs.readFileSync(full, 'utf-8') } };
   });
 
@@ -1216,8 +1227,12 @@ export async function registerRoutes(app: FastifyInstance) {
     data: listAllRuntimeTools(listMcpTools()),
   }));
   app.post('/api/v1/runtime/tools', async (req, reply) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    if (body.toolType === 'shell_template') {
+      return reply.code(403).send({ error: 'SHELL_TEMPLATE_DISABLED' });
+    }
     try {
-      return { data: upsertCustomTool(req.body as any) };
+      return { data: upsertCustomTool(body as unknown as Parameters<typeof upsertCustomTool>[0]) };
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1676,38 +1691,75 @@ export async function registerRoutes(app: FastifyInstance) {
     return { data };
   });
 
-  // --- Workbench MCP Server ---
-  app.get('/mcp/tools', async () => ({ tools: listMcpTools() }));
+  // --- Workbench MCP Server（必须携带内部密钥或合法 CapabilityToken） ---
+  app.get('/mcp/tools', async (req, reply) => {
+    if (!resolveMcpAuth(req.headers)) return reply.code(401).send({ error: 'UNAUTHORIZED' });
+    return { tools: listMcpTools() };
+  });
 
-  app.get('/mcp/resources', async (req) => {
+  app.get('/mcp/resources', async (req, reply) => {
+    if (!resolveMcpAuth(req.headers)) return reply.code(401).send({ error: 'UNAUTHORIZED' });
     const { uri } = req.query as { uri: string };
     return { ok: true, uri, data: readMcpResource(uri) };
   });
 
   app.post('/mcp/tools/:name', async (req, reply) => {
     const { name } = req.params as { name: string };
-    const capHeader = req.headers['x-capability-token'];
-    if (capHeader) {
-      const check = verifyCapabilityToken(String(capHeader), name);
-      if (!check.valid) {
-        return reply.code(403).send({ ok: false, error: `CAPABILITY_TOKEN_DENIED: ${check.reason}` });
-      }
+    const auth = resolveMcpAuth(req.headers);
+    if (!auth) {
+      return reply.code(401).send({ ok: false, error: 'UNAUTHORIZED' });
+    }
+    if (auth.kind === 'capability') {
+      // 带 CapabilityToken 的调用统一走 ToolGateway：只读白名单执行，写工具转 Proposal。
+      const res = await invokeViaToolGateway({
+        token: auth.token,
+        toolName: name,
+        args: (req.body || {}) as Record<string, unknown>,
+      });
+      return reply.code(res.httpStatus).send(res);
     }
     try {
-      const out = await invokeMcpTool(name, req.body || {});
+      const out = await invokeMcpTool(name, (req.body || {}) as Record<string, unknown>);
       return out;
     } catch (err) {
       return reply.code(400).send({ ok: false, error: (err as Error).message });
     }
   });
 
-  app.post('/mcp', async (req) => {
+  app.post('/mcp', async (req, reply) => {
+    const auth = resolveMcpAuth(req.headers);
+    if (!auth) {
+      return reply.code(401).send({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32001, message: 'UNAUTHORIZED' },
+      });
+    }
     const rpc = req.body as { id?: string | number; method: string; params?: any };
     try {
       if (rpc.method === 'tools/list') {
         return { jsonrpc: '2.0', id: rpc.id, result: { tools: listMcpTools() } };
       }
       if (rpc.method === 'tools/call') {
+        if (auth.kind === 'capability') {
+          const out = await invokeViaToolGateway({
+            token: auth.token,
+            toolName: rpc.params.name,
+            args: rpc.params.arguments || {},
+          });
+          if (!out.ok) {
+            return {
+              jsonrpc: '2.0',
+              id: rpc.id,
+              error: { code: out.httpStatus, message: out.error },
+            };
+          }
+          return {
+            jsonrpc: '2.0',
+            id: rpc.id,
+            result: { content: [{ type: 'text', text: JSON.stringify(out) }] },
+          };
+        }
         const res = await invokeMcpTool(rpc.params.name, rpc.params.arguments || {});
         return {
           jsonrpc: '2.0',

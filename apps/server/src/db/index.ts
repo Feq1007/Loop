@@ -275,7 +275,7 @@ export function initDatabase() {
 
     CREATE TABLE IF NOT EXISTS domain_events (
       id TEXT PRIMARY KEY,
-      aggregateType TEXT NOT NULL,
+      aggregate_type TEXT NOT NULL,
       aggregate_id TEXT NOT NULL,
       aggregate_version INTEGER NOT NULL,
       event_type TEXT NOT NULL,

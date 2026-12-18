@@ -9,6 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
 const workspaceDir = process.env.WORKPLATFORM_WORKSPACE_DIR || process.cwd();
@@ -27,13 +28,67 @@ function emit(type, summary, payload = {}) {
   process.stdout.write(`${JSON.stringify({ type, summary, payload })}\n`);
 }
 
+function nearestExistingPath(target) {
+  let current = target;
+  while (!fs.existsSync(current)) {
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return current;
+}
+
+/**
+ * 路径边界：path.relative + 尾分隔符 + realpath（含最近存在祖先）。
+ * 防止 `../workspace-evil` 同级前缀逃逸和符号链接逃逸。
+ */
 function safeWorkspacePath(relPath) {
   const clean = String(relPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
-  const full = path.resolve(workspaceDir, clean);
-  if (!full.startsWith(path.resolve(workspaceDir))) {
+  if (!clean || clean.includes('\0')) {
+    throw new Error(`PATH_OUTSIDE_SANDBOX: ${relPath}`);
+  }
+  const root = fs.realpathSync(workspaceDir);
+  const full = path.resolve(root, clean);
+  const rel = path.relative(root, full);
+  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    throw new Error(`PATH_OUTSIDE_SANDBOX: ${relPath}`);
+  }
+  const ancestor = nearestExistingPath(full);
+  const realAncestor = fs.realpathSync(ancestor);
+  const realRel = path.relative(root, realAncestor);
+  if (realRel === '..' || realRel.startsWith(`..${path.sep}`) || path.isAbsolute(realRel)) {
     throw new Error(`PATH_OUTSIDE_SANDBOX: ${relPath}`);
   }
   return full;
+}
+
+const SAFE_CHILD_ENV_KEYS = [
+  'PATH',
+  'Path',
+  'PATHEXT',
+  'SYSTEMROOT',
+  'SystemRoot',
+  'SYSTEMDRIVE',
+  'WINDIR',
+  'COMSPEC',
+  'TEMP',
+  'TMP',
+  'TMPDIR',
+  'HOME',
+  'USERPROFILE',
+  'LANG',
+  'LC_ALL',
+  'LC_CTYPE',
+  'NODE_ENV',
+];
+
+/** 测试子进程环境：只透传运行 Node 必需变量，绝不携带 LLM key / CapabilityToken / 内部密钥。 */
+function buildSafeChildEnv() {
+  const env = {};
+  for (const key of SAFE_CHILD_ENV_KEYS) {
+    if (process.env[key] !== undefined) env[key] = process.env[key];
+  }
+  return env;
 }
 
 async function callWorkbenchGateway(toolName, args = {}) {
@@ -62,7 +117,8 @@ function runLocalNodeTest(testFile) {
   const full = safeWorkspacePath(testFile);
   try {
     const stdout = execFileSync(process.execPath, ['--test', full], {
-      cwd: workspaceDir,
+      cwd: fs.realpathSync(workspaceDir),
+      env: buildSafeChildEnv(),
       encoding: 'utf8',
       timeout: 15000,
     });
@@ -310,7 +366,14 @@ async function runRealDeepSeekLoop() {
 }
 
 async function main() {
-  const useMock = Boolean(spec.metadata?.mockMode) || !apiKey || process.env.LLM_MODE === 'mock';
+  const allowHarnessMock = process.env.ALLOW_HARNESS_MOCK === '1';
+  if (!apiKey && !allowHarnessMock) {
+    emit('run.failed', 'DEEPSEEK_API_KEY_REQUIRED', { error: 'DEEPSEEK_API_KEY_REQUIRED' });
+    process.stderr.write('DEEPSEEK_API_KEY_REQUIRED\n');
+    process.exit(1);
+  }
+  const requestedMock = Boolean(spec.metadata?.mockMode) || process.env.LLM_MODE === 'mock';
+  const useMock = allowHarnessMock && (!apiKey || requestedMock);
   if (useMock) {
     await runDeterministicSandbox();
   } else {
@@ -318,8 +381,16 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  emit('run.failed', `DeepSeek Harness error: ${err.message}`, { error: err.message });
-  process.stderr.write(`${err.stack || err.message}\n`);
-  process.exit(1);
-});
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
+
+if (isMainModule) {
+  main().catch((err) => {
+    emit('run.failed', `DeepSeek Harness error: ${err.message}`, { error: err.message });
+    process.stderr.write(`${err.stack || err.message}\n`);
+    process.exit(1);
+  });
+}
+
+export { safeWorkspacePath, buildSafeChildEnv, runLocalNodeTest };

@@ -20,6 +20,29 @@ function runGit(args: string[], cwd: string): string {
 }
 
 /**
+ * 严格校验用户/系统传入的分支名，禁止以 '-' 开头和 git 非法字符，
+ * 防止 baseBranch/branchName 被当作 git 选项注入。
+ */
+function assertSafeBranchName(value: unknown, field: string): string {
+  const name = String(value ?? '').trim();
+  if (
+    !name ||
+    name.length > 120 ||
+    name.startsWith('-') ||
+    name.startsWith('.') ||
+    name.includes('..') ||
+    name.includes('//') ||
+    name.endsWith('/') ||
+    name.endsWith('.') ||
+    /[\s~^:?*\\\[\]]/.test(name) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name)
+  ) {
+    throw new Error(`INVALID_${field}: ${name || '(empty)'}`);
+  }
+  return name;
+}
+
+/**
  * 场景 3 · 第一步：为 05_开发计划 任务准备独立隔离沙箱（Git Worktree / 独立沙箱仓库）
  * 严格隔离红线：绝不直接在主干分支写代码，所有实验均在 VAULT_ROOT/<task.vaultPath>/sandbox_worktree 内进行。
  */
@@ -40,8 +63,11 @@ export function prepareDevSandbox(input: {
 
   const originRepoDir = path.join(taskDir, 'sandbox_origin');
   const worktreeDir = path.join(taskDir, 'sandbox_worktree');
-  const branchName = `feat/${sanitizeFolderPart(task.displayCode).toLowerCase()}`;
-  const baseBranch = input.baseBranch || 'main';
+  const branchName = assertSafeBranchName(
+    `feat/${sanitizeFolderPart(task.displayCode).toLowerCase()}`,
+    'BRANCH_NAME'
+  );
+  const baseBranch = assertSafeBranchName(input.baseBranch || 'main', 'BASE_BRANCH');
 
   fs.mkdirSync(originRepoDir, { recursive: true });
 
@@ -74,7 +100,7 @@ export function prepareDevSandbox(input: {
   }
 
   if (!fs.existsSync(worktreeDir)) {
-    runGit(['worktree', 'add', '-b', branchName, worktreeDir, baseBranch], originRepoDir);
+    runGit(['worktree', 'add', '-b', branchName, '--', worktreeDir, baseBranch], originRepoDir);
     runGit(['config', 'user.email', 'bot@workplatform.local'], worktreeDir);
     runGit(['config', 'user.name', 'WorkPlatform Dev Bot'], worktreeDir);
   }
@@ -139,10 +165,10 @@ export function runDevSandboxTestsAndSubmitMergeGate(input: {
     runGit(['commit', '-m', `feat(${task.displayCode}): implement sandbox changes`], worktreeDir);
   }
 
-  const baseBranch = String(sb.dataJson.baseBranch || 'main');
-  const branchName = String(sb.dataJson.branchName || 'feat/sandbox');
-  const diffStat = runGit(['diff', '--stat', `${baseBranch}..HEAD`], worktreeDir) || '1 file changed';
-  const fullDiff = runGit(['diff', `${baseBranch}..HEAD`], worktreeDir) || '# No diff';
+  const baseBranch = assertSafeBranchName(sb.dataJson.baseBranch || 'main', 'BASE_BRANCH');
+  const branchName = assertSafeBranchName(sb.dataJson.branchName || 'feat/sandbox', 'BRANCH_NAME');
+  const diffStat = runGit(['diff', '--stat', `${baseBranch}..HEAD`, '--'], worktreeDir) || '1 file changed';
+  const fullDiff = runGit(['diff', `${baseBranch}..HEAD`, '--'], worktreeDir) || '# No diff';
 
   // 运行确定性单测命令（默认 node --test）
   let testPassed = false;
@@ -310,11 +336,14 @@ export function executeApprovedDevMerge(input: { approvalId: string }) {
   }
 
   const originRepoDir = path.resolve(config.vaultRoot, String(sb.dataJson.originRepoDir));
-  const branchName = String(sb.dataJson.branchName);
-  const baseBranch = String(sb.dataJson.baseBranch || 'main');
+  const branchName = assertSafeBranchName(sb.dataJson.branchName, 'BRANCH_NAME');
+  const baseBranch = assertSafeBranchName(sb.dataJson.baseBranch || 'main', 'BASE_BRANCH');
 
   runGit(['checkout', baseBranch], originRepoDir);
-  runGit(['merge', '--no-ff', branchName, '-m', `merge: ${branchName} approved via R3 gate`], originRepoDir);
+  runGit(
+    ['merge', '--no-ff', '-m', `merge: ${branchName} approved via R3 gate`, '--', branchName],
+    originRepoDir
+  );
 
   const mergeCommit = runGit(['rev-parse', '--short', 'HEAD'], originRepoDir);
 

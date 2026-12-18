@@ -47,13 +47,23 @@ export function getSessionSpaceAbs(sessionId: string): string {
 }
 
 export function isInsideSessionSpace(sessionId: string, relPath: string): boolean {
-  const prefix = `${getSessionSpaceRel(sessionId)}/`;
-  return String(relPath || '').replace(/\\/g, '/').startsWith(prefix);
+  try {
+    const spaceAbs = getSessionSpaceAbs(sessionId);
+    const targetAbs = resolveVaultRel(relPath);
+    return isInsideDir(spaceAbs, targetAbs);
+  } catch {
+    return false;
+  }
 }
 
 export function isInsideTaskSpace(taskVaultPath: string, relPath: string): boolean {
-  const prefix = `${taskVaultPath.replace(/\\/g, '/')}/`;
-  return String(relPath || '').replace(/\\/g, '/').startsWith(prefix);
+  try {
+    const taskAbs = resolveVaultRel(taskVaultPath);
+    const targetAbs = resolveVaultRel(relPath);
+    return isInsideDir(taskAbs, targetAbs);
+  } catch {
+    return false;
+  }
 }
 
 function copyDirRecursive(src: string, dest: string): void {

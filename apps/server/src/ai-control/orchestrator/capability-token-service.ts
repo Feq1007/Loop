@@ -3,9 +3,7 @@ import { ulid } from 'ulid';
 import { eq, isNull, and } from 'drizzle-orm';
 import { db } from '../../db/index.js';
 import { capabilityTokens } from '../../db/schema.js';
-import { nowIso } from '../../config.js';
-
-const TOKEN_SECRET = process.env.WORKPLATFORM_CAP_TOKEN_SECRET || 'workplatform-v2-local-cap-secret';
+import { config, nowIso } from '../../config.js';
 
 export interface IssueCapabilityTokenInput {
   runId: string;
@@ -34,7 +32,15 @@ export interface VerifyCapabilityTokenResult {
 }
 
 function signPayload(payloadB64: string): string {
-  return crypto.createHmac('sha256', TOKEN_SECRET).update(payloadB64).digest('base64url');
+  // config.capabilityTokenSecret 在未配置时由进程启动随机生成，禁止硬编码默认密钥。
+  return crypto.createHmac('sha256', config.capabilityTokenSecret).update(payloadB64).digest('base64url');
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  const left = Buffer.from(a, 'utf8');
+  const right = Buffer.from(b, 'utf8');
+  if (left.length !== right.length) return false;
+  return crypto.timingSafeEqual(left, right);
 }
 
 export function issueCapabilityToken(input: IssueCapabilityTokenInput): IssuedCapabilityToken {
@@ -90,7 +96,7 @@ export function verifyCapabilityToken(
   }
   const [payloadB64, sig] = parts;
   const expectedSig = signPayload(payloadB64);
-  if (sig !== expectedSig) {
+  if (!constantTimeEqual(sig, expectedSig)) {
     return { valid: false, reason: 'INVALID_SIGNATURE' };
   }
 

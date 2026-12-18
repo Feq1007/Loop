@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { CATEGORY_MAP, REPO_ROOT, config, nowIso } from '../config.js';
+import { CATEGORY_MAP, REPO_ROOT, nowIso } from '../config.js';
 
 export interface WorkspaceUser {
   uid: string;
@@ -112,7 +112,7 @@ export function loginWorkspaceUser(rawUsername: string): { user: WorkspaceUser; 
   reg.users.sort((a, b) => (b.lastLoginAt || '').localeCompare(a.lastLoginAt || ''));
   writeRegistry(reg);
 
-  config.vaultRoot = wsPath;
+  // Phase 0：单用户本地工作台不再通过登录切换进程级 config.vaultRoot（原假多用户竞态已移除）。
   return { user: existing, isNew };
 }
 
@@ -123,7 +123,6 @@ export function activateWorkspaceByUid(uid?: string | null): WorkspaceUser | nul
   const found = reg.users.find((u) => u.uid === safeUid);
   if (found) {
     ensureWorkspaceDirs(found.workspacePath, found.username, found.uid);
-    config.vaultRoot = found.workspacePath;
     if (reg.activeUid !== found.uid) {
       reg.activeUid = found.uid;
       writeRegistry(reg);
@@ -155,6 +154,5 @@ export function initDefaultWorkspaceOnBoot(): void {
   const active = getActiveWorkspaceUser();
   if (active) {
     ensureWorkspaceDirs(active.workspacePath, active.username, active.uid);
-    config.vaultRoot = active.workspacePath;
   }
 }

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { corsHeadersForOrigin } from '../config.js';
 import {
   getLoopBootstrap,
   listTimeEntries,
@@ -363,14 +364,12 @@ export function registerLoopRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const body = (req.body || {}) as { content?: string };
     const content = (body.content || '').trim();
-    const origin = String(req.headers.origin || '*');
     reply.raw.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
-      'Access-Control-Allow-Origin': origin,
-      'Access-Control-Allow-Credentials': 'true',
       'X-Accel-Buffering': 'no',
+      ...corsHeadersForOrigin(req.headers.origin),
     });
     const write = (event: string, data: Record<string, unknown>) => {
       if (reply.raw.writableEnded) return;

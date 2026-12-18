@@ -22,25 +22,19 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
  */
 const LEGACY_ALLOWLIST = {
   reqBodyAsAny: {
-    'apps/server/src/routes/api.ts': 16,
+    // Phase 1 统一 Zod 请求校验时清零；当前 baseline 只减不增。
+    'apps/server/src/routes/api.ts': 15,
     'apps/server/src/routes/loop-api.ts': 2,
   },
   verdictAccept: {
+    // Phase 1 将删除该假审批工作流引擎。
     'apps/server/src/ai-control/workflow/workflow-engine.ts': 1,
   },
   corsReflection: {
-    // 集中 CORS：只在 isOriginAllowed 白名单校验后回显允许的 Origin（只允许这一处）。
-    'apps/server/src/index.ts': 1,
-    // 以下为 Phase 0 Slice 0.3 待修复项。
-    'apps/server/src/routes/loop-api.ts': 1,
+    // 集中 CORS：只在 isOriginAllowed 白名单校验后回显允许的 Origin（唯一允许位置）。
+    'apps/server/src/config.ts': 1,
   },
-  // --- Phase 0 待修复项（切片 0.3/0.4 完成后必须删除以下条目） ---
-  mockAdapterRegistration: {
-    'apps/server/src/ai-runtime/adapters/executor-registry.ts': 2,
-  },
-  queryTokenAuth: {
-    'apps/server/src/index.ts': 2,
-  },
+  // --- Phase 0 待修复项（切片 0.4 完成后必须删除以下条目） ---
   deadlockInterruptBefore: {
     'plugins/dev-studio/agents/dev-agent.yaml': 1,
     'plugins/video-studio/agents/prep-agent.yaml': 1,
