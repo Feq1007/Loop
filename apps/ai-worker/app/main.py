@@ -1,11 +1,13 @@
+import hmac
 import uuid
 from contextlib import asynccontextmanager
 from typing import Any, Dict, Optional
-from fastapi import FastAPI, BackgroundTasks
+from fastapi import FastAPI, BackgroundTasks, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-from .config import CHECKPOINT_DB_PATH, LLM_MODE, TS_CORE_URL
+from .config import CHECKPOINT_DB_PATH, INTERNAL_SECRET, LLM_MODE, TS_CORE_URL
 from .graphs.video_prep_graph import (
     init_video_prep_graph,
     start_video_prep_run,
@@ -43,6 +45,17 @@ app = FastAPI(
     version="3.6.0-runtime",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def require_internal_secret(request: Request, call_next):
+    """除 /health 外，全部 Worker 端点要求 Core/受信调用方提供 X-Internal-Secret。"""
+    if request.url.path == "/health":
+        return await call_next(request)
+    provided = request.headers.get("x-internal-secret", "")
+    if not INTERNAL_SECRET or not hmac.compare_digest(provided, INTERNAL_SECRET):
+        return JSONResponse(status_code=401, content={"ok": False, "error": "UNAUTHORIZED"})
+    return await call_next(request)
 
 
 class StartRunRequest(BaseModel):
@@ -249,6 +262,7 @@ async def start_unified_runtime_run(
         req.parent_run_id,
         req.max_steps,
         workspace_path=req.workspace_path,
+        metadata=req.metadata,
     )
     return {
         "ok": True,

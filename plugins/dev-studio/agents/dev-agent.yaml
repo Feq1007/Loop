@@ -9,8 +9,6 @@ tools:
   - workbench.dev.run_tests
   - workbench.approvals.submit_proposal
   - workbench.tasks.update_progress
-interrupt_before:
-  - workbench.approvals.submit_proposal
 budget:
   max_steps: 15
   max_runtime_seconds: 300

@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { approvals, outboxEvents } from '../db/schema.js';
-import { config, nowIso } from '../config.js';
+import { config, nowIso, workerRequestHeaders } from '../config.js';
 import { projectTaskToVault } from '../domain/vault-projector.js';
 import { broadcastSse } from '../domain/events.js';
 import { executeApprovedDevMerge } from '../domain/dev-sandbox-service.js';
@@ -10,7 +10,7 @@ import { handleParseJobFailed, handleParseJobReady } from '../domain/session-ser
 async function notifyPythonWorker(pathName: string, body: Record<string, unknown>) {
   const res = await fetch(`${config.workerUrl}${pathName}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
   });
   if (!res.ok) {

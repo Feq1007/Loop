@@ -145,7 +145,7 @@ import {
   getGrowthDimensionTrend,
 } from '../domain/growth-assessment-service.js';
 import { sseBus, broadcastSse } from '../domain/events.js';
-import { CATEGORY_MAP, config, isInsideDir } from '../config.js';
+import { CATEGORY_MAP, config, isInsideDir, workerRequestHeaders } from '../config.js';
 import { resolveMcpAuth } from '../http-auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -209,7 +209,10 @@ export async function registerRoutes(app: FastifyInstance) {
   app.get('/api/v1/health', async () => {
     let workerOk = false;
     try {
-      const r = await fetch(`${config.workerUrl}/health`, { signal: AbortSignal.timeout(1200) });
+      const r = await fetch(`${config.workerUrl}/health`, {
+        headers: workerRequestHeaders(),
+        signal: AbortSignal.timeout(1200),
+      });
       workerOk = r.ok;
     } catch {
       workerOk = false;
@@ -365,7 +368,7 @@ export async function registerRoutes(app: FastifyInstance) {
     try {
       const r = await fetch(`${config.workerUrl}/runs/review-analyst`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(cleanBody),
       });
       const txt = await r.text();
@@ -383,7 +386,7 @@ export async function registerRoutes(app: FastifyInstance) {
     try {
       const r = await fetch(`${config.workerUrl}/runs/dev-agent`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ task_id: taskId, plugin_id: 'dev-studio' }),
       });
       const txt = await r.text();

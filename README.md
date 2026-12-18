@@ -8,7 +8,7 @@
 
 - 主线分支：`refactor/v3.5-unified`
 - 重构前快照：`backup/pre-phase0-20261218`（只读回溯）
-- 当前里程碑：`Phase 0`（止血、清仓与工程铁笼）已按切片实施；后续见 [需求文档.md](<docs/需求文档.md>)
+- 当前里程碑：`Phase 0`（止血、清仓与工程铁笼）已完成；后续阶段见 [需求文档.md](<docs/需求文档.md>)
 - 现行技术底座：TypeScript Core（Fastify + Drizzle + SQLite WAL）+ Python AI Worker（FastAPI + LangGraph）+ React 19 Web SPA（Phase 2 迁回 `apps/web`）
 
 > 设计规范与需求规则的唯一入口见文末「文档」；禁止从 `docs/archive/` 或 `legacy/` 读取旧实现作为现行依据。
@@ -28,7 +28,7 @@
    ```
 
    按本机环境填写 `OPENAI_API_KEY`、可选的 ASR/OCR 路径；**不要提交 `.env`**。
-   多进程运行时让 Core 与 Worker 使用相同的 `WORKPLATFORM_INTERNAL_SECRET`（建议显式设置）。
+   多进程运行时让 Core 与 Worker 使用相同的 `WORKPLATFORM_INTERNAL_SECRET`（建议在 `.env` 中显式设置；`start-dev` 脚本也会在未设置时为两个进程生成同一随机值）。
 
 2. 安装依赖（根 workspaces：`apps/server` + `packages/*`）：
 

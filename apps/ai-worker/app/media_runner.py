@@ -13,6 +13,7 @@ from .config import (
     SENSEVOICE_CLI_ARGS,
 )
 from .mcp_client import WorkbenchMcpClient
+from .runtime.tools import _assert_safe_url, _is_inside
 
 mcp = WorkbenchMcpClient()
 
@@ -100,8 +101,14 @@ async def execute_video_breakdown_job(
     urls: List[str] = params.get("urls") or []
     vault_path: str = params.get("vault_path") or ""
     tools = _detect_local_tools()
+    vault_dir: Optional[Path] = None
 
     try:
+        if vault_path:
+            vault_dir = (VAULT_ROOT / vault_path).resolve()
+            if vault_dir == VAULT_ROOT.resolve() or not _is_inside(VAULT_ROOT.resolve(), vault_dir):
+                raise ValueError("VAULT_PATH_ESCAPE_BLOCKED")
+
         await mcp.call_tool(
             "workbench.jobs.report_progress",
             {
@@ -120,13 +127,16 @@ async def execute_video_breakdown_job(
         asr_mode_used = "simulated_asr"
         transcript_lines: List[str] = []
 
-        if not is_example and tools["yt_dlp"] and vault_path:
-            target_dir = (VAULT_ROOT / vault_path / "media_ref").resolve()
+        if not is_example and tools["yt_dlp"] and vault_dir is not None and urls:
+            target_dir = (vault_dir / "media_ref").resolve()
+            if not _is_inside(VAULT_ROOT.resolve(), target_dir):
+                raise ValueError("PATH_TRAVERSAL_BLOCKED")
             target_dir.mkdir(parents=True, exist_ok=True)
             out_tpl = str(target_dir / "ref_%(id)s.%(ext)s")
+            _assert_safe_url(str(urls[0]))
             proc = await asyncio.to_thread(
                 subprocess.run,
-                ["yt-dlp", "-f", "mp4/best", "--max-filesize", "300M", "-o", out_tpl, urls[0]],
+                ["yt-dlp", "-f", "mp4/best", "--max-filesize", "300M", "-o", out_tpl, "--", str(urls[0])],
                 capture_output=True,
                 text=True,
                 timeout=180,
@@ -148,10 +158,14 @@ async def execute_video_breakdown_job(
         await asyncio.sleep(0.25)
 
         wav_full_path: Optional[Path] = None
-        if downloaded_file and tools["ffmpeg"] and vault_path:
-            kf_dir = (VAULT_ROOT / vault_path / "keyframes").resolve()
+        if downloaded_file and tools["ffmpeg"] and vault_dir is not None:
+            kf_dir = (vault_dir / "keyframes").resolve()
+            if not _is_inside(VAULT_ROOT.resolve(), kf_dir):
+                raise ValueError("PATH_TRAVERSAL_BLOCKED")
             kf_dir.mkdir(parents=True, exist_ok=True)
             src_video = (VAULT_ROOT / downloaded_file).resolve()
+            if not _is_inside(VAULT_ROOT.resolve(), src_video):
+                raise ValueError("PATH_TRAVERSAL_BLOCKED")
             await asyncio.to_thread(
                 subprocess.run,
                 [
@@ -170,7 +184,7 @@ async def execute_video_breakdown_job(
             )
             keyframes_dir = str(kf_dir.relative_to(VAULT_ROOT)).replace("\\", "/")
 
-            wav_full_path = (VAULT_ROOT / vault_path / "media_ref" / "audio_16k.wav").resolve()
+            wav_full_path = (vault_dir / "media_ref" / "audio_16k.wav").resolve()
             if await asyncio.to_thread(_extract_16k_wav, src_video, wav_full_path):
                 wav_rel_path = str(wav_full_path.relative_to(VAULT_ROOT)).replace("\\", "/")
 
@@ -221,12 +235,14 @@ async def execute_video_breakdown_job(
             "asrHighlights": asr_highlights,
         }
 
-        if vault_path:
-            bd_file = (VAULT_ROOT / vault_path / "breakdown.json").resolve()
+        if vault_dir is not None:
+            bd_file = (vault_dir / "breakdown.json").resolve()
+            if not _is_inside(VAULT_ROOT.resolve(), bd_file):
+                raise ValueError("PATH_TRAVERSAL_BLOCKED")
             bd_file.parent.mkdir(parents=True, exist_ok=True)
             bd_file.write_text(json.dumps(breakdown_data, ensure_ascii=False, indent=2), encoding="utf-8")
 
-            tr_file = (VAULT_ROOT / vault_path / "transcript.json").resolve()
+            tr_file = (vault_dir / "transcript.json").resolve()
             tr_file.write_text(
                 json.dumps(
                     {

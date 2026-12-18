@@ -29,6 +29,7 @@ VIDEO_PLATFORM_HOSTS = (
 )
 
 MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024  # 50 MB for direct HTTP downloads
+MAX_REDIRECTS = 5
 
 # 追踪每个 run 正在执行的子进程，收到 cancel 中断信号时可立即终止
 _ACTIVE_PROCS: Dict[str, List[asyncio.subprocess.Process]] = {}
@@ -131,6 +132,33 @@ def _assert_safe_url(url: str) -> urllib.parse.ParseResult:
     return parsed
 
 
+async def _get_with_safe_redirects(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    headers: Optional[Dict[str, str]] = None,
+    params: Optional[Dict[str, Any]] = None,
+) -> httpx.Response:
+    """
+    关闭 httpx 自动重定向后手动逐跳跟随（最多 5 跳），每跳先做 SSRF 校验；
+    绝不在未校验目标前连接下一跳。
+    """
+    current = url
+    for hop in range(MAX_REDIRECTS + 1):
+        _assert_safe_url(current)
+        resp = await client.get(current, headers=headers, params=params if hop == 0 else None)
+        _assert_safe_url(str(resp.url))
+        if not resp.is_redirect:
+            return resp
+        if hop >= MAX_REDIRECTS:
+            raise ValueError("TOO_MANY_REDIRECTS")
+        location = resp.headers.get("location")
+        if not location:
+            return resp
+        current = urllib.parse.urljoin(str(resp.url), location)
+    raise ValueError("TOO_MANY_REDIRECTS")
+
+
 def _strip_html(raw_html: str) -> Tuple[str, str]:
     title_match = re.search(r"<title[^>]*>([\s\S]*?)</title>", raw_html, re.IGNORECASE)
     title = html.unescape(re.sub(r"\s+", " ", title_match.group(1)).strip()) if title_match else ""
@@ -165,7 +193,7 @@ class RuntimeToolExecutor:
     整合三类工具为标准 OpenAI Function Calling 契约：
     1) 本机真实执行工具（URL 抓取/下载、yt-dlp、Vault 文件 I/O、沙箱代码读写与测试、团队委派）
     2) TS Core Workbench MCP 工具（任务/记忆/知识/排期/审批/产物）
-    3) 用户注册的自定义工具（http_webhook / shell_template）
+    3) 用户显式声明的自定义工具（仅 http_webhook；shell_template 在 Phase 0 已禁用）
     """
 
     def __init__(
@@ -178,6 +206,7 @@ class RuntimeToolExecutor:
         task_vault_path: str,
         delegate_fn: Optional[Callable[[str, str], Awaitable[Dict[str, Any]]]] = None,
         allowed_delegates: Optional[List[str]] = None,
+        allowed_tools: Optional[List[str]] = None,
     ) -> None:
         self.mcp = mcp
         self.overview = overview
@@ -187,6 +216,8 @@ class RuntimeToolExecutor:
         self.task_vault_path = task_vault_path
         self.delegate_fn = delegate_fn
         self.allowed_delegates = list(allowed_delegates or agent.get("canDelegateTo") or [])
+        # TS Core 传入的 allowed_tools 白名单：None 表示旧调用方未约束；列表（含空列表）严格收窄。
+        self.allowed_tools = list(allowed_tools) if allowed_tools is not None else None
 
         all_tools = overview.get("tools") or []
         self.tool_by_name: Dict[str, Dict[str, Any]] = {
@@ -209,14 +240,17 @@ class RuntimeToolExecutor:
             selected_names = list(self.tool_by_name.keys())
         else:
             selected_names = [n for n in requested if n in self.tool_by_name]
-            # 同时把所有启用的自定义工具（custom）挂载给通用执行官或声明了 custom:* 的 Agent
-            if self.agent.get("id") == "general_executor_agent" or "custom:*" in requested:
-                for tname, tdef in self.tool_by_name.items():
-                    if tdef.get("source") == "custom" and tname not in selected_names:
-                        selected_names.append(tname)
+            # 注意：Phase 0 起不再把自定义工具自动挂载给 general_executor_agent。
+            # 自定义工具只能由 Agent 显式声明，且 shell_template 永远不进入工具集。
+
+        if self.allowed_tools is not None and "*" not in self.allowed_tools:
+            allowed_set = set(self.allowed_tools)
+            selected_names = [n for n in selected_names if n in allowed_set]
 
         for name in selected_names:
             tdef = self.tool_by_name[name]
+            if tdef.get("source") == "custom" and tdef.get("toolType") == "shell_template":
+                continue
             fn_name = encode_fn_name(name)
             self.fn_to_real[fn_name] = name
             schema = tdef.get("schema") or {"type": "object", "properties": {}}
@@ -267,14 +301,14 @@ class RuntimeToolExecutor:
             target = (VAULT_ROOT / raw).resolve()
         else:
             target = (base / raw).resolve()
-        if not _is_inside(VAULT_ROOT, target):
+        if not _is_inside(base, target):
             raise ValueError(f"PATH_TRAVERSAL_BLOCKED: {rel_path}")
         return target
 
     def _sandbox_dir(self) -> Path:
         base = self._base_vault_dir()
         sb = (base / "sandbox_worktree").resolve()
-        if not _is_inside(VAULT_ROOT, sb):
+        if not _is_inside(base, sb):
             raise ValueError("SANDBOX_PATH_BLOCKED")
         if not sb.exists():
             raise ValueError("SANDBOX_NOT_PREPARED: call workbench.dev.prepare_sandbox first")
@@ -340,13 +374,11 @@ class RuntimeToolExecutor:
         use_proxy = (parsed.hostname or "").lower() not in RUNTIME_FETCH_ALLOWLIST
         async with httpx.AsyncClient(
             timeout=20.0,
-            follow_redirects=True,
+            follow_redirects=False,
             trust_env=use_proxy,
             headers={"User-Agent": "WorkPlatformAI-v3-Runtime/3.6"},
         ) as client:
-            resp = await client.get(url)
-            # 校验重定向后的最终 URL 同样安全
-            _assert_safe_url(str(resp.url))
+            resp = await _get_with_safe_redirects(client, url)
             resp.raise_for_status()
             ctype = resp.headers.get("content-type", "")
             raw_text = resp.text
@@ -373,8 +405,9 @@ class RuntimeToolExecutor:
 
         parsed = _assert_safe_url(url)
         host = (parsed.hostname or "").lower()
-        target_dir = (self._base_vault_dir() / sub_dir).resolve()
-        if not _is_inside(VAULT_ROOT, target_dir):
+        base_dir = self._base_vault_dir()
+        target_dir = (base_dir / sub_dir).resolve()
+        if not _is_inside(base_dir, target_dir):
             raise ValueError("PATH_TRAVERSAL_BLOCKED")
         target_dir.mkdir(parents=True, exist_ok=True)
 
@@ -397,6 +430,7 @@ class RuntimeToolExecutor:
                 "300M",
                 "-o",
                 out_tpl,
+                "--",
                 url,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -420,50 +454,64 @@ class RuntimeToolExecutor:
             use_proxy = host not in RUNTIME_FETCH_ALLOWLIST
             async with httpx.AsyncClient(
                 timeout=60.0,
-                follow_redirects=True,
+                follow_redirects=False,
                 trust_env=use_proxy,
                 headers={"User-Agent": "WorkPlatformAI-v3-Runtime/3.6"},
             ) as client:
-                async with client.stream("GET", url) as resp:
-                    _assert_safe_url(str(resp.url))
-                    resp.raise_for_status()
-                    content_type = resp.headers.get("content-type", "application/octet-stream").split(";")[0].strip()
+                current_url = url
+                for hop in range(MAX_REDIRECTS + 1):
+                    _assert_safe_url(current_url)
+                    async with client.stream("GET", current_url) as resp:
+                        _assert_safe_url(str(resp.url))
+                        if resp.is_redirect:
+                            if hop >= MAX_REDIRECTS:
+                                raise ValueError("TOO_MANY_REDIRECTS")
+                            location = resp.headers.get("location")
+                            if not location:
+                                raise ValueError("REDIRECT_WITHOUT_LOCATION")
+                            current_url = urllib.parse.urljoin(str(resp.url), location)
+                            continue
+                        resp.raise_for_status()
+                        content_type = resp.headers.get("content-type", "application/octet-stream").split(";")[0].strip()
 
-                    # 推断安全文件名
-                    inferred = ""
-                    cd = resp.headers.get("content-disposition", "")
-                    m_cd = re.search(r'filename="?([^";]+)"?', cd, re.IGNORECASE)
-                    if custom_name:
-                        inferred = str(custom_name)
-                    elif m_cd:
-                        inferred = m_cd.group(1)
-                    else:
-                        url_base = Path(urllib.parse.unquote(urllib.parse.urlparse(str(resp.url)).path)).name
-                        inferred = url_base or f"dl_{uuid.uuid4().hex[:8]}"
+                        # 推断安全文件名
+                        inferred = ""
+                        cd = resp.headers.get("content-disposition", "")
+                        m_cd = re.search(r'filename="?([^";]+)"?', cd, re.IGNORECASE)
+                        if custom_name:
+                            inferred = str(custom_name)
+                        elif m_cd:
+                            inferred = m_cd.group(1)
+                        else:
+                            url_base = Path(urllib.parse.unquote(urllib.parse.urlparse(str(resp.url)).path)).name
+                            inferred = url_base or f"dl_{uuid.uuid4().hex[:8]}"
 
-                    ext = Path(inferred).suffix
-                    if not ext:
-                        guessed = mimetypes.guess_extension(content_type) or (".html" if "html" in content_type else ".bin")
-                        if guessed == ".jpe":
-                            guessed = ".jpg"
-                        inferred = f"{inferred}{guessed}"
+                        ext = Path(inferred).suffix
+                        if not ext:
+                            guessed = mimetypes.guess_extension(content_type) or (".html" if "html" in content_type else ".bin")
+                            if guessed == ".jpe":
+                                guessed = ".jpg"
+                            inferred = f"{inferred}{guessed}"
 
-                    safe_name = _sanitize_filename(inferred, f"dl_{uuid.uuid4().hex[:8]}.bin")
-                    out_file = (target_dir / safe_name).resolve()
-                    if not _is_inside(VAULT_ROOT, out_file):
-                        raise ValueError("PATH_TRAVERSAL_BLOCKED")
+                        safe_name = _sanitize_filename(inferred, f"dl_{uuid.uuid4().hex[:8]}.bin")
+                        out_file = (target_dir / safe_name).resolve()
+                        if not _is_inside(base_dir, out_file):
+                            raise ValueError("PATH_TRAVERSAL_BLOCKED")
 
-                    total_bytes = 0
-                    with out_file.open("wb") as fp:
-                        async for chunk in resp.aiter_bytes(chunk_size=65536):
-                            total_bytes += len(chunk)
-                            if total_bytes > MAX_DOWNLOAD_BYTES:
-                                fp.close()
-                                out_file.unlink(missing_ok=True)
-                                raise ValueError(f"DOWNLOAD_TOO_LARGE: exceeds {MAX_DOWNLOAD_BYTES} bytes")
-                            fp.write(chunk)
-                    downloaded_path = out_file
-                    extracted_title = out_file.stem
+                        total_bytes = 0
+                        with out_file.open("wb") as fp:
+                            async for chunk in resp.aiter_bytes(chunk_size=65536):
+                                total_bytes += len(chunk)
+                                if total_bytes > MAX_DOWNLOAD_BYTES:
+                                    fp.close()
+                                    out_file.unlink(missing_ok=True)
+                                    raise ValueError(f"DOWNLOAD_TOO_LARGE: exceeds {MAX_DOWNLOAD_BYTES} bytes")
+                                fp.write(chunk)
+                        downloaded_path = out_file
+                        extracted_title = out_file.stem
+                        break
+            if downloaded_path is None:
+                raise ValueError("DOWNLOAD_FAILED_NO_FINAL_RESPONSE")
 
         rel_vault_path = str(downloaded_path.relative_to(VAULT_ROOT.resolve())).replace("\\", "/")
         size_bytes = downloaded_path.stat().st_size
@@ -545,10 +593,11 @@ class RuntimeToolExecutor:
         try:
             async with httpx.AsyncClient(
                 timeout=15.0,
-                follow_redirects=True,
+                follow_redirects=False,
                 headers={"User-Agent": "Mozilla/5.0 WorkPlatformAI-v3"},
             ) as client:
-                resp = await client.get(
+                resp = await _get_with_safe_redirects(
+                    client,
                     "https://html.duckduckgo.com/html/",
                     params={"q": query},
                 )
@@ -578,7 +627,7 @@ class RuntimeToolExecutor:
         sub = str(args.get("subPath") or "").strip()
         base = self._base_vault_dir()
         target = (base / sub).resolve() if sub else base
-        if not _is_inside(VAULT_ROOT, target) and target != VAULT_ROOT.resolve():
+        if not _is_inside(base, target) and target != base:
             raise ValueError("PATH_TRAVERSAL_BLOCKED")
         if not target.exists():
             return {"ok": True, "files": []}
@@ -766,28 +815,10 @@ class RuntimeToolExecutor:
                 }
 
         if tool_type == "shell_template":
-            argv_tpl = cfg.get("argvTemplate")
-            if not isinstance(argv_tpl, list) or not argv_tpl:
-                raise ValueError("CUSTOM_SHELL_TOOL_REQUIRES_ARGV_TEMPLATE_LIST")
-            argv = [_interp(str(part)) for part in argv_tpl]
-            proc = await asyncio.create_subprocess_exec(
-                *argv,
-                cwd=str(self._base_vault_dir()),
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            register_active_proc(self.run_id, proc)
-            try:
-                stdout_b, stderr_b = await asyncio.wait_for(
-                    proc.communicate(), timeout=int(cfg.get("timeoutSec") or 30)
-                )
-            finally:
-                unregister_active_proc(self.run_id, proc)
+            # Phase 0：禁用宿主机 shell 执行面（R1 免审批 RCE）；旧注册记录也不得执行。
             return {
-                "ok": proc.returncode == 0,
-                "exitCode": proc.returncode,
-                "stdout": stdout_b.decode("utf-8", errors="replace")[:4000],
-                "stderr": stderr_b.decode("utf-8", errors="replace")[:2000],
+                "ok": False,
+                "error": "SHELL_TEMPLATE_DISABLED: shell_template custom tools are disabled",
             }
 
         raise ValueError(f"UNSUPPORTED_CUSTOM_TOOL_TYPE: {tool_type}")

@@ -89,6 +89,11 @@ export function isInsideDir(baseDir: string, targetPath: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
+/** TS Core 访问 Python Worker 的统一请求头（所有请求都携带内部密钥）。 */
+export function workerRequestHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return { 'X-Internal-Secret': config.internalSecret, ...extra };
+}
+
 /** 只接受显式白名单 Origin；不再默认信任 *.ts.net 或任意来源。 */
 export function isOriginAllowed(origin?: string): boolean {
   if (!origin) return false;

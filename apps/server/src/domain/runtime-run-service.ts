@@ -2,7 +2,7 @@ import { ulid } from 'ulid';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { agentRuns, agentRunSteps, aiSessions } from '../db/schema.js';
-import { config, nowIso } from '../config.js';
+import { config, nowIso, workerRequestHeaders } from '../config.js';
 import { broadcastSse } from './events.js';
 import { getRuntimeAgent, getRuntimeTeam } from './runtime-registry-service.js';
 import { appendRunEvent } from '../ai-control/orchestrator/run-state-machine.js';
@@ -101,7 +101,7 @@ export async function startAgentRun(input: StartAgentRunInput) {
 async function dispatchRunToWorker(run: typeof agentRuns.$inferSelect) {
   const res = await fetch(`${config.workerUrl}/runtime/runs`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       run_id: run.id,
       thread_id: run.threadId,
@@ -368,7 +368,7 @@ export async function interruptAgentRun(input: {
   try {
     await fetch(`${config.workerUrl}/runtime/runs/${encodeURIComponent(updated.id)}/interrupt`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         signal: input.signal,
         steering_note: input.steeringNote || '',
@@ -421,7 +421,7 @@ export async function resumeAgentRun(input: {
     `${config.workerUrl}/runtime/runs/${encodeURIComponent(updated.threadId)}/resume`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         run_id: updated.id,
         steering_note: input.steeringNote || '',

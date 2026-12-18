@@ -10,8 +10,6 @@ tools:
   - workbench.artifacts.register
   - workbench.tasks.add_evidence
   - workbench.tasks.update_progress
-interrupt_before:
-  - workbench.approvals.submit_proposal
 budget:
   max_steps: 12
   max_runtime_seconds: 180

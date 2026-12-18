@@ -285,55 +285,67 @@ async def _download_http_simple(url: str, target_dir: Path) -> Dict[str, Any]:
     parsed = _safe_url_or_error(url)
     host = (parsed.hostname or "").lower()
     use_proxy = host not in RUNTIME_FETCH_ALLOWLIST
+    current_url = url
     async with httpx.AsyncClient(
         timeout=120.0,
-        follow_redirects=True,
+        follow_redirects=False,
         trust_env=use_proxy,
         headers={"User-Agent": "WorkPlatformAI-v3-Parse/1.0"},
     ) as client:
-        async with client.stream("GET", url) as resp:
-            _safe_url_or_error(str(resp.url))
-            if resp.status_code in (401, 403):
-                raise ParseJobError(
-                    "DOWNLOAD_AUTH_REQUIRED",
-                    f"HTTP {resp.status_code}：平台要求登录态/Cookie 或签名校验（请检查链接权限，或配置 YTDLP_COOKIES_FILE 后重试）",
-                    retryable=True,
-                )
-            resp.raise_for_status()
-            ctype = (resp.headers.get("content-type") or "application/octet-stream").split(";")[0].strip()
-            inferred = ""
-            cd = resp.headers.get("content-disposition", "")
-            m = re.search(r'filename="?([^";]+)"?', cd, re.IGNORECASE)
-            if m:
-                inferred = m.group(1)
-            if not inferred:
-                inferred = Path(resp.url.path).name or f"download_{uuid.uuid4().hex[:8]}"
-            inferred = _sanitize_filename(inferred, f"download_{uuid.uuid4().hex[:8]}.bin")
-            if not Path(inferred).suffix:
-                guessed = mimetypes.guess_extension(ctype) or ".bin"
-                inferred += guessed
-            out_file = (target_dir / inferred).resolve()
-            if not _inside_vault(out_file):
-                raise ParseJobError("PATH_TRAVERSAL_BLOCKED", "下载目标路径超出 Vault")
-            total = 0
-            with out_file.open("wb") as fp:
-                async for chunk in resp.aiter_bytes(chunk_size=65536):
-                    total += len(chunk)
-                    if total > MAX_PARSE_DOWNLOAD_BYTES:
-                        fp.close()
-                        out_file.unlink(missing_ok=True)
-                        raise ParseJobError(
-                            "FILE_TOO_LARGE",
-                            f"下载内容超过上限 {MAX_PARSE_DOWNLOAD_BYTES} 字节",
-                            retryable=False,
-                        )
-                    fp.write(chunk)
-            return {
-                "path": str(out_file),
-                "contentType": ctype,
-                "url": str(resp.url),
-                "sizeBytes": total,
-            }
+        for hop in range(6):
+            _safe_url_or_error(current_url)
+            async with client.stream("GET", current_url) as resp:
+                _safe_url_or_error(str(resp.url))
+                if resp.is_redirect:
+                    if hop >= 5:
+                        raise ParseJobError("TOO_MANY_REDIRECTS", "重定向次数超过上限", retryable=False)
+                    location = resp.headers.get("location")
+                    if not location:
+                        raise ParseJobError("DOWNLOAD_FAILED", "重定向缺少 Location", retryable=True)
+                    current_url = urllib.parse.urljoin(str(resp.url), location)
+                    continue
+                if resp.status_code in (401, 403):
+                    raise ParseJobError(
+                        "DOWNLOAD_AUTH_REQUIRED",
+                        f"HTTP {resp.status_code}：平台要求登录态/Cookie 或签名校验（请检查链接权限，或配置 YTDLP_COOKIES_FILE 后重试）",
+                        retryable=True,
+                    )
+                resp.raise_for_status()
+                ctype = (resp.headers.get("content-type") or "application/octet-stream").split(";")[0].strip()
+                inferred = ""
+                cd = resp.headers.get("content-disposition", "")
+                m = re.search(r'filename="?([^";]+)"?', cd, re.IGNORECASE)
+                if m:
+                    inferred = m.group(1)
+                if not inferred:
+                    inferred = Path(resp.url.path).name or f"download_{uuid.uuid4().hex[:8]}"
+                inferred = _sanitize_filename(inferred, f"download_{uuid.uuid4().hex[:8]}.bin")
+                if not Path(inferred).suffix:
+                    guessed = mimetypes.guess_extension(ctype) or ".bin"
+                    inferred += guessed
+                out_file = (target_dir / inferred).resolve()
+                if not _inside_vault(out_file):
+                    raise ParseJobError("PATH_TRAVERSAL_BLOCKED", "下载目标路径超出 Vault")
+                total = 0
+                with out_file.open("wb") as fp:
+                    async for chunk in resp.aiter_bytes(chunk_size=65536):
+                        total += len(chunk)
+                        if total > MAX_PARSE_DOWNLOAD_BYTES:
+                            fp.close()
+                            out_file.unlink(missing_ok=True)
+                            raise ParseJobError(
+                                "FILE_TOO_LARGE",
+                                f"下载内容超过上限 {MAX_PARSE_DOWNLOAD_BYTES} 字节",
+                                retryable=False,
+                            )
+                        fp.write(chunk)
+                return {
+                    "path": str(out_file),
+                    "contentType": ctype,
+                    "url": str(resp.url),
+                    "sizeBytes": total,
+                }
+    raise ParseJobError("DOWNLOAD_FAILED", "重定向未返回最终响应", retryable=True)
 
 
 def _run_cmd(argv: List[str], timeout: int) -> subprocess.CompletedProcess:
@@ -390,11 +402,11 @@ async def _download_url(url: str, source_dir: Path, caps: Dict[str, bool]) -> Di
             f"{max(1, MAX_PARSE_DOWNLOAD_BYTES // (1024 * 1024))}M",
             "-o",
             out_tpl,
-            url,
         ]
         if YTDLP_COOKIES_FILE:
             if Path(YTDLP_COOKIES_FILE).exists():
-                argv[-1:-1] = ["--cookies", YTDLP_COOKIES_FILE]
+                argv.extend(["--cookies", YTDLP_COOKIES_FILE])
+        argv.extend(["--", url])
         try:
             proc = await asyncio.to_thread(_run_cmd, argv, 600)
         except subprocess.TimeoutExpired:

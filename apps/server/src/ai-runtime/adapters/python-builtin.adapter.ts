@@ -1,4 +1,4 @@
-import { config, nowIso } from '../../config.js';
+import { config, nowIso, workerRequestHeaders } from '../../config.js';
 import { db } from '../../db/index.js';
 import { agentRuns, agentRunSteps } from '../../db/schema.js';
 import { asc, eq } from 'drizzle-orm';
@@ -45,6 +45,7 @@ export class PythonBuiltinAdapter implements ExecutionAdapter {
     const start = Date.now();
     try {
       const res = await fetch(`${config.workerUrl}/health`, {
+        headers: workerRequestHeaders(),
         signal: AbortSignal.timeout(2500),
       });
       const latencyMs = Date.now() - start;
@@ -64,7 +65,7 @@ export class PythonBuiltinAdapter implements ExecutionAdapter {
   async start(input: ExecutionInput): Promise<ExecutionHandle> {
     const res = await fetch(`${config.workerUrl}/runtime/runs`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         run_id: input.runId,
         thread_id: input.threadId,
@@ -101,7 +102,7 @@ export class PythonBuiltinAdapter implements ExecutionAdapter {
       `${config.workerUrl}/runtime/runs/${encodeURIComponent(handle.externalRefId)}/resume`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           run_id: handle.runId,
           decision: input?.decision || 'approved',
@@ -121,7 +122,7 @@ export class PythonBuiltinAdapter implements ExecutionAdapter {
       `${config.workerUrl}/runtime/runs/${encodeURIComponent(handle.runId)}/interrupt`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ signal: 'steer', steering_note: message }),
       }
     );
@@ -137,7 +138,7 @@ export class PythonBuiltinAdapter implements ExecutionAdapter {
         `${config.workerUrl}/runtime/runs/${encodeURIComponent(handle.runId)}/interrupt`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ signal: 'cancel', steering_note: 'Cancelled by Orchestrator' }),
           signal: AbortSignal.timeout(3000),
         }

@@ -7,8 +7,7 @@
  * 说明：
  * - req.body as any 的存量路由在 Phase 1 统一 Zod 迁移时清除；
  * - verdict: 'accept' 属于 Phase 1 将删除的旧工作流引擎；
- * - Access-Control-Allow-Origin 的唯一例外是 index.ts 的集中 CORS 白名单实现；
- * - 其余 pending 条目会在 Phase 0 后续切片中移除。
+ * - Access-Control-Allow-Origin 的唯一例外是 config.ts 的集中 CORS 白名单实现。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,11 +32,6 @@ const LEGACY_ALLOWLIST = {
   corsReflection: {
     // 集中 CORS：只在 isOriginAllowed 白名单校验后回显允许的 Origin（唯一允许位置）。
     'apps/server/src/config.ts': 1,
-  },
-  // --- Phase 0 待修复项（切片 0.4 完成后必须删除以下条目） ---
-  deadlockInterruptBefore: {
-    'plugins/dev-studio/agents/dev-agent.yaml': 1,
-    'plugins/video-studio/agents/prep-agent.yaml': 1,
   },
 };
 

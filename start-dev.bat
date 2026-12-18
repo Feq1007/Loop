@@ -1,12 +1,17 @@
 @echo off
 chcp 65001 >nul
 echo ======================================================
-echo   WorkPlatform AI v3.0 (M0) - Starting Dual Process
+echo   WorkPlatform v3.5 - Starting Dual Process
 echo ======================================================
 
 if not exist ".env" (
   copy ".env.example" ".env" >nul
   echo [Init] Created .env from .env.example (LLM_MODE=mock)
+)
+
+if not defined WORKPLATFORM_INTERNAL_SECRET (
+  for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "[guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')"`) do set "WORKPLATFORM_INTERNAL_SECRET=%%i"
+  echo [Init] Generated a per-launch WORKPLATFORM_INTERNAL_SECRET for both processes
 )
 
 start "WorkPlatform TS Core (3891)" cmd /k "cd apps\server && npm run dev"

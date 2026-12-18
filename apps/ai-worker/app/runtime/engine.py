@@ -29,6 +29,7 @@ class RuntimeGraphState(TypedDict, total=False):
     max_steps: int
     max_runtime_seconds: int
     started_monotonic: float
+    metadata: Dict[str, Any]
 
     task_vault_path: str
     messages: List[Dict[str, Any]]
@@ -71,6 +72,17 @@ async def _poll_control_signal(run_id: str) -> Tuple[str, str]:
 async def _clear_control_signal(run_id: str) -> None:
     _LOCAL_SIGNALS.pop(run_id, None)
     await mcp.update_run_status(run_id, "running", clear_control_signal=True)
+
+
+def _allowed_tools_from_state(state: RuntimeGraphState) -> Optional[List[str]]:
+    """从 TS 侧传入的 metadata 中提取工具白名单；缺失时返回 None（兼容旧调用）。"""
+    metadata = state.get("metadata") or {}
+    raw = metadata.get("allowed_tools")
+    if raw is None:
+        return None
+    if isinstance(raw, (list, tuple, set)):
+        return [str(item) for item in raw]
+    return None
 
 
 def _mock_plan_next_action(
@@ -190,6 +202,10 @@ async def _run_subagent_child(
         return {"ok": False, "agentId": child_agent_id, "error": "MAX_DELEGATION_DEPTH_REACHED"}
 
     # 在 TS Core 注册子运行记录（registerOnly=True，避免循环 HTTP 派发）
+    parent_metadata = parent_state.get("metadata") or {}
+    child_metadata: Dict[str, Any] = {"delegatedBy": parent_state["agent_id"]}
+    if parent_metadata.get("allowed_tools") is not None:
+        child_metadata["allowed_tools"] = parent_metadata.get("allowed_tools")
     child_run = await mcp.api_post(
         "/api/v1/runtime/runs",
         {
@@ -200,7 +216,7 @@ async def _run_subagent_child(
             "parentRunId": parent_state["run_id"],
             "maxSteps": 6,
             "registerOnly": True,
-            "metadata": {"delegatedBy": parent_state["agent_id"]},
+            "metadata": child_metadata,
         },
     )
     child_run_id = child_run["id"]
@@ -226,6 +242,7 @@ async def _run_subagent_child(
         parent_run_id=parent_state["run_id"],
         max_steps=6,
         depth=depth + 1,
+        metadata=child_metadata,
     )
     return {
         "ok": result_state.get("status") == "completed",
@@ -404,6 +421,7 @@ async def node_reason(state: RuntimeGraphState) -> RuntimeGraphState:
         task_id=state.get("task_id"),
         task_vault_path=state.get("task_vault_path") or "",
         allowed_delegates=allowed_delegates,
+        allowed_tools=_allowed_tools_from_state(state),
     )
 
     t0 = time.monotonic()
@@ -637,6 +655,7 @@ async def node_execute_tools(state: RuntimeGraphState) -> RuntimeGraphState:
         task_vault_path=state.get("task_vault_path") or "",
         delegate_fn=_delegate,
         allowed_delegates=allowed_delegates,
+        allowed_tools=_allowed_tools_from_state(state),
     )
 
     messages = list(state.get("messages") or [])
@@ -819,6 +838,7 @@ async def execute_unified_run(
     max_steps: int = 12,
     depth: int = 0,
     workspace_path: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     if _compiled_runtime_graph is None:
         raise RuntimeError("unified_runtime_graph not initialized")
@@ -838,6 +858,7 @@ async def execute_unified_run(
                 "prompt": prompt,
                 "max_steps": max_steps,
                 "depth": depth,
+                "metadata": metadata or {},
             },
             config=cfg,
         )

@@ -6,6 +6,11 @@ if [ ! -f ".env" ]; then
   echo "[Init] Created .env from .env.example (LLM_MODE=mock)"
 fi
 
+if [ -z "${WORKPLATFORM_INTERNAL_SECRET:-}" ]; then
+  export WORKPLATFORM_INTERNAL_SECRET="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
+  echo "[Init] Generated a per-launch WORKPLATFORM_INTERNAL_SECRET for both processes"
+fi
+
 echo "Starting TS Core (3891) and Python AI Worker (8001)..."
 (cd apps/server && npm run dev) &
 SERVER_PID=$!

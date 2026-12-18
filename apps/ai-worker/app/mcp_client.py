@@ -1,7 +1,7 @@
 import uuid
 from typing import Any, Dict, Optional
 import httpx
-from .config import TS_CORE_URL, AUTH_TOKEN
+from .config import TS_CORE_URL, AUTH_TOKEN, INTERNAL_SECRET
 
 
 class WorkbenchMcpClient:
@@ -11,7 +11,10 @@ class WorkbenchMcpClient:
     """
 
     def __init__(self) -> None:
-        self.headers: Dict[str, str] = {"Content-Type": "application/json"}
+        self.headers: Dict[str, str] = {
+            "Content-Type": "application/json",
+            "X-Internal-Secret": INTERNAL_SECRET,
+        }
         if AUTH_TOKEN:
             self.headers["Authorization"] = f"Bearer {AUTH_TOKEN}"
 
