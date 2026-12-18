@@ -49,6 +49,7 @@ export const tasks = sqliteTable(
     rescheduleCount: integer('reschedule_count').notNull().default(0),
 
     ownerPluginId: text('owner_plugin_id'),
+    metaJson: text('meta_json', { mode: 'json' }).$type<Record<string, unknown>>(),
     version: integer('version').notNull().default(1),
     createdBy: text('created_by').notNull().default('user'),
     createdAt: text('created_at').notNull(),
@@ -159,6 +160,7 @@ export const goals = sqliteTable('goals', {
   metricsJson: text('metrics_json', { mode: 'json' })
     .$type<Array<{ name: string; baseline: number; target: number; current: number; unit: string }>>()
     .default([]),
+  metaJson: text('meta_json', { mode: 'json' }).$type<Record<string, unknown>>(),
   version: integer('version').notNull().default(1),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
@@ -248,6 +250,8 @@ export const scheduleAllocations = sqliteTable(
     endAt: text('end_at').notNull(),
     energyCost: integer('energy_cost').notNull().default(2),
     locked: integer('locked', { mode: 'boolean' }).notNull().default(false),
+    title: text('title'),
+    note: text('note'),
     reasonCodesJson: text('reason_codes_json', { mode: 'json' }).$type<string[]>().default([]),
     createdAt: text('created_at').notNull(),
   },
@@ -923,5 +927,60 @@ export const growthAssessments = sqliteTable(
   },
   (t) => ({
     dimCreatedIdx: index('idx_growth_assess_dim').on(t.dimensionId, t.createdAt),
+  })
+);
+
+// ==========================================
+// 9. Loop 正式工作台补齐实体：时间记录事实 & 探索与设计课题空间
+// ==========================================
+
+export const timeEntries = sqliteTable(
+  'time_entries',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    goalId: text('goal_id').references(() => goals.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    goalLabel: text('goal_label'),
+    hue: text('hue'),
+    source: text('source').notNull().default('timer'), // timer | manual | import
+    startedAt: text('started_at').notNull(),
+    endedAt: text('ended_at').notNull(),
+    durationSecs: integer('duration_secs').notNull().default(0),
+    note: text('note'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => ({
+    startedIdx: index('idx_time_entries_started').on(t.startedAt),
+    taskIdx: index('idx_time_entries_task').on(t.taskId),
+  })
+);
+
+export const exploreTopics = sqliteTable(
+  'explore_topics',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id')
+      .notNull()
+      .unique()
+      .references(() => aiSessions.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    sub: text('sub'),
+    status: text('status').notNull().default('exploring'), // exploring | designing | planned
+    clarity: integer('clarity').notNull().default(24),
+    step: integer('step').notNull().default(0),
+    studioId: text('studio_id'),
+    goalId: text('goal_id').references(() => goals.id, { onDelete: 'set null' }),
+    intentJson: text('intent_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    researchJson: text('research_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    archiveJson: text('archive_json', { mode: 'json' }).$type<Record<string, unknown> | null>(),
+    planStale: integer('plan_stale', { mode: 'boolean' }).notNull().default(false),
+    pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => ({
+    updatedIdx: index('idx_explore_topics_updated').on(t.updatedAt),
+    goalIdx: index('idx_explore_topics_goal').on(t.goalId),
   })
 );

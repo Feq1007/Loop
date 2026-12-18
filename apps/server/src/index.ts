@@ -2,12 +2,15 @@ import Fastify from 'fastify';
 import { config } from './config.js';
 import { initDatabase } from './db/index.js';
 import { registerRoutes } from './routes/api.js';
+import { registerLoopRoutes } from './routes/loop-api.js';
 import { startOutboxWorker, stopOutboxWorker } from './outbox/worker.js';
 import { startSentinelScheduler, stopSentinelScheduler } from './domain/sentinel-service.js';
 import { startReconcilerWorker, stopReconcilerWorker } from './ai-control/orchestrator/reconciler-worker.js';
 import { discoverPlugins } from './plugins/plugin-host.js';
+import { initDefaultWorkspaceOnBoot, activateWorkspaceByUid } from './domain/workspace-auth-service.js';
 
 initDatabase();
+initDefaultWorkspaceOnBoot();
 const loadedPlugins = discoverPlugins();
 
 const app = Fastify({
@@ -35,10 +38,15 @@ app.addHook('onRequest', async (req, reply) => {
   if (origin) {
     reply.header('Access-Control-Allow-Origin', origin);
     reply.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,Idempotency-Key');
+    reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,Idempotency-Key,X-Workspace-Uid');
   }
   if (req.method === 'OPTIONS') {
     return reply.code(204).send();
+  }
+
+  const wsUid = req.headers['x-workspace-uid'];
+  if (typeof wsUid === 'string' && wsUid.trim()) {
+    activateWorkspaceByUid(wsUid.trim());
   }
 
   if (!config.authToken) return;
@@ -70,6 +78,7 @@ app.addHook('onRequest', async (req, reply) => {
 });
 
 await registerRoutes(app);
+registerLoopRoutes(app);
 startOutboxWorker();
 startSentinelScheduler();
 startReconcilerWorker();

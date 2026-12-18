@@ -1,0 +1,28 @@
+{
+  "id": "video-studio",
+  "name": "视频创作工作台",
+  "version": "1.0.0",
+  "icon": "🎬",
+  "description": "从 Idea 立项、7 平台对标视频拉取、拉片拆解、AI 文案分镜、配音剪辑到麦田发布复盘的全流程视频创作插件",
+  "categoryDir": "03_视频制作",
+  "server": "server.mjs",
+  "hub": {
+    "entry": "hub.js",
+    "defaultMode": "hub"
+  },
+  "taskWorkspace": {
+    "entry": "task-workspace.js",
+    "defaultMode": "plugin"
+  },
+  "capabilities": ["llm", "vision", "asr", "tts"],
+  "tools": [
+    "yt-dlp",
+    "ffmpeg",
+    "tiktok-downloader",
+    "douyin-open-cli",
+    "downkyi",
+    "sensevoice-asr",
+    "cosyvoice-v2",
+    "opencut"
+  ]
+}

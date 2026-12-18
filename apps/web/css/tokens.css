@@ -1,0 +1,110 @@
+/* =========================================================
+   Loop · 设计令牌 Design Tokens
+   所有颜色 / 字体 / 间距 / 圆角 / 阴影 / 动效 都从这里取值
+   ========================================================= */
+:root {
+  /* ---------- 动效系统 Motion ---------- */
+  --m: 1;                                   /* 动效强度倍率：full=1 / reduced=.5 / off≈0 */
+  --d-1: calc(120ms * var(--m));            /* 微交互：hover、按压 */
+  --d-2: calc(200ms * var(--m));            /* 小组件：提示气泡、下拉 */
+  --d-3: calc(340ms * var(--m));            /* 面板：抽屉、弹窗、折叠 */
+  --d-4: calc(520ms * var(--m));            /* 场景：页面转场、共享元素 */
+  --d-5: calc(900ms * var(--m));            /* 叙事：数字滚动、图表绘制 */
+  --stagger: calc(45ms * var(--m));
+
+  --ease-out: cubic-bezier(.22, 1, .36, 1);       /* 进入 / 默认 */
+  --ease-in: cubic-bezier(.55, 0, .75, .2);       /* 离开 */
+  --ease-io: cubic-bezier(.65, 0, .35, 1);        /* 位移 / 布局 */
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1); /* 成功 / 弹性反馈 */
+
+  /* ---------- 圆角 Radius ---------- */
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 28px; --r-pill: 999px;
+
+  /* ---------- 间距 Spacing（4 的倍数） ---------- */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px;
+  --s-6: 24px; --s-7: 32px; --s-8: 40px; --s-9: 48px; --s-10: 64px;
+
+  /* ---------- 字体 Type ---------- */
+  --font-display: "Bricolage Grotesque", "Noto Serif SC", "Songti SC", serif;
+  --font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+
+  --t-xs: 11px; --t-sm: 12.5px; --t-md: 14px; --t-lg: 16px;
+  --t-xl: 20px; --t-2xl: 28px; --t-3xl: 40px; --t-4xl: 56px;
+
+  /* ---------- 七大能力色 Mode hues（只用于小面积识别） ---------- */
+  --c-explore: #3D7BFF;
+  --c-research: #8B5CF6;
+  --c-plan: #F5A524;
+  --c-schedule: #12B886;
+  --c-execute: #FF5A1F;
+  --c-review: #E64980;
+  --c-memory: #15AABF;
+
+  --sidebar-w: 248px;
+  --topbar-h: 64px;
+  /* 首页顶部闪念弹幕天空泳道（2 条轨道），首页内容按此高度下移以保证零遮挡 */
+  --danmaku-h: 72px;
+  --danmaku-lane-gap: 34px;
+}
+
+/* ---------- 浅色 · 纸感 ---------- */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F3F1EC;
+  --bg-2: #EAE7E0;
+  --surface: #FFFFFF;
+  --surface-2: #F9F8F5;
+  --surface-3: #F1EFEA;
+  --ink: #141418;
+  --ink-2: #4A4A55;
+  --ink-3: #8A8A95;
+  --ink-4: #BDBCC3;
+  --line: rgba(20, 20, 24, .07);
+  --line-2: rgba(20, 20, 24, .13);
+  --accent: #FF5A1F;
+  --accent-2: #FF8A5B;
+  --accent-soft: rgba(255, 90, 31, .10);
+  --accent-ink: #FFFFFF;
+  --ok: #12B886; --ok-soft: rgba(18, 184, 134, .12);
+  --warn: #E89A0C; --warn-soft: rgba(245, 165, 36, .14);
+  --err: #E5484D; --err-soft: rgba(229, 72, 77, .10);
+  --shadow-1: 0 1px 2px rgba(20, 20, 24, .04), 0 1px 1px rgba(20, 20, 24, .03);
+  --shadow-2: 0 10px 30px -12px rgba(20, 20, 24, .14), 0 2px 6px rgba(20, 20, 24, .04);
+  --shadow-3: 0 30px 80px -20px rgba(20, 20, 24, .28), 0 6px 16px rgba(20, 20, 24, .06);
+  --glass: rgba(255, 255, 255, .72);
+  --scrim: rgba(20, 20, 24, .28);
+  --dot: 20, 20, 24;
+}
+
+/* ---------- 深色 · 夜间工作室 ---------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0B0B0E;
+  --bg-2: #111115;
+  --surface: #151519;
+  --surface-2: #1B1B20;
+  --surface-3: #232329;
+  --ink: #F2F1ED;
+  --ink-2: #B3B2BA;
+  --ink-3: #7A7984;
+  --ink-4: #4B4A54;
+  --line: rgba(255, 255, 255, .07);
+  --line-2: rgba(255, 255, 255, .13);
+  --accent: #FF6A33;
+  --accent-2: #FF9466;
+  --accent-soft: rgba(255, 106, 51, .14);
+  --accent-ink: #FFFFFF;
+  --ok: #2BD19E; --ok-soft: rgba(43, 209, 158, .14);
+  --warn: #FFB547; --warn-soft: rgba(255, 181, 71, .14);
+  --err: #FF5C61; --err-soft: rgba(255, 92, 97, .14);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
+  --shadow-2: 0 12px 32px -12px rgba(0, 0, 0, .6), 0 2px 6px rgba(0, 0, 0, .3);
+  --shadow-3: 0 30px 90px -20px rgba(0, 0, 0, .8), 0 6px 16px rgba(0, 0, 0, .4);
+  --glass: rgba(21, 21, 25, .72);
+  --scrim: rgba(0, 0, 0, .55);
+  --dot: 255, 255, 255;
+}
+
+[data-motion="reduced"] { --m: .55; }
+[data-motion="off"] { --m: .001; }

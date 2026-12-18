@@ -22,9 +22,13 @@ const defaultOrigins = [
   'http://127.0.0.1:3890',
   'http://127.0.0.1:3891',
   'http://127.0.0.1:5173',
+  'http://127.0.0.1:8765',
+  'http://127.0.0.1:8766',
   'http://localhost:3890',
   'http://localhost:3891',
   'http://localhost:5173',
+  'http://localhost:8765',
+  'http://localhost:8766',
 ];
 
 const parsedOrigins = (process.env.ALLOWED_ORIGINS || '')
@@ -43,6 +47,7 @@ export const config = {
   pluginsRoot: path.join(REPO_ROOT, 'plugins'),
   runtimeRoot: path.join(REPO_ROOT, 'runtime'),
   webDistDir: path.join(REPO_ROOT, 'apps/web/dist'),
+  loopWebDir: path.join(REPO_ROOT, 'apps/web'),
   workerUrl: (process.env.WORKER_URL || 'http://127.0.0.1:8001').replace(/\/$/, ''),
   barkPushUrl: (process.env.BARK_PUSH_URL || '').replace(/\/$/, ''),
 };

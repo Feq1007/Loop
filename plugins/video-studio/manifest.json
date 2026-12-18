@@ -1,28 +1,47 @@
 {
   "id": "video-studio",
-  "name": "视频创作工作台",
-  "version": "1.0.0",
-  "icon": "🎬",
-  "description": "从 Idea 立项、7 平台对标视频拉取、拉片拆解、AI 文案分镜、配音剪辑到麦田发布复盘的全流程视频创作插件",
+  "name": "视频制作工作台",
+  "version": "3.2.0-m1b",
+  "apiVersion": "3.0",
   "categoryDir": "03_视频制作",
-  "server": "server.mjs",
-  "hub": {
-    "entry": "hub.js",
-    "defaultMode": "hub"
+  "description": "支持参考片自动拉片、ASR 结构拆解、差异化选题审批与分镜剧本生成",
+  "permissions": [
+    "tasks:read",
+    "tasks:update_progress",
+    "artifacts:register",
+    "approvals:submit",
+    "memory:read",
+    "jobs:submit"
+  ],
+  "ui": {
+    "web": {
+      "hub": "./web/hub.js",
+      "taskWorkspace": "./web/task-workspace.js"
+    },
+    "mobile": {
+      "schemaVersion": "1.0",
+      "hubCardEndpoint": "/api/v1/plugins/video-studio/mobile/hub-card"
+    }
   },
-  "taskWorkspace": {
-    "entry": "task-workspace.js",
-    "defaultMode": "plugin"
+  "events": {
+    "onTaskPromoted": {
+      "agentProfile": "video_prep_agent",
+      "autoTrigger": true
+    },
+    "onTaskCompleted": {
+      "skill": "./skills/post-mortem-distiller.md",
+      "autoTrigger": true
+    }
   },
-  "capabilities": ["llm", "vision", "asr", "tts"],
-  "tools": [
-    "yt-dlp",
-    "ffmpeg",
-    "tiktok-downloader",
-    "douyin-open-cli",
-    "downkyi",
-    "sensevoice-asr",
-    "cosyvoice-v2",
-    "opencut"
-  ]
+  "ai": {
+    "agents": [
+      "./agents/prep-agent.yaml",
+      "./agents/brainstorm-agent.yaml"
+    ],
+    "skills": [
+      "./skills/video-breakdown.md",
+      "./skills/idea-brainstorm.md",
+      "./skills/post-mortem-distiller.md"
+    ]
+  }
 }

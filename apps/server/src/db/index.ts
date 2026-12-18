@@ -655,6 +655,45 @@ export function initDatabase() {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_growth_assess_dim ON growth_assessments(dimension_id, created_at);
+
+    -- Loop 正式工作台补齐表：任务执行时间记录事实 & 探索与设计课题空间
+    CREATE TABLE IF NOT EXISTS time_entries (
+      id TEXT PRIMARY KEY,
+      task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+      goal_id TEXT REFERENCES goals(id) ON DELETE SET NULL,
+      title TEXT NOT NULL,
+      goal_label TEXT,
+      hue TEXT,
+      source TEXT NOT NULL DEFAULT 'timer',
+      started_at TEXT NOT NULL,
+      ended_at TEXT NOT NULL,
+      duration_secs INTEGER NOT NULL DEFAULT 0,
+      note TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_time_entries_started ON time_entries(started_at);
+    CREATE INDEX IF NOT EXISTS idx_time_entries_task ON time_entries(task_id);
+
+    CREATE TABLE IF NOT EXISTS explore_topics (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL UNIQUE REFERENCES ai_sessions(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      sub TEXT,
+      status TEXT NOT NULL DEFAULT 'exploring',
+      clarity INTEGER NOT NULL DEFAULT 24,
+      step INTEGER NOT NULL DEFAULT 0,
+      studio_id TEXT,
+      goal_id TEXT REFERENCES goals(id) ON DELETE SET NULL,
+      intent_json TEXT NOT NULL DEFAULT '{}',
+      research_json TEXT NOT NULL DEFAULT '{}',
+      archive_json TEXT,
+      plan_stale INTEGER NOT NULL DEFAULT 0,
+      pinned INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_explore_topics_updated ON explore_topics(updated_at);
+    CREATE INDEX IF NOT EXISTS idx_explore_topics_goal ON explore_topics(goal_id);
   `);
 
   // 兼容已有 M0/M1/M3 数据库，安全补列
@@ -663,6 +702,10 @@ export function initDatabase() {
     `ALTER TABLE tasks ADD COLUMN recurrence_rule TEXT;`,
     `ALTER TABLE tasks ADD COLUMN planned_start_at TEXT;`,
     `ALTER TABLE tasks ADD COLUMN recommended_category_dir TEXT;`,
+    `ALTER TABLE tasks ADD COLUMN meta_json TEXT;`,
+    `ALTER TABLE goals ADD COLUMN meta_json TEXT;`,
+    `ALTER TABLE schedule_allocations ADD COLUMN title TEXT;`,
+    `ALTER TABLE schedule_allocations ADD COLUMN note TEXT;`,
     `ALTER TABLE agent_runs ADD COLUMN root_run_id TEXT;`,
     `ALTER TABLE agent_runs ADD COLUMN workflow_run_id TEXT;`,
     `ALTER TABLE agent_runs ADD COLUMN snapshot_id TEXT;`,

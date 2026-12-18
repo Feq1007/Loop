@@ -1,0 +1,125 @@
+/* =========================================================
+   Loop · 图标系统（Icon System）
+   - 规范：24×24 网格 · stroke 1.7 · 圆头圆角 · fill none · currentColor
+   - 闭环方式图标统一走线性描边，替代 emoji
+   - 图标微动效：描边绘制 / 悬停重播 / 点击重播 / 循环 / 状态切换
+   ========================================================= */
+
+/* ---------- 闭环方式图标（徽章 / 选择面板 / 触发器） ---------- */
+.closure-ic { width: 13px; height: 13px; stroke-width: 1.9; flex: none; }
+.closure-badge .closure-ic { margin-right: 1px; }
+.tfp-option.has-ic .closure-ic { width: 16px; height: 16px; color: var(--ink-3); transition: color var(--d-1); }
+.tfp-option.has-ic:hover .closure-ic,
+.tfp-option.has-ic.is-selected .closure-ic { color: var(--c-schedule); }
+#cl-type-tag .closure-ic { width: 15px; height: 15px; }
+
+/* 内联图标与文字对齐（截图卡片等） */
+.mm-shot-top span { display: inline-flex; align-items: center; gap: 4px; }
+.mm-shot-top .ic { width: 12px; height: 12px; }
+
+/* ---------- 图标图谱（#motion · 11 图标系统） ---------- */
+.icon-lab { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+
+/* 规范说明 */
+.icon-spec { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.icon-spec-grid {
+  position: relative; flex: none;
+  width: 72px; height: 72px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background:
+    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 12px,
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 12px 100%,
+    var(--surface-2);
+  display: grid; place-items: center;
+}
+.icon-spec-grid svg { width: 44px; height: 44px; color: var(--ink); }
+.icon-spec-grid::after {
+  content: ''; position: absolute; inset: 9px;
+  border: 1px dashed color-mix(in srgb, var(--c-schedule) 55%, transparent);
+  border-radius: 4px; pointer-events: none;
+}
+.icon-spec-list { display: flex; flex-direction: column; gap: 7px; min-width: 0; flex: 1; }
+.icon-spec-item { display: flex; align-items: baseline; gap: 8px; font-size: 11.5px; color: var(--ink-2); }
+.icon-spec-item b { font-family: var(--font-mono); font-size: 11px; color: var(--ink); font-weight: 600; flex: none; min-width: 74px; }
+.icon-spec-item span { min-width: 0; }
+
+/* 图标陈列 */
+.icon-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.icon-cell {
+  flex: 1 1 96px; min-width: 92px;
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  padding: 14px 8px 11px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: border-color var(--d-1), background-color var(--d-1), transform var(--d-2) var(--ease-spring), color var(--d-1);
+}
+.icon-cell:hover { border-color: color-mix(in srgb, var(--c-schedule) 45%, var(--line)); background: var(--surface); color: var(--ink); transform: translateY(-2px); }
+.icon-cell:active { transform: translateY(0) scale(.98); }
+.icon-cell svg { width: 28px; height: 28px; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; stroke: currentColor; overflow: visible; }
+.icon-cell b { font-size: 11px; font-weight: 600; color: var(--ink); }
+.icon-cell small { font-size: 9.5px; color: var(--ink-4); font-family: var(--font-mono); }
+
+/* 描边绘制：pathLength=1 归一化，dasharray 统一为 1 */
+.icon-cell .il-draw { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.icon-cell:hover .il-draw,
+.icon-cell.is-replay .il-draw { animation: il-draw calc(520ms * var(--m)) var(--ease-out) forwards; }
+.icon-cell .il-late { transition: opacity var(--d-2) var(--ease-out); opacity: .35; }
+.icon-cell:hover .il-late,
+.icon-cell.is-replay .il-late { opacity: 1; transition-delay: calc(240ms * var(--m)); }
+
+/* 整体微动：悬停轻弹 */
+.icon-cell:hover svg { animation: il-pop calc(420ms * var(--m)) var(--ease-spring); }
+
+/* 循环类图标：持续呼吸 */
+.icon-cell.is-loop svg { animation: il-breathe calc(2200ms * var(--m)) var(--ease-io) infinite; }
+.icon-cell.is-loop:hover svg { animation-play-state: paused; }
+
+/* 状态切换类图标 */
+.icon-cell.is-toggle .il-on,
+.icon-cell.is-toggle.is-on .il-off { opacity: 0; }
+.icon-cell.is-toggle .il-off,
+.icon-cell.is-toggle.is-on .il-on { opacity: 1; }
+.icon-cell.is-toggle svg .il-on,
+.icon-cell.is-toggle svg .il-off { transition: opacity var(--d-2) var(--ease-out), transform var(--d-3) var(--ease-spring); transform-origin: 12px 12px; }
+.icon-cell.is-toggle .il-on { transform: scale(.6) rotate(-30deg); }
+.icon-cell.is-toggle.is-on .il-on { transform: none; }
+.icon-cell.is-toggle .il-off { transform: none; }
+.icon-cell.is-toggle.is-on .il-off { transform: scale(.6) rotate(30deg); }
+
+@keyframes il-draw { to { stroke-dashoffset: 0; } }
+@keyframes il-pop {
+  0% { transform: none; }
+  40% { transform: scale(1.14) rotate(-4deg); }
+  100% { transform: none; }
+}
+@keyframes il-breathe {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.09); opacity: .72; }
+}
+
+/* 交互方式说明条 */
+.icon-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+.icon-mode {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 24px; padding: 0 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 10.5px; color: var(--ink-2);
+}
+.icon-mode b { font-family: var(--font-mono); font-size: 10px; color: var(--c-schedule); font-weight: 600; }
+
+/* 降级：关闭动效时图标保持静态完整 */
+[data-motion="off"] .icon-cell .il-draw { stroke-dashoffset: 0; animation: none; }
+[data-motion="off"] .icon-cell .il-late { opacity: 1; }
+[data-motion="off"] .icon-cell:hover svg,
+[data-motion="off"] .icon-cell.is-loop svg { animation: none; }
+
+@media (max-width: 600px) {
+  .icon-cell { flex-basis: calc(50% - 5px); }
+  .icon-spec-grid { width: 60px; height: 60px; }
+}

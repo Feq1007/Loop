@@ -30,11 +30,21 @@ Thumbs.db
 .vscode/
 .idea/
 
-# v3 M0 scaffold: runtime DB, generated vault, downloaded attachments
+# Runtime DB, generated vault, dependencies, and build outputs
 # (keep code/config templates only; NEVER commit keys or test databases)
-v3-m0/.env
-v3-m0/data/
-v3-m0/vault_sandbox/
-v3-m0/apps/server/node_modules/
-v3-m0/apps/ai-worker/.venv/
+data/
+*.db
+*.db-wal
+*.db-shm
+vault_sandbox/
+apps/*/node_modules/
+apps/*/dist/
+legacy/*/node_modules/
+legacy/*/dist/
+apps/ai-worker/.venv/
+__pycache__/
+*.pyc
 .m0-incoming/
+.efcdp/
+.workbuddy/
+*.miora
