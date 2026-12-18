@@ -1,0 +1,62 @@
+/**
+ * 全仓库唯一状态词表。Phase 1 开始逐步替换散落在 server/web/worker 中的字符串联合。
+ * 词表选择：Task 使用 done；Run 使用 succeeded；二者不再混用 completed/succeeded。
+ */
+export const TASK_STATUSES = ['inbox', 'todo', 'doing', 'done', 'canceled'] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+export const CLOSURE_STATUSES = ['pending_evidence', 'verified'] as const;
+export type ClosureStatus = (typeof CLOSURE_STATUSES)[number];
+
+export const RUN_STATUSES = [
+  'queued',
+  'preparing',
+  'running',
+  'waiting_for_user',
+  'waiting_for_child',
+  'waiting_for_approval',
+  'recovering',
+  'succeeded',
+  'failed',
+  'cancelled',
+  'timed_out',
+] as const;
+export type RunStatus = (typeof RUN_STATUSES)[number];
+
+export const PROPOSAL_STATUSES = [
+  'draft',
+  'validated',
+  'pending_approval',
+  'approved',
+  'rejected',
+  'executed',
+  'expired',
+  'stale',
+] as const;
+export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
+
+export const TERMINAL_TASK_STATUSES: ReadonlySet<TaskStatus> = new Set(['done', 'canceled']);
+export const TERMINAL_RUN_STATUSES: ReadonlySet<RunStatus> = new Set([
+  'succeeded',
+  'failed',
+  'cancelled',
+  'timed_out',
+]);
+
+/**
+ * 兼容旧数据/旧模块的别名表（Phase 1 清理完成后删除）。
+ * 新代码必须使用规范值：run -> succeeded，task -> done。
+ */
+export const LEGACY_RUN_STATUS_ALIASES: Record<string, RunStatus> = {
+  completed: 'succeeded',
+  canceled: 'cancelled',
+};
+
+export function normalizeRunStatus(value: string): RunStatus | null {
+  if ((RUN_STATUSES as readonly string[]).includes(value)) return value as RunStatus;
+  return LEGACY_RUN_STATUS_ALIASES[value] ?? null;
+}
+
+export function isRunStatus(value: string): value is RunStatus {
+  return normalizeRunStatus(value) !== null;
+}

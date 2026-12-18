@@ -39,6 +39,8 @@ data/
 vault_sandbox/
 apps/*/node_modules/
 apps/*/dist/
+packages/*/node_modules/
+packages/*/dist/
 legacy/*/node_modules/
 legacy/*/dist/
 apps/ai-worker/.venv/

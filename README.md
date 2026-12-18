@@ -30,10 +30,10 @@
    按本机环境填写 `OPENAI_API_KEY`、可选的 ASR/OCR 路径；**不要提交 `.env`**。
    多进程运行时让 Core 与 Worker 使用相同的 `WORKPLATFORM_INTERNAL_SECRET`（建议显式设置）。
 
-2. 安装依赖：
+2. 安装依赖（根 workspaces：`apps/server` + `packages/*`）：
 
    ```bash
-   npm install --prefix apps/server
+   npm install
    cd apps/ai-worker
    python -m venv .venv
    # Windows:
@@ -41,6 +41,8 @@
    # Linux/macOS:
    # .venv/bin/pip install -r requirements.txt
    ```
+
+   若 npm 默认源不可达，可显式使用可用源，例如 `npm install --registry=https://registry.npmjs.org`。
 
 3. 启动（开两个终端）：
 

@@ -1,51 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { z } from 'zod';
+import { PluginManifestSchema, type PluginManifest } from '@workplatform/shared';
 import { config, isInsideDir } from '../config.js';
 import { sqlite } from '../db/index.js';
 import { listTasks } from '../domain/task-service.js';
 import { listJobs } from '../domain/job-service.js';
 import { getReadingOverview } from '../domain/knowledge-service.js';
 
-const ManifestSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  version: z.string().default('3.0.0'),
-  apiVersion: z.string().default('3.0'),
-  categoryDir: z.string().optional(),
-  description: z.string().optional(),
-  permissions: z.array(z.string()).default([]),
-  dataScope: z.string().optional(),
-  ui: z
-    .object({
-      web: z
-        .object({
-          hub: z.string().nullable().optional(),
-          taskWorkspace: z.string().nullable().optional(),
-          personalTab: z.string().nullable().optional(),
-          standalone: z.boolean().optional(),
-        })
-        .optional(),
-      mobile: z
-        .object({
-          schemaVersion: z.string().default('1.0'),
-          hubCardEndpoint: z.string().optional(),
-          taskSummaryEndpoint: z.string().optional(),
-        })
-        .optional(),
-    })
-    .optional(),
-  events: z.record(z.unknown()).optional(),
-  ai: z
-    .object({
-      agents: z.array(z.string()).optional(),
-      skills: z.array(z.string()).optional(),
-      tools: z.array(z.any()).optional(),
-    })
-    .optional(),
-});
-
-export type PluginManifestV3 = z.infer<typeof ManifestSchema> & {
+export type PluginManifestV3 = PluginManifest & {
   pluginDir: string;
 };
 
@@ -70,7 +32,7 @@ export function discoverPlugins(): PluginManifestV3[] {
 
     try {
       const raw = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
-      const parsed = ManifestSchema.parse(raw);
+      const parsed = PluginManifestSchema.parse(raw);
       next.set(parsed.id, { ...parsed, pluginDir: pDir });
     } catch (err) {
       console.error(`[PluginHost] Invalid manifest at ${manifestPath}:`, (err as Error).message);

@@ -1,0 +1,233 @@
+#!/usr/bin/env node
+/**
+ * WorkPlatform Phase 0 防跑偏守卫。
+ * 运行：node scripts/guardrails.mjs
+ *
+ * LEGACY_ALLOWLIST 只减不增；新增白名单项视为违规。
+ * 说明：
+ * - req.body as any 的存量路由在 Phase 1 统一 Zod 迁移时清除；
+ * - verdict: 'accept' 属于 Phase 1 将删除的旧工作流引擎；
+ * - Access-Control-Allow-Origin 的唯一例外是 index.ts 的集中 CORS 白名单实现；
+ * - 其余 pending 条目会在 Phase 0 后续切片中移除。
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * baseline 是允许的最多命中数，而不是允许任意新增。命中数超过 baseline 即失败。
+ * 新文件/新路径不在表中即失败。
+ */
+const LEGACY_ALLOWLIST = {
+  reqBodyAsAny: {
+    'apps/server/src/routes/api.ts': 16,
+    'apps/server/src/routes/loop-api.ts': 2,
+  },
+  verdictAccept: {
+    'apps/server/src/ai-control/workflow/workflow-engine.ts': 1,
+  },
+  corsReflection: {
+    // 集中 CORS：只在 isOriginAllowed 白名单校验后回显允许的 Origin（只允许这一处）。
+    'apps/server/src/index.ts': 1,
+    // 以下为 Phase 0 Slice 0.3 待修复项。
+    'apps/server/src/routes/loop-api.ts': 1,
+  },
+  // --- Phase 0 待修复项（切片 0.3/0.4 完成后必须删除以下条目） ---
+  mockAdapterRegistration: {
+    'apps/server/src/ai-runtime/adapters/executor-registry.ts': 2,
+  },
+  queryTokenAuth: {
+    'apps/server/src/index.ts': 2,
+  },
+  deadlockInterruptBefore: {
+    'plugins/dev-studio/agents/dev-agent.yaml': 1,
+    'plugins/video-studio/agents/prep-agent.yaml': 1,
+  },
+};
+
+const EXCLUDED_DIRS = new Set(['node_modules', 'dist', '.git', 'tests', '__pycache__', '.venv']);
+
+function walk(dir, { extensions } = {}) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (EXCLUDED_DIRS.has(entry.name)) continue;
+      out.push(...walk(path.join(dir, entry.name), { extensions }));
+    } else if (entry.isFile()) {
+      if (!extensions || extensions.some((ext) => entry.name.endsWith(ext))) {
+        out.push(path.join(dir, entry.name));
+      }
+    }
+  }
+  return out;
+}
+
+const toRel = (file) => path.relative(ROOT, file).replaceAll('\\', '/');
+const readLines = (file) => fs.readFileSync(file, 'utf8').split(/\r?\n/);
+
+function findMatches(ruleId, files, regex) {
+  const violations = [];
+  for (const file of files) {
+    const rel = toRel(file);
+    const lines = readLines(file);
+    let count = 0;
+    lines.forEach((line, index) => {
+      regex.lastIndex = 0;
+      if (regex.test(line)) {
+        count += 1;
+        violations.push({ ruleId, file: rel, line: index + 1, text: line.trim() });
+      }
+    });
+    if (count > 0) {
+      violations.push({ ruleId, file: rel, count });
+    }
+  }
+  return violations;
+}
+
+function checkAllowlisted(ruleId, matches) {
+  const allow = LEGACY_ALLOWLIST[ruleId] || {};
+  const countsByFile = new Map();
+  for (const m of matches) {
+    if (m.count !== undefined) {
+      countsByFile.set(m.file, (countsByFile.get(m.file) || 0) + m.count);
+    }
+  }
+  const failures = [];
+  for (const [file, count] of countsByFile) {
+    const baseline = allow[file];
+    if (baseline === undefined) {
+      failures.push(`${ruleId}: 未在白名单中的文件 ${file}（${count} 处）`);
+    } else if (count > baseline) {
+      failures.push(`${ruleId}: ${file} 命中 ${count} 处，超过 baseline ${baseline}（禁止新增）`);
+    }
+  }
+  for (const [file, baseline] of Object.entries(allow)) {
+    const actual = countsByFile.get(file) || 0;
+    if (actual > 0) {
+      const status = actual > baseline ? 'FAIL' : 'allowed';
+      console.log(`  [${status}] ${ruleId}: ${file} ${actual}/${baseline}${actual < baseline ? ' (baseline 可收紧)' : ''}`);
+    }
+  }
+  return failures;
+}
+
+const failures = [];
+
+// 1. runtime 冒烟文件
+const runtimeFiles = walk(path.join(ROOT, 'runtime'));
+for (const file of runtimeFiles) {
+  if (/smoke_|_nfpi/.test(path.basename(file))) {
+    failures.push(`runtimeSmoke: 发现冒烟/测试文件 ${toRel(file)}`);
+  }
+}
+
+// 2. .env.example 不得含 Windows 盘符绝对路径
+const envExample = path.join(ROOT, '.env.example');
+if (fs.existsSync(envExample)) {
+  readLines(envExample).forEach((line, index) => {
+    if (/(^|[=\s"'])[A-Za-z]:[\\/]/.test(line)) {
+      failures.push(`envWindowsPath: .env.example:${index + 1} 含盘符路径`);
+    }
+  });
+} else {
+  failures.push('envWindowsPath: 缺少 .env.example');
+}
+
+const serverFiles = walk(path.join(ROOT, 'apps', 'server', 'src'), {
+  extensions: ['.ts', '.mts', '.cts', '.mjs', '.js'],
+});
+
+// 3. 生产源码不得注册假适配器
+failures.push(
+  ...checkAllowlisted(
+    'mockAdapterRegistration',
+    findMatches('mockAdapterRegistration', serverFiles, /\bnew\s+(?:MockExternalAdapter|LocalProcessHarnessAdapter)\s*\(/g)
+  )
+);
+
+// 4. req.body as any
+failures.push(
+  ...checkAllowlisted(
+    'reqBodyAsAny',
+    findMatches('reqBodyAsAny', serverFiles, /\breq\.body\s+as\s+any\b/g)
+  )
+);
+
+// 5. 硬编码 verdict: 'accept'
+failures.push(
+  ...checkAllowlisted(
+    'verdictAccept',
+    findMatches('verdictAccept', serverFiles, /\bverdict\s*:\s*['"]accept['"]/g)
+  )
+);
+
+// 6. CORS 反射
+failures.push(
+  ...checkAllowlisted(
+    'corsReflection',
+    findMatches('corsReflection', serverFiles, /Access-Control-Allow-Origin[^\n]*\borigin\b/gi)
+  )
+);
+
+// 7. ?token= / query token 鉴权
+failures.push(
+  ...checkAllowlisted(
+    'queryTokenAuth',
+    findMatches(
+      'queryTokenAuth',
+      serverFiles,
+      /\bqueryToken\b|[?&]token=|req\.query[^\n]*\btoken\b/g
+    )
+  )
+);
+
+// 8. 校验 plugins/*/manifest.json
+let pluginManifestSchema = null;
+try {
+  ({ PluginManifestSchema: pluginManifestSchema } = await import('@workplatform/shared'));
+} catch (err) {
+  failures.push(`pluginManifest: 无法加载 @workplatform/shared（先运行 npm run build:shared）：${err.message}`);
+}
+const pluginsDir = path.join(ROOT, 'plugins');
+if (pluginManifestSchema && fs.existsSync(pluginsDir)) {
+  for (const entry of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const manifestPath = path.join(pluginsDir, entry.name, 'manifest.json');
+    if (!fs.existsSync(manifestPath)) continue;
+    try {
+      pluginManifestSchema.parse(JSON.parse(fs.readFileSync(manifestPath, 'utf8')));
+    } catch (err) {
+      failures.push(`pluginManifest: ${toRel(manifestPath)} 校验失败：${err.message}`);
+    }
+  }
+}
+
+// 9. 插件/runtime agent 不得出现审批死锁配置
+const yamlFiles = [
+  ...walk(path.join(ROOT, 'plugins'), { extensions: ['.yaml', '.yml'] }),
+  ...walk(path.join(ROOT, 'runtime'), { extensions: ['.yaml', '.yml'] }),
+];
+const deadlockMatches = [];
+for (const file of yamlFiles) {
+  const text = fs.readFileSync(file, 'utf8');
+  const blockRe = /interrupt_before\s*:\s*(?:\[[^\]\r\n]*\]|(?:\r?\n[ \t]+-[^\r\n]*)+)/g;
+  let match;
+  let count = 0;
+  while ((match = blockRe.exec(text)) !== null) {
+    if (match[0].includes('workbench.approvals.submit_proposal')) count += 1;
+  }
+  if (count > 0) deadlockMatches.push({ ruleId: 'deadlockInterruptBefore', file: toRel(file), count });
+}
+failures.push(...checkAllowlisted('deadlockInterruptBefore', deadlockMatches));
+
+if (failures.length > 0) {
+  console.error('\n[guardrails] FAILED');
+  for (const failure of failures) console.error(`  - ${failure}`);
+  process.exit(1);
+}
+
+console.log('[guardrails] OK');
