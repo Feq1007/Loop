@@ -20,10 +20,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
  * 新文件/新路径不在表中即失败。
  */
 const LEGACY_ALLOWLIST = {
-  reqBodyAsAny: {
-    // Phase 1 统一 Zod 请求校验时清零；当前 baseline 只减不增。
-    'apps/server/src/routes/api.ts': 1,
-  },
   corsReflection: {
     // 集中 CORS：只在 isOriginAllowed 白名单校验后回显允许的 Origin（唯一允许位置）。
     'apps/server/src/config.ts': 1,

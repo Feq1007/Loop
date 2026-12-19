@@ -12,6 +12,8 @@ import {
   AgentRunStepResponseSchema,
   ArtifactResponseSchema,
   CalendarWindowResponseSchema,
+  CancelRunInputSchema,
+  CancelRunResponseSchema,
   CommitScheduleInputSchema,
   CompleteTaskClosureInputSchema,
   ConfirmIdeaInputSchema,
@@ -30,6 +32,7 @@ import {
   CreateTaskInputSchema,
   DeleteMemoryResponseSchema,
   DeleteTaskResponseSchema,
+  ExecutorListResponseSchema,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
   InterruptRunInputSchema,
@@ -39,6 +42,9 @@ import {
   LinkTaskToGoalResponseSchema,
   MemoryListResponseSchema,
   MemoryResponseSchema,
+  OrchestratorEventsResponseSchema,
+  OrchestratorRunTreeResponseSchema,
+  OrchestratorStartResponseSchema,
   ParseJobCreateResponseSchema,
   ParseJobDetailResponseSchema,
   ParseJobListResponseSchema,
@@ -51,6 +57,10 @@ import {
   ProposalListResponseSchema,
   ProposalMutationResponseSchema,
   ProposalRejectResponseSchema,
+  ReconcileRunInputSchema,
+  ReconcileRunResponseSchema,
+  ReconcileSweepInputSchema,
+  ReconcileSweepResponseSchema,
   RecordRunStepInputSchema,
   PromoteSessionInputSchema,
   ProposeCandidateMemoryInputSchema,
@@ -73,6 +83,11 @@ import {
   RuntimeToolListResponseSchema,
   SaveTaskMarkdownArtifactInputSchema,
   StartAgentRunInputSchema,
+  StartOrchestratedRunInputSchema,
+  SteerRunInputSchema,
+  SteerRunResponseSchema,
+  TokenVerifyInputSchema,
+  TokenVerifyResponseSchema,
   ScheduleCommitResponseSchema,
   ScheduleProposalResponseSchema,
   SessionAttachmentResponseSchema,
@@ -1408,13 +1423,14 @@ export async function registerRoutes(app: FastifyInstance) {
   app.get('/api/v1/orchestrator/executors', async (req) => {
     const q = req.query as { refresh?: string };
     const executors = await executorRegistry.inspectAll(q.refresh === 'true');
-    return { data: executors };
+    return ExecutorListResponseSchema.parse({ data: executors });
   });
 
   app.post('/api/v1/orchestrator/runs', async (req, reply) => {
+    const body = StartOrchestratedRunInputSchema.parse(req.body ?? {});
     try {
-      const res = await startOrchestratedRun(req.body as any);
-      return { data: res };
+      const res = await startOrchestratedRun(body);
+      return OrchestratorStartResponseSchema.parse({ data: res });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1424,7 +1440,7 @@ export async function registerRoutes(app: FastifyInstance) {
     const { runId } = req.params as { runId: string };
     const tree = getOrchestratedRunTree(runId);
     if (!tree) return reply.code(404).send({ error: 'RUN_NOT_FOUND' });
-    return { data: tree };
+    return OrchestratorRunTreeResponseSchema.parse({ data: tree });
   });
 
   app.get('/api/v1/orchestrator/runs/:runId/events', async (req, reply) => {
@@ -1462,18 +1478,15 @@ export async function registerRoutes(app: FastifyInstance) {
       return reply;
     }
 
-    return { data: events, nextCursor };
+    return OrchestratorEventsResponseSchema.parse({ data: events, nextCursor });
   });
 
   app.post('/api/v1/orchestrator/runs/:runId/steer', async (req, reply) => {
     const { runId } = req.params as { runId: string };
-    const body = (req.body || {}) as { message?: string };
-    if (!body.message?.trim()) {
-      return reply.code(400).send({ error: 'MESSAGE_REQUIRED' });
-    }
+    const body = SteerRunInputSchema.parse(req.body ?? {});
     try {
       const res = await steerOrchestratedRun(runId, body.message.trim());
-      return { data: res };
+      return SteerRunResponseSchema.parse({ data: res });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1481,10 +1494,10 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/orchestrator/runs/:runId/cancel', async (req, reply) => {
     const { runId } = req.params as { runId: string };
-    const body = (req.body || {}) as { reason?: string };
+    const body = CancelRunInputSchema.parse(req.body ?? {});
     try {
       const res = await cancelOrchestratedRun(runId, body.reason || 'Cancelled via Orchestrator API');
-      return { data: res };
+      return CancelRunResponseSchema.parse({ data: res });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1492,23 +1505,27 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/orchestrator/runs/:runId/reconcile', async (req, reply) => {
     const { runId } = req.params as { runId: string };
-    const body = (req.body || {}) as { simulateLostFirst?: boolean };
+    const body = ReconcileRunInputSchema.parse(req.body ?? {});
     try {
       const res = await reconcileOrchestratedRun(runId, Boolean(body.simulateLostFirst));
-      return { data: res };
+      return ReconcileRunResponseSchema.parse({ data: res });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
   });
 
   app.post('/api/v1/orchestrator/reconcile/sweep', async (req) => {
-    const body = (req.body || {}) as { heartbeatTimeoutMs?: number };
-    return { data: await runReconcileSweep({ heartbeatTimeoutMs: body.heartbeatTimeoutMs }) };
+    const body = ReconcileSweepInputSchema.parse(req.body ?? {});
+    return ReconcileSweepResponseSchema.parse({
+      data: await runReconcileSweep({ heartbeatTimeoutMs: body.heartbeatTimeoutMs }),
+    });
   });
 
   app.post('/api/v1/orchestrator/tokens/verify', async (req) => {
-    const body = (req.body || {}) as { token?: string; requiredTool?: string };
-    return { data: verifyCapabilityToken(body.token || '', body.requiredTool) };
+    const body = TokenVerifyInputSchema.parse(req.body ?? {});
+    return TokenVerifyResponseSchema.parse({
+      data: verifyCapabilityToken(body.token || '', body.requiredTool),
+    });
   });
 
   // Agent OS v2.0 统一 Tool Gateway（强制 CapabilityToken 鉴权 + R2/R3 写入自动拦截转 Proposal）

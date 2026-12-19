@@ -12,4 +12,5 @@ export * from './contracts/parse-jobs.js';
 export * from './contracts/sessions.js';
 export * from './contracts/runtime.js';
 export * from './contracts/runs.js';
+export * from './contracts/orchestrator.js';
 export * from './plugin-manifest.js';
