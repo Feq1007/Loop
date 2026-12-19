@@ -177,6 +177,8 @@ export const CreateIdeaTaskInputSchema = z.object({
   closureType: z.enum(CLOSURE_TYPES).optional(),
 });
 
+export type CreateIdeaTaskInput = z.infer<typeof CreateIdeaTaskInputSchema>;
+
 export const PromoteIdeaTaskInputSchema = z.object({
   targetCategoryDir: z.string().min(1),
   title: z.string().trim().min(1).optional(),

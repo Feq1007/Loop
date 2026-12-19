@@ -18,6 +18,44 @@ import {
 } from '../app/routes';
 
 const AUTH_TOKEN_STORAGE = 'loop.authToken';
+const MOTION_SETTINGS_STORAGE = 'loop.motionSettings';
+
+export interface MotionEffects {
+  pointerBackground: boolean;
+  trail: boolean;
+  danmaku: boolean;
+}
+
+const DEFAULT_MOTION_EFFECTS: MotionEffects = {
+  pointerBackground: true,
+  trail: true,
+  danmaku: true,
+};
+
+function loadMotionEffects(): MotionEffects {
+  if (typeof window === 'undefined') return DEFAULT_MOTION_EFFECTS;
+  try {
+    const raw = window.localStorage.getItem(MOTION_SETTINGS_STORAGE);
+    if (!raw) return DEFAULT_MOTION_EFFECTS;
+    const parsed = JSON.parse(raw) as Partial<MotionEffects>;
+    return {
+      pointerBackground: parsed.pointerBackground !== false,
+      trail: parsed.trail !== false,
+      danmaku: parsed.danmaku !== false,
+    };
+  } catch {
+    return DEFAULT_MOTION_EFFECTS;
+  }
+}
+
+function persistMotionEffects(effects: MotionEffects): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(MOTION_SETTINGS_STORAGE, JSON.stringify(effects));
+  } catch {
+    // 隐私模式下，外观仍保留在当前会话。
+  }
+}
 
 function loadToken(): string {
   if (typeof window === 'undefined') return '';
@@ -46,16 +84,21 @@ function initialLocation(): AppLocation {
 export interface UiState {
   theme: Theme;
   motion: MotionTier;
+  motionEffects: MotionEffects;
   authToken: string;
   sseConnected: boolean;
   location: AppLocation;
   paletteOpen: boolean;
   authDialogOpen: boolean;
+  quickCaptureOpen: boolean;
+  timeRecordsOpen: boolean;
+  copilotOpen: boolean;
   toasts: ToastNotice[];
 
   setTheme: (theme: Theme) => void;
   cycleTheme: () => void;
   setMotion: (motion: MotionTier) => void;
+  setMotionEffect: (key: keyof MotionEffects, enabled: boolean) => void;
   setAuthToken: (token: string) => void;
   setSseConnected: (connected: boolean) => void;
   navigateHub: (route: HubRoute) => void;
@@ -64,21 +107,29 @@ export interface UiState {
   setPaletteOpen: (open: boolean) => void;
   togglePalette: () => void;
   setAuthDialogOpen: (open: boolean) => void;
+  setQuickCaptureOpen: (open: boolean) => void;
+  setTimeRecordsOpen: (open: boolean) => void;
+  setCopilotOpen: (open: boolean) => void;
   pushToast: (toast: Omit<ToastNotice, 'id'>) => void;
   dismissToast: (id: string) => void;
 }
 
 const initialThemeValue = initialTheme();
 const initialMotionValue = initialMotion();
+const initialMotionEffectsValue = loadMotionEffects();
 
 export const useUiStore = create<UiState>((set, get) => ({
   theme: initialThemeValue,
   motion: initialMotionValue,
+  motionEffects: initialMotionEffectsValue,
   authToken: loadToken(),
   sseConnected: false,
   location: initialLocation(),
   paletteOpen: false,
   authDialogOpen: false,
+  quickCaptureOpen: false,
+  timeRecordsOpen: false,
+  copilotOpen: false,
   toasts: [],
 
   setTheme: (theme) => {
@@ -96,6 +147,12 @@ export const useUiStore = create<UiState>((set, get) => ({
     persistMotion(motion);
     applyAppearance(get().theme, motion);
     set({ motion });
+  },
+
+  setMotionEffect: (key, enabled) => {
+    const next = { ...get().motionEffects, [key]: enabled };
+    persistMotionEffects(next);
+    set({ motionEffects: next });
   },
 
   setAuthToken: (token) => {
@@ -132,6 +189,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   setPaletteOpen: (open) => set({ paletteOpen: open }),
   togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen })),
   setAuthDialogOpen: (open) => set({ authDialogOpen: open }),
+  setQuickCaptureOpen: (open) => set({ quickCaptureOpen: open }),
+  setTimeRecordsOpen: (open) => set({ timeRecordsOpen: open }),
+  setCopilotOpen: (open) => set({ copilotOpen: open }),
 
   pushToast: (toast) => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;

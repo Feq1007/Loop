@@ -57,9 +57,9 @@ export const HUB_ROUTE_META: Record<HubRoute, HubRouteMeta> = {
   },
   schedule: {
     index: '03',
-    label: '唯一时间安排',
-    pageTitle: '唯一时间安排',
-    description: '只有一份时间，所有安排在这里对齐。',
+    label: '时间安排',
+    pageTitle: '时间安排',
+    description: '读取日历与既有任务，提出无冲突排期。',
     hue: 'var(--c-schedule)',
   },
   execute: {

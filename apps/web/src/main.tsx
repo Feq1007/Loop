@@ -1,10 +1,16 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import '@fontsource/bricolage-grotesque/latin-500.css';
+import '@fontsource/bricolage-grotesque/latin-600.css';
+import '@fontsource/bricolage-grotesque/latin-700.css';
+import '@fontsource/jetbrains-mono/latin-400.css';
+import '@fontsource/jetbrains-mono/latin-500.css';
 import './design-system/tokens.css';
 import './design-system/base.css';
 import './design-system/motion.css';
 import './design-system/components.css';
+import './design-system/home.css';
 import { applyAppearance, initialMotion, initialTheme } from './design-system';
 import { App } from './App';
 

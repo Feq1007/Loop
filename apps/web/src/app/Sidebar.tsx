@@ -1,48 +1,42 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import {
+  BookOpen,
+  Code2,
+  Plug,
+  Video,
+  Wallet,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { api } from '../api/client';
 import { HUB_LOOP_ROUTES, HUB_ROUTE_META, type HubRoute } from './routes';
 import { HUB_ROUTE_ICONS } from './hub-icons';
+import { endOfLocalWeek, startOfLocalWeek } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
-function SidebarStatus() {
-  const sseConnected = useUiStore((state) => state.sseConnected);
-  const { data: health, isPending, isError } = useQuery({
-    queryKey: ['health'],
-    queryFn: api.getHealth,
-    refetchInterval: 15_000,
-  });
-
-  return (
-    <div className="loop-sidebar-status">
-      <div className="loop-sidebar-status__head">
-        <span className="loop-eyebrow">Live status</span>
-        <span
-          className={`loop-status-dot ${health?.ok ? 'is-online' : health ? 'is-offline' : 'is-idle'}`}
-          aria-hidden="true"
-        />
-      </div>
-      <div className="loop-sidebar-status__row">
-        <span>Core</span>
-        <strong>
-          {isPending ? '连接中…' : isError ? '离线' : health?.ok ? health.version : '离线'}
-        </strong>
-      </div>
-      <div className="loop-sidebar-status__row">
-        <span>AI Worker</span>
-        <strong>{isPending ? '…' : health?.workerOnline ? '就绪' : '离线'}</strong>
-      </div>
-      <div className="loop-sidebar-status__row">
-        <span>实时事件</span>
-        <strong>{sseConnected ? '已连接' : '重连中'}</strong>
-      </div>
-    </div>
-  );
+interface SidebarProps {
+  onNavigate: () => void;
+  inert?: boolean;
 }
 
-function NavItem({ route }: { route: HubRoute }) {
+interface NavItemProps {
+  route: HubRoute;
+  count?: number;
+  dot?: boolean;
+  warn?: boolean;
+  onNavigate: () => void;
+}
+
+const PLUGIN_ICONS: Record<string, LucideIcon> = {
+  'dev-studio': Code2,
+  'video-studio': Video,
+  reading: BookOpen,
+  'wealth-ledger': Wallet,
+};
+
+function NavItem({ route, count, dot, warn, onNavigate }: NavItemProps) {
   const location = useUiStore((state) => state.location);
   const navigateHub = useUiStore((state) => state.navigateHub);
   const meta = HUB_ROUTE_META[route];
@@ -55,81 +49,223 @@ function NavItem({ route }: { route: HubRoute }) {
       className={`loop-nav__item ${active ? 'is-active' : ''} ${meta.index ? 'has-index' : ''}`}
       style={{ '--hue': meta.hue } as CSSProperties}
       aria-current={active ? 'page' : undefined}
-      onClick={() => navigateHub(route)}
+      onClick={() => {
+        navigateHub(route);
+        onNavigate();
+      }}
       title={meta.label}
     >
       {meta.index ? <span className="loop-nav__index">{meta.index}</span> : null}
-      <Icon size={16} aria-hidden="true" className="loop-nav__icon" />
+      <Icon size={17} aria-hidden="true" className="loop-nav__icon" />
       <span className="loop-nav__text">{meta.label}</span>
-      <span className="loop-nav__dot" aria-hidden="true" />
+      {dot ? <span className="loop-nav__dot" aria-hidden="true" /> : null}
+      {typeof count === 'number' && count > 0 ? (
+        <span className={`loop-nav__count ${warn ? 'warn' : ''}`}>{count > 99 ? '99+' : count}</span>
+      ) : null}
     </button>
   );
 }
 
-export function Sidebar() {
-  const location = useUiStore((state) => state.location);
+function SidebarCycle() {
+  const weekStart = startOfLocalWeek().toISOString();
+  const weekEnd = endOfLocalWeek().toISOString();
+  const { data: metrics, isError } = useQuery({
+    queryKey: ['review-metrics', 'week', weekStart, weekEnd],
+    queryFn: () => api.getReviewMetrics({ startDate: weekStart, endDate: weekEnd }),
+    staleTime: 30_000,
+  });
+  const rate = isError ? 0 : metrics?.summary.completionRatePct ?? 0;
+  const activeSteps = Math.round((rate / 100) * 6);
+  const hues = [
+    'var(--c-explore)',
+    'var(--c-plan)',
+    'var(--c-schedule)',
+    'var(--c-execute)',
+    'var(--c-review)',
+    'var(--c-memory)',
+  ];
+
+  return (
+    <div
+      className="loop-side-cycle"
+      title="按本周任务完成率计算，数据来自本地 Core"
+      aria-label={`本周闭环 ${rate}%`}
+    >
+      <div className="loop-side-cycle__head">
+        <span>本周闭环</span>
+        <b>{isError ? '—' : rate}%</b>
+      </div>
+      <div className="loop-side-cycle__bar" aria-hidden="true">
+        <i style={{ '--w': `${rate}%` } as CSSProperties} />
+      </div>
+      <div className="loop-side-cycle__steps" aria-hidden="true">
+        {hues.map((hue, index) => (
+          <i
+            key={hue}
+            style={{ '--hue': hue } as CSSProperties}
+            className={
+              index < activeSteps ? 'is-done' : index === activeSteps && rate < 100 ? 'is-now' : ''
+            }
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Brand({ onNavigate }: { onNavigate: () => void }) {
+  const sseConnected = useUiStore((state) => state.sseConnected);
   const navigateHub = useUiStore((state) => state.navigateHub);
+  const { data: health } = useQuery({
+    queryKey: ['health'],
+    queryFn: api.getHealth,
+    refetchInterval: 15_000,
+  });
+  const statusTitle = health
+    ? `Core ${health.ok ? '在线' : '离线'} · Worker ${health.workerOnline ? '就绪' : '离线'} · 实时事件 ${sseConnected ? '已连接' : '重连中'}`
+    : '正在读取本地 Core 状态';
+
+  return (
+    <a
+      className="loop-brand"
+      href="#/hub/today"
+      onClick={(event) => {
+        event.preventDefault();
+        navigateHub('today');
+        onNavigate();
+      }}
+      aria-label="回到 Loop 今日"
+    >
+      <span className="loop-brand__mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="22" height="22">
+          <path
+            d="M10 16a6 6 0 1 1 6 6 6 6 0 1 1 6-6"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+        </svg>
+        <span className="loop-brand__live" title={statusTitle} data-online={health?.ok ? 'true' : 'false'} />
+      </span>
+      <span className="loop-brand__text">
+        <strong>Loop</strong>
+        <small>AI 个人工作台</small>
+      </span>
+    </a>
+  );
+}
+
+function pluginIcon(id: string): ReactNode {
+  const Icon = PLUGIN_ICONS[id] ?? Plug;
+  return <Icon size={16} aria-hidden="true" className="loop-nav__icon" />;
+}
+
+export function Sidebar({ onNavigate, inert = false }: SidebarProps) {
+  const location = useUiStore((state) => state.location);
+  const navigateSpace = useUiStore((state) => state.navigateSpace);
+  const { data: plugins = [], isPending } = useQuery({
+    queryKey: ['plugins'],
+    queryFn: api.listPlugins,
+    staleTime: 30_000,
+  });
+  const { data: tasks = [] } = useQuery({
+    queryKey: ['tasks'],
+    queryFn: api.listTasks,
+    staleTime: 15_000,
+  });
+  const { data: memories = [] } = useQuery({
+    queryKey: ['memories', ''],
+    queryFn: () => api.listMemories(''),
+    staleTime: 30_000,
+  });
+
+  const pendingSchedule = tasks.filter(
+    (task) =>
+      !['done', 'canceled'].includes(task.status) && !task.plannedStartAt && !task.dueAt
+  ).length;
+  const doingCount = tasks.filter((task) => task.status === 'doing').length;
+  const inferredMemories = memories.filter(
+    (memory) => memory.confirmationStatus === 'inferred'
+  ).length;
+  const hasIdeas = tasks.some((task) => task.status === 'inbox');
   const isHub = location.kind === 'hub';
 
   return (
-    <aside className="loop-sidebar">
-      <a
-        className="loop-brand"
-        href="#/hub/today"
-        onClick={(event) => {
-          event.preventDefault();
-          navigateHub('today');
-        }}
-        aria-label="回到 Loop 今日"
+    <aside
+      className={`loop-sidebar ${isHub ? 'is-hub' : 'is-spoke'}`}
+      id="loop-sidebar"
+      aria-hidden={inert ? true : undefined}
+      inert={inert ? true : undefined}
+    >
+      <button
+        type="button"
+        className="loop-icon-btn loop-sidebar-close"
+        aria-label="关闭导航"
+        onClick={onNavigate}
       >
-        <span className="loop-brand__mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="20" height="20">
-            <path
-              d="M10 16a6 6 0 1 1 6 6 6 6 0 1 1 6-6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-            />
-          </svg>
-        </span>
-        <span className="loop-brand__text">
-          <strong>Loop</strong>
-          <small>AI 个人工作台</small>
-        </span>
-      </a>
+        <X size={18} aria-hidden="true" />
+      </button>
 
-      <WorkspaceSwitcher />
+      <Brand onNavigate={onNavigate} />
+      <WorkspaceSwitcher onNavigate={onNavigate} />
 
       {isHub ? (
         <>
           <nav className="loop-nav" aria-label="主控台导航">
-            <NavItem route="today" />
+            <NavItem route="today" onNavigate={onNavigate} />
             <div className="loop-nav__label">
               <span>工作闭环</span>
               <span className="loop-nav__label-line" aria-hidden="true" />
             </div>
             {HUB_LOOP_ROUTES.map((route) => (
-              <NavItem key={route} route={route} />
+              <NavItem
+                key={route}
+                route={route}
+                onNavigate={onNavigate}
+                count={
+                  route === 'schedule'
+                    ? pendingSchedule
+                    : route === 'execute'
+                      ? doingCount
+                      : route === 'memory'
+                        ? inferredMemories
+                        : undefined
+                }
+                dot={route === 'explore' && hasIdeas}
+                warn={route === 'execute' && doingCount > 0}
+              />
             ))}
+            <div className="loop-nav__label">
+              <span>专业工坊</span>
+              <span className="loop-nav__label-line" aria-hidden="true" />
+            </div>
+            {isPending ? (
+              <span className="loop-nav__hint">工坊发现中…</span>
+            ) : plugins.length === 0 ? (
+              <span className="loop-nav__hint">尚未发现工坊</span>
+            ) : (
+              plugins.map((plugin) => (
+                <button
+                  key={plugin.id}
+                  type="button"
+                  className="loop-nav__item"
+                  title={plugin.description ?? plugin.name}
+                  onClick={() => {
+                    navigateSpace(plugin.id);
+                    onNavigate();
+                  }}
+                >
+                  {pluginIcon(plugin.id)}
+                  <span className="loop-nav__text">{plugin.name}</span>
+                </button>
+              ))
+            )}
           </nav>
-          <div className="loop-sidebar__push" />
-          <nav className="loop-nav loop-nav--utility" aria-label="系统导航">
-            <NavItem route="system" />
-          </nav>
+          <SidebarCycle />
         </>
       ) : (
         <div className="loop-spoke-side">
-          <button
-            type="button"
-            className="loop-btn loop-btn--ghost"
-            onClick={() => navigateHub('today')}
-            aria-label="返回个人主控台"
-            title="返回个人主控台"
-          >
-            <ArrowLeft size={15} aria-hidden="true" />
-            <span className="loop-spoke-back__label">返回个人主控台</span>
-          </button>
           <div className="loop-inline-note">
             <span>
               工坊流水线、产出物与日历回流将在 Phase 4 接入；当前页面只展示真实插件
@@ -138,8 +274,6 @@ export function Sidebar() {
           </div>
         </div>
       )}
-
-      <SidebarStatus />
     </aside>
   );
 }

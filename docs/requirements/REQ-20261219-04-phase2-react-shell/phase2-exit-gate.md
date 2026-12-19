@@ -1,5 +1,7 @@
 # Phase 2 Exit Gate：Loop 设计系统、React 底座与 Hub & Spoke AppShell
 
+> **2026-12-19 后继纠偏**：本报告中的 AppShell 与今日页视觉证据已被 [REQ-20261219-05](../REQ-20261219-05-loop-latest-design-fidelity/README.md) 取代。该需求按 12 月 18 日最新 Loop 设计 demo 重做了外壳与默认首页；本报告保留为 Phase 2 底座、同源托管、搜索、通知、SSE 与设计令牌的历史验收记录。
+
 - 验收日期：2026-12-19
 - 结论：**PASS**
 - 分支：`refactor/v3.5-unified`

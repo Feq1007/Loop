@@ -67,7 +67,9 @@ export function NotificationsMenu() {
     <>
       <DropdownMenu
         label="通知中心"
-        triggerLabel="通知中心"
+        triggerLabel={
+          proposals.length > 0 ? `通知中心，${proposals.length} 条待决策` : '通知中心'
+        }
         align="end"
         triggerClassName="loop-icon-btn loop-bell"
         trigger={
@@ -76,9 +78,7 @@ export function NotificationsMenu() {
               <Bell size={16} aria-hidden="true" />
             </span>
             {!isPending && proposals.length > 0 ? (
-              <span className="loop-bell__count" aria-label={`${proposals.length} 条待决策`}>
-                {proposals.length > 9 ? '9+' : proposals.length}
-              </span>
+              <span className="loop-bell__dot" aria-hidden="true" />
             ) : null}
           </>
         }

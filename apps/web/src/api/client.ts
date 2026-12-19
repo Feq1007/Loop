@@ -1,13 +1,19 @@
 import {
+  CalendarWindowResponseSchema,
   CoreHealthSchema,
+  CreateIdeaTaskInputSchema,
   GoalListResponseSchema,
   KnowledgeSearchResponseSchema,
   MemoryListResponseSchema,
   PluginListResponseSchema,
   ProposalListResponseSchema,
+  ReviewMetricsResponseSchema,
   SessionHistoryListResponseSchema,
   TaskListResponseSchema,
+  TaskResponseSchema,
+  TimeEntryListResponseSchema,
 } from '@workplatform/shared';
+import type { CreateIdeaTaskInput } from '@workplatform/shared';
 import { useUiStore } from '../stores/ui-store';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -142,5 +148,40 @@ export const api = {
     return requestData(`/api/v1/knowledge/search?${params.toString()}`, (raw) =>
       KnowledgeSearchResponseSchema.parse(raw)
     );
+  },
+
+  listTimeEntries: (limit = 500) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    return requestData(`/api/v1/time-entries?${params.toString()}`, (raw) =>
+      TimeEntryListResponseSchema.parse(raw)
+    );
+  },
+
+  getCalendarWindow: (start?: string, end?: string) => {
+    const params = new URLSearchParams();
+    if (start) params.set('start', start);
+    if (end) params.set('end', end);
+    const suffix = params.size > 0 ? `?${params.toString()}` : '';
+    return requestData(`/api/v1/calendar/window${suffix}`, (raw) =>
+      CalendarWindowResponseSchema.parse(raw)
+    );
+  },
+
+  getReviewMetrics: (window: { startDate?: string; endDate?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (window.startDate) params.set('startDate', window.startDate);
+    if (window.endDate) params.set('endDate', window.endDate);
+    const suffix = params.size > 0 ? `?${params.toString()}` : '';
+    return requestData(`/api/v1/review/metrics${suffix}`, (raw) =>
+      ReviewMetricsResponseSchema.parse(raw)
+    );
+  },
+
+  createIdeaTask: (input: CreateIdeaTaskInput) => {
+    const body = CreateIdeaTaskInputSchema.parse(input);
+    return requestData('/api/v1/tasks/idea', (raw) => TaskResponseSchema.parse(raw), {
+      method: 'POST',
+      body,
+    });
   },
 };

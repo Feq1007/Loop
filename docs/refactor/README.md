@@ -22,4 +22,5 @@
 - 第一阶段结束后，后续阶段按 `refactoring_master_plan.md` 的 Phase 1+ 推进；当前如出现新需求，必须先按 [`docs/requirements/README.md`](../requirements/README.md) 创建独立需求文件夹并在 [`docs/需求文档.md`](../需求文档.md) 登记索引。
 - Phase 0 的完整需求记录已迁至 [`docs/requirements/REQ-20261218-01-phase0/README.md`](../requirements/REQ-20261218-01-phase0/README.md)。
 - Phase 1：后端收敛已完成，需求与验收见 [`REQ-20261219-03`](../requirements/REQ-20261219-03-phase1-backend-convergence/README.md)。
-- Phase 2：已完成并通过 Exit Gate（React 19 底座、设计系统、Hub & Spoke AppShell、全库搜索、同源托管）；需求见 [`REQ-20261219-04`](../requirements/REQ-20261219-04-phase2-react-shell/README.md)，证据见 [Phase 2 Exit Gate](../requirements/REQ-20261219-04-phase2-react-shell/phase2-exit-gate.md). 下一阶段按总计划进入 Phase 3。
+- Phase 2：已完成并通过 Exit Gate（React 19 底座、设计系统、Hub & Spoke AppShell、全库搜索、同源托管）；需求见 [`REQ-20261219-04`](../requirements/REQ-20261219-04-phase2-react-shell/README.md)，历史证据见 [Phase 2 Exit Gate](../requirements/REQ-20261219-04-phase2-react-shell/phase2-exit-gate.md).
+- Phase 2 视觉纠偏：用户验收指出的最新 Loop 设计偏差已由 [`REQ-20261219-05`](../requirements/REQ-20261219-05-loop-latest-design-fidelity/README.md) 修复；外壳、默认「今日」页与交互入口按最新 demo 重做，真实数据与空态均已验证。正式 Phase 3 仍未整体展开。

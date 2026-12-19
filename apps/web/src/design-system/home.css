@@ -1,0 +1,788 @@
+/* Loop 首页组件：闭环轨道、输入框、待决策 Deck 与闪念弹幕。只使用设计令牌。 */
+
+/* ---------- 闭环轨道 ---------- */
+.loop-orbit-wrap {
+  display: grid;
+  place-items: center;
+}
+
+.loop-orbit {
+  --size: 400px;
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform var(--d-4) var(--ease-out);
+}
+
+.loop-orbit__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.loop-orbit__svg circle {
+  fill: none;
+}
+
+.loop-orbit__track {
+  stroke: var(--line-2);
+  stroke-width: 1.5;
+}
+
+.loop-orbit__progress {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 200px 200px;
+  transition: stroke-dasharray var(--d-5) var(--ease-out);
+}
+
+.loop-orbit__inner {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 2 6;
+}
+
+.loop-orbit__outer {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 1 10;
+  transform-origin: 200px 200px;
+  animation: loop-orbit-spin 80s linear infinite;
+}
+
+.loop-orbit__ring {
+  position: absolute;
+  inset: 0;
+}
+
+.loop-orbit__node {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  color: var(--hue);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  box-shadow: var(--shadow-2);
+  transform: rotate(calc(var(--i) * 60deg - 90deg)) translate(150px)
+    rotate(calc(var(--i) * -60deg + 90deg));
+  transition:
+    transform var(--d-4) var(--ease-spring),
+    background-color var(--d-2) var(--ease-out),
+    color var(--d-2) var(--ease-out);
+  animation: loop-node-in var(--d-4) var(--ease-spring) both;
+  animation-delay: calc(400ms + var(--i) * 70ms * var(--m));
+  place-items: center;
+}
+
+.loop-orbit__node:hover {
+  color: var(--bg);
+  background: var(--hue);
+  transform: rotate(calc(var(--i) * 60deg - 90deg)) translate(150px)
+    rotate(calc(var(--i) * -60deg + 90deg)) scale(1.18);
+}
+
+.loop-orbit__node.is-done {
+  background: color-mix(in srgb, var(--hue) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--hue) 30%, transparent);
+}
+
+.loop-orbit__node.is-now {
+  color: var(--bg);
+  background: var(--hue);
+  border-color: transparent;
+}
+
+.loop-orbit__node.is-now::after {
+  position: absolute;
+  inset: -6px;
+  border: 2px solid var(--hue);
+  border-radius: 50%;
+  content: "";
+  animation: loop-pulse 2s var(--ease-out) infinite;
+}
+
+.loop-orbit__core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 150px;
+  height: 150px;
+  margin: -75px 0 0 -75px;
+  background: var(--surface);
+  border-radius: 50%;
+  box-shadow: var(--shadow-3), inset 0 0 0 1px var(--line);
+  place-items: center;
+}
+
+.loop-orbit__needle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 92px;
+  height: 2px;
+  margin-top: -1px;
+  pointer-events: none;
+  transform: rotate(var(--angle, -40deg));
+  transform-origin: 0 50%;
+  transition: transform var(--d-3) var(--ease-out);
+}
+
+.loop-orbit__needle::after {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  background: var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 6px var(--accent-soft);
+  content: "";
+}
+
+.loop-orbit__face {
+  position: relative;
+  display: flex;
+  gap: 14px;
+}
+
+.loop-orbit__eye {
+  display: grid;
+  width: 20px;
+  height: 30px;
+  background: var(--ink);
+  border-radius: 50%;
+  animation: loop-eye-blink 5s infinite;
+  place-items: center;
+}
+
+.loop-orbit__pupil {
+  width: 8px;
+  height: 8px;
+  background: var(--bg);
+  border-radius: 50%;
+  transform: translate(var(--px, 0), var(--py, 0));
+  transition: transform 120ms linear;
+}
+
+.loop-orbit__caption {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  text-align: center;
+  line-height: 1.3;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.loop-orbit__caption b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: var(--t-md);
+  font-weight: 600;
+}
+
+.loop-orbit__caption small {
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+
+[data-motion="off"] .loop-orbit__node,
+[data-motion="off"] .loop-orbit__outer,
+[data-motion="off"] .loop-orbit__eye,
+[data-motion="off"] .loop-orbit__node.is-now::after {
+  animation: none;
+}
+
+/* ---------- 首页输入框与快捷 chips ---------- */
+.loop-composer {
+  max-width: 620px;
+  margin-top: var(--s-7);
+}
+
+.loop-composer__box {
+  display: flex;
+  height: 62px;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 8px 8px 8px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-2);
+  transition:
+    border-color var(--d-2) var(--ease-out),
+    box-shadow var(--d-3) var(--ease-out),
+    transform var(--d-3) var(--ease-out);
+}
+
+.loop-composer__box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 5px var(--accent-soft), var(--shadow-2);
+  transform: translateY(-2px);
+}
+
+.loop-composer__box input {
+  min-width: 0;
+  flex: 1;
+  outline: 0;
+  background: transparent;
+  border: 0;
+  font-size: var(--t-lg);
+}
+
+.loop-composer__box input::placeholder {
+  color: var(--ink-4);
+}
+
+.loop-composer__spark {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: var(--accent);
+  animation: loop-twinkle 3s ease-in-out infinite;
+}
+
+.loop-composer__send {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  color: var(--bg);
+  background: var(--ink);
+  border: 0;
+  border-radius: 50%;
+  transition:
+    background-color var(--d-2) var(--ease-out),
+    box-shadow var(--d-2) var(--ease-out),
+    transform var(--d-2) var(--ease-out);
+  place-items: center;
+}
+
+.loop-composer__send:hover:not(:disabled) {
+  color: var(--accent-ink);
+  background: var(--accent);
+  box-shadow: 0 8px 24px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+  transform: translateY(-1px);
+}
+
+.loop-composer__send:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.loop-composer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
+}
+
+.loop-chip {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  font-size: var(--t-sm);
+  transition:
+    color var(--d-2) var(--ease-out),
+    border-color var(--d-2) var(--ease-out),
+    background-color var(--d-2) var(--ease-out),
+    transform var(--d-2) var(--ease-out);
+}
+
+.loop-chip i {
+  width: 6px;
+  height: 6px;
+  background: var(--hue, var(--accent));
+  border-radius: 50%;
+  transition: transform var(--d-3) var(--ease-spring);
+}
+
+.loop-chip:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--hue, var(--accent)) 7%, var(--surface));
+  border-color: color-mix(in srgb, var(--hue, var(--accent)) 40%, transparent);
+  transform: translateY(-2px);
+}
+
+.loop-chip:hover i {
+  transform: scale(1.6);
+}
+
+/* ---------- 首页待决策 Deck ---------- */
+.loop-ai-deck {
+  --ai-slide-h: 112px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: var(--s-5) 0 var(--s-4);
+  color: var(--bg);
+  background: var(--ink);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+}
+
+.loop-ai-deck::before {
+  position: absolute;
+  z-index: 0;
+  top: -150px;
+  right: -60px;
+  width: 260px;
+  height: 260px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--accent) 50%, transparent),
+    transparent 70%
+  );
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+}
+
+.loop-ai-deck > * {
+  position: relative;
+  z-index: 1;
+}
+
+.loop-ai-deck__top {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 12px 12px 6px 16px;
+}
+
+.loop-ai-deck__badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: var(--r-pill);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.loop-ai-deck__mod {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--bg) 68%, transparent);
+  font-size: var(--t-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.loop-ai-deck__mod::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: var(--hue, var(--accent));
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--hue, var(--accent)) 24%, transparent);
+  content: "";
+}
+
+.loop-ai-deck__hint {
+  flex: none;
+  margin-left: auto;
+  color: color-mix(in srgb, var(--bg) 46%, transparent);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+.loop-ai-deck__pos {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 3px;
+  color: color-mix(in srgb, var(--bg) 58%, transparent);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.loop-ai-deck__pos b {
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.loop-ai-deck__nav {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-left: 2px;
+}
+
+.loop-ai-deck__arrow {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--bg);
+  background: color-mix(in srgb, var(--bg) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bg) 18%, transparent);
+  border-radius: var(--r-sm);
+  transition:
+    background-color var(--d-1) var(--ease-out),
+    transform var(--d-1) var(--ease-out);
+  place-items: center;
+}
+
+.loop-ai-deck__arrow:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bg) 16%, transparent);
+}
+
+.loop-ai-deck__arrow:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.loop-ai-deck__arrow:disabled {
+  opacity: 0.4;
+}
+
+.loop-ai-deck__viewport {
+  height: var(--ai-slide-h);
+  overflow: hidden;
+}
+
+.loop-ai-deck__slide {
+  display: flex;
+  height: var(--ai-slide-h);
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 16px 14px;
+  animation: loop-ai-deck-in var(--d-4) var(--ease-out) both;
+}
+
+.loop-ai-deck__text {
+  min-height: 0;
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--bg) 82%, transparent);
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+
+.loop-ai-deck__text b {
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.loop-ai-deck__text span {
+  color: color-mix(in srgb, var(--bg) 58%, transparent);
+}
+
+.loop-ai-deck__acts {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.loop-ai-deck__acts .loop-btn--primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.loop-ai-deck__acts .loop-btn--primary:hover:not(:disabled) {
+  color: var(--accent-ink);
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+}
+
+.loop-ai-deck__acts .loop-btn--ghost {
+  color: var(--bg);
+  background: transparent;
+  border-color: color-mix(in srgb, var(--bg) 28%, transparent);
+}
+
+.loop-ai-deck__acts .loop-btn--ghost:hover:not(:disabled) {
+  color: var(--bg);
+  background: color-mix(in srgb, var(--bg) 12%, transparent);
+  border-color: color-mix(in srgb, var(--bg) 40%, transparent);
+  box-shadow: none;
+}
+
+.loop-ai-deck__created {
+  margin-left: auto;
+  color: color-mix(in srgb, var(--bg) 45%, transparent);
+  font-size: var(--t-xs);
+}
+
+/* ---------- 闪念流星弹幕 ---------- */
+.loop-danmaku-layer {
+  position: fixed;
+  z-index: 45;
+  top: calc(var(--topbar-h) + 4px);
+  right: 0;
+  left: var(--sidebar-w);
+  height: var(--danmaku-h, 72px);
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent 0%, var(--bg) 12%, var(--bg) 88%, transparent 100%);
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--bg) 12%,
+    var(--bg) 88%,
+    transparent 100%
+  );
+}
+
+.loop-dm-comet {
+  position: absolute;
+  top: var(--lane-top, 4px);
+  left: 0;
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 12px 0 10px;
+  color: var(--ink);
+  background: var(--glass);
+  border: 1px solid color-mix(in srgb, var(--hue, var(--c-explore)) 35%, var(--line-2));
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-2);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  backdrop-filter: blur(14px) saturate(1.4);
+  transform: translate3d(105vw, 0, 0);
+  animation: loop-dm-glide var(--dm-dur, 22s) linear var(--dm-delay, 0s) infinite;
+  transition:
+    border-color var(--d-2) var(--ease-out),
+    box-shadow var(--d-2) var(--ease-out),
+    background-color var(--d-2) var(--ease-out);
+}
+
+.loop-dm-comet::after {
+  position: absolute;
+  top: 50%;
+  left: calc(100% - 6px);
+  width: 96px;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--hue, var(--c-explore)) 75%, transparent),
+    transparent
+  );
+  border-radius: 2px;
+  content: "";
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--hue, var(--c-explore)) 65%, transparent));
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition:
+    width var(--d-3) var(--ease-out),
+    opacity var(--d-2) var(--ease-out);
+}
+
+.loop-dm-comet::before {
+  position: absolute;
+  top: 50%;
+  left: calc(100% - 2px);
+  width: 60px;
+  height: 14px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--hue, var(--c-explore)) 22%, transparent),
+    transparent
+  );
+  border-radius: 10px;
+  content: "";
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity var(--d-2) var(--ease-out);
+}
+
+.loop-dm-comet:hover {
+  z-index: 5;
+  background: var(--surface);
+  border-color: var(--hue, var(--c-explore));
+  box-shadow: 0 10px 28px -8px color-mix(in srgb, var(--hue, var(--c-explore)) 45%, transparent);
+  animation-play-state: paused;
+}
+
+.loop-dm-comet:hover::after {
+  width: 28px;
+  opacity: 0.4;
+}
+
+.loop-dm-comet:hover::before {
+  opacity: 0.2;
+}
+
+.loop-dm-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  background: var(--hue, var(--c-explore));
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--hue, var(--c-explore)) 22%, transparent);
+}
+
+.loop-dm-tag {
+  color: var(--hue, var(--c-explore));
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.loop-dm-text {
+  max-width: 260px;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.loop-dm-cta {
+  max-width: 0;
+  overflow: hidden;
+  color: var(--hue, var(--c-explore));
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0;
+  transition:
+    max-width var(--d-3) var(--ease-out),
+    opacity var(--d-2) var(--ease-out),
+    margin var(--d-2) var(--ease-out);
+}
+
+.loop-dm-comet:hover .loop-dm-cta {
+  max-width: 84px;
+  margin-left: 2px;
+  opacity: 1;
+}
+
+[data-motion="off"] .loop-danmaku-layer {
+  display: none !important;
+}
+
+[data-motion="off"] .loop-composer__spark,
+[data-motion="off"] .loop-orbit__node,
+[data-motion="off"] .loop-orbit__outer,
+[data-motion="off"] .loop-orbit__eye,
+[data-motion="off"] .loop-orbit__node.is-now::after {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loop-composer__spark,
+  .loop-orbit__node,
+  .loop-orbit__outer,
+  .loop-orbit__eye,
+  .loop-orbit__node.is-now::after,
+  .loop-ai-deck__slide {
+    animation: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .loop-danmaku-layer {
+    display: none;
+  }
+}
+
+@media (max-width: 780px) {
+  .loop-ai-deck {
+    --ai-slide-h: 150px;
+  }
+
+  .loop-ai-deck__top {
+    padding-right: 10px;
+    padding-left: 14px;
+  }
+
+  .loop-ai-deck__slide {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .loop-orbit-wrap {
+    padding: var(--s-1) 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .loop-orbit {
+    --size: min(330px, 82vw);
+    margin-bottom: 22px;
+  }
+
+  .loop-orbit__node {
+    width: 42px;
+    height: 42px;
+    margin: -21px 0 0 -21px;
+  }
+
+  .loop-orbit__node:hover {
+    transform: rotate(calc(var(--i) * 60deg - 90deg)) translate(calc(var(--size) * 0.375))
+      rotate(calc(var(--i) * -60deg + 90deg)) scale(1.12);
+  }
+
+  .loop-orbit__node {
+    transform: rotate(calc(var(--i) * 60deg - 90deg)) translate(calc(var(--size) * 0.375))
+      rotate(calc(var(--i) * -60deg + 90deg));
+  }
+
+  .loop-orbit__core {
+    width: 128px;
+    height: 128px;
+    margin: -64px 0 0 -64px;
+  }
+
+  .loop-orbit__caption {
+    bottom: -22px;
+  }
+
+  .loop-orbit__face {
+    gap: 10px;
+  }
+
+  .loop-orbit__eye {
+    width: 18px;
+    height: 26px;
+  }
+}
+
+@media (max-width: 380px) {
+  .loop-ai-deck__hint {
+    display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  .loop-ai-deck__mod {
+    display: none;
+  }
+
+  .loop-ai-deck__top {
+    gap: 6px;
+  }
+}

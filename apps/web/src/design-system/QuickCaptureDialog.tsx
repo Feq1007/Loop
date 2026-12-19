@@ -63,8 +63,8 @@ export function QuickCaptureDialog({ open, onClose, onSubmit }: QuickCaptureDial
     <Dialog
       open={open}
       onClose={onClose}
-      title="快速收集"
-      description="先记下来，稍后再决定它成为想法、目标还是任务。"
+      title="快速记录"
+      description="先记下闪念，稍后在「探索与设计」里澄清、立项或转为任务。"
       size="md"
       dismissible={!submitting}
     >

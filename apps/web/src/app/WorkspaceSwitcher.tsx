@@ -8,7 +8,11 @@ function workspaceLetter(id: string): string {
   return id.trim().charAt(0).toUpperCase() || 'S';
 }
 
-export function WorkspaceSwitcher() {
+interface WorkspaceSwitcherProps {
+  onNavigate?: () => void;
+}
+
+export function WorkspaceSwitcher({ onNavigate }: WorkspaceSwitcherProps = {}) {
   const location = useUiStore((state) => state.location);
   const navigateHub = useUiStore((state) => state.navigateHub);
   const navigateSpace = useUiStore((state) => state.navigateSpace);
@@ -38,7 +42,10 @@ export function WorkspaceSwitcher() {
       description: 'Hub · 统筹全局与唯一日历',
       icon: <span className="loop-ws-avatar loop-ws-avatar--sm">H</span>,
       active: isHub,
-      onSelect: () => navigateHub('today'),
+      onSelect: () => {
+        navigateHub('today');
+        onNavigate?.();
+      },
     },
   ];
 
@@ -71,7 +78,10 @@ export function WorkspaceSwitcher() {
           </span>
         ),
         active: location.spaceId === plugin.id,
-        onSelect: () => navigateSpace(plugin.id),
+        onSelect: () => {
+          navigateSpace(plugin.id);
+          onNavigate?.();
+        },
       });
     }
   }

@@ -15,12 +15,11 @@ html {
 body {
   min-width: 320px;
   min-height: 100vh;
+  height: 100vh;
   margin: 0;
+  overflow: hidden;
   color: var(--ink);
-  background:
-    radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 34%),
-    radial-gradient(circle at 88% 4%, color-mix(in srgb, var(--c-explore) 5%, transparent), transparent 38%),
-    var(--bg);
+  background: var(--bg);
   font-family: var(--font-sans);
   font-size: var(--t-md);
   line-height: 1.55;
@@ -87,9 +86,15 @@ button:disabled,
 }
 
 a {
-  color: var(--accent);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
+  color: inherit;
+  text-decoration: none;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 img,

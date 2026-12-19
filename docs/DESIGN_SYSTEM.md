@@ -1,6 +1,6 @@
 # Loop · AI 个人工作台设计风格与动效库复用规范
 
-> **文档用途**：沉淀 Loop 已确立的视觉风格、多空间信息架构、组件体系与 28 项动效库规范。后续所有新空间、新模块与生产代码开发，必须以此文档为唯一设计与动效准绳。Phase 2 起实现入口迁入 `apps/web/src/design-system/`；原静态 demo 已删除，下文目录保留为设计/动效规格。
+> **文档用途**：沉淀 Loop 已确立的视觉风格、多空间信息架构、组件体系与动效库规范。后续所有新空间、新模块与生产代码开发，必须以此文档为唯一设计与动效准绳。Phase 2 起实现入口迁入 `apps/web/src/design-system/`；仓库原静态 demo 已删除，最新基线参考为设计仓 `_compare/new-demo/新工作台demo/demo`（2026-12-18 版，动效扩至 32 项）。下文目录保留为设计/动效规格；当前实现情况见文末「Phase 2 实现说明」。
 >
 > **核心铁律**：
 > 1. **风格一致**：所有视觉属性必须取自设计令牌（[tokens.css](../apps/web/src/design-system/tokens.css)），禁止在页面内私自硬编码色值、圆角、阴影与动效参数。
@@ -15,7 +15,7 @@
 - **双主题材质**：
   - **浅色 · 纸感（`data-theme="light"`）**：暖灰纸面（`#F3F1EC`）托底，纯白卡片（`#FFFFFF`）作为信息承载层，深炭墨色（`#141418`）建立高对比阅读体验，炽橙（`#FF5A1F`）作为唯一主行动焦点。
   - **深色 · 夜间工作室（`data-theme="dark"`）**：极深暖黑（`#0B0B0E`）托底，多级炭灰表面（`#151519` → `#1B1B20` → `#232329`）区分层次，柔白文字（`#F2F1ED`）避免纯白刺眼，暖橙（`#FF6A33`）点亮关键操作。
-- **克制用色原则**：中性灰黑白占界面 90% 以上面积；主强调色仅用于主行动按钮、焦点光标、当前时间线与核心数据高亮；各模块识别色（Mode Hues）**只允许小面积使用**（如 3px 左侧竖条、序号、顶部装饰线、徽章、进度条）。
+- **克制用色原则**：中性灰黑白占界面 90% 以上面积；主行动按钮默认使用 `--ink` 反色（hover 转 `--accent`），强调色用于焦点/当前态/高亮/进度与 hover；各模块识别色（Mode Hues）**只允许小面积使用**（如 3px 左侧竖条、序号、顶部装饰线、徽章、进度条）。
 
 ### 1.2 动效三问原则
 **动效不是装饰，是界面在回应用户。** 任何新引入的动效必须同时回答以下三个问题，否则不得加入：
@@ -44,7 +44,7 @@
 | 占位/极弱 | `--ink-4` | `#666670` | `#8A8994` | placeholder、快捷键提示、禁用态（Phase 2 提升至 AA） |
 | 一级边线 | `--line` | `rgba(20,20,24,.07)` | `rgba(255,255,255,.07)` | 卡片与区块默认描边 |
 | 二级边线 | `--line-2` | `rgba(20,20,24,.13)` | `rgba(255,255,255,.13)` | 悬停描边、输入框、虚线分割 |
-| 主强调色 | `--accent` | `#B93B0B` | `#FF6A33` | 主按钮悬停、光标、高亮、当前态 |
+| 主强调色 | `--accent` | `#B93B0B` | `#FF6A33` | 焦点、当前态、高亮、进度与按钮 hover |
 | 强调前景 | `--accent-ink` | `#FFFFFF` | `#141418` | 主按钮前景；保证与 `--accent` 对比度 ≥ 4.5:1 |
 | 浅强调底 | `--accent-soft` | `rgba(185,59,11,.10)` | `rgba(255,106,51,.14)` | 聚焦光晕、聚光灯漫射、提示底 |
 | 成功 / 正常 | `--ok` / `--ok-soft` | `#0A7354` / 12% | `#2BD19E` / 14% | 勾选完成、达标、正向趋势 |
@@ -86,7 +86,7 @@
   2. **空间切换器 `.ws-switch`（核心多空间入口）**
   3. 空间内导航 `.nav`（带共享滑块 `.nav-ink`）
   4. 空间状态摘要卡（如个人空间的「本周闭环」进度卡）
-- **顶栏（`.topbar`）**：高 `64px`，自左向右固定为：模块面包屑（带色彩方块 `.crumb-hue` 旋转切换）→ 全局搜索/命令面板触发栏（`Ctrl+K`）→ 右侧动作区（动效设置下拉、明暗主题形变按钮、提醒下拉、用户头像）。
+- **顶栏（`.topbar`）**：高 `64px`，自左向右固定为：模块面包屑（含标题与页面副标题，带色彩方块）→ 居中全局搜索/命令面板触发栏（`Ctrl+K`）→ 右侧动作区（快速记录、时间记录、副驾驶、动效设置、明暗主题、提醒、头像菜单）。
 - **主视口（`#view`）**：独立纵向滚动，内部 `.page` 最大宽度 `1440px` 居中，确保超宽屏下阅读行宽舒适。
 
 ### 3.2 多空间独立切换架构规范（Hub & Spoke · 后续开发必遵）
@@ -104,11 +104,11 @@
 
 ## 四、基础组件规范
 
-> 唯一来源：[demo/css/components.css](../demo/css/components.css)
+> 唯一来源：[components.css](../apps/web/src/design-system/components.css)（最新 demo 的组件类在仓库内统一使用 `loop-*` 命名）
 
 | 组件 | 核心类名 / 结构 | 规范要求 |
 | :--- | :--- | :--- |
-| **按钮** | `.btn`, `.btn-primary`, `.btn-ghost`, `.btn-icon`, `.btn-group` | 胶囊圆角 `--r-pill`；主行动按钮配 `data-magnetic` + `data-ripple`；内部文本必须包在 `<span class="btn-label">` 中以支持加载→勾选成功态 |
+| **按钮** | `.btn`, `.btn-primary`, `.btn-ghost`, `.btn-icon`, `.btn-group` | 胶囊圆角 `--r-pill`；最新基线主按钮默认 `--ink` 背景、hover 转 `--accent`，图标按钮 36px 圆角方形；主行动按钮配 `data-magnetic` + `data-ripple`；内部文本必须包在 `<span class="btn-label">` 中以支持加载→勾选成功态 |
 | **状态标识** | `.tag`, `.pill` (`.ok`/`.warn`/`.err`), `.chip` | `.tag` 用于分类/来源，支持 `--hue` 混色；`.pill` 用于状态结果；`.chip` 用于筛选/快捷建议与记忆约束 |
 | **内容块** | `.block`, `.block-head` | 统一 `--surface` 背景、`1px solid var(--line)`、`--r-lg` 圆角、`--s-5` 内边距 |
 | **分段/标签** | `[data-seg]` + `.seg-ink`；`[data-tabs]` + `.tab-ink` | 严禁使用生硬切色，必须配合滑动指示器（胶囊底或下划线） |
@@ -137,7 +137,7 @@
 
 ```mermaid
 flowchart LR
-    A["业务需要交互动效"] --> B{"已有动效库是否满足?<br/>(28 项标准动效)"}
+    A["业务需要交互动效"] --> B{"已有动效库是否满足?<br/>(最新基线 32 项)"}
     B -- "是（优先路径）" --> C["直接复用<br/>声明 data-* 属性 或 调用 LoopMotion.*"]
     B -- "否（需新增）" --> D["通过动效三问评审<br/>回应 / 关系 / 必要性"]
     D -- "不通过" --> E["取消该动效<br/>保持界面克制"]
@@ -157,9 +157,9 @@ flowchart LR
 
 ---
 
-### 5.3 已有动效库完整目录（7 组 · 28 项）
+### 5.3 已有动效库目录（28 项基础目录；最新设计基线 32 项）
 
-> 实现入口：[motion.ts](../apps/web/src/design-system/motion.ts) · 样式支撑：[motion.css](../apps/web/src/design-system/motion.css) & [components.css](../apps/web/src/design-system/components.css)。Phase 2 已完成令牌层、三档降级与通用交互组件；页面级能力随 Phase 3/4 接入，删除的静态 demo 不再作为实现入口。
+> 实现入口：[motion.ts](../apps/web/src/design-system/motion.ts) · 样式支撑：[motion.css](../apps/web/src/design-system/motion.css) · [components.css](../apps/web/src/design-system/components.css) · [home.css](../apps/web/src/design-system/home.css)。Phase 2 已完成令牌层、三档降级与通用交互组件；最新 demo 已把目录扩至 32 项（新增首页氛围、时间记录、时间字段等实际落点）。本表保留 28 项基础目录；新增项以最新 demo 与 `home.css` / `motion.css` 中的已落地能力为准，完整 32 项图谱页仍待后续设计系统切片补齐。自定义光标继续停用。
 
 #### 01 鼠标一碰（靠近即有回应）
 | # | 动效名 | 复用方式（HTML / CSS / JS） | 节奏与参数 | 推荐落点 |
@@ -233,14 +233,16 @@ flowchart LR
 
 ---
 
-## 七、Phase 2 实现说明（2026-12-19）
+## 七、Phase 2 实现说明与最新基线纠偏（2026-12-19）
 
-- **实现入口**：`apps/web/src/design-system/`（`tokens.css`、`base.css`、`motion.css`、`components.css`、`motion.ts` 与受控 React 组件）；原静态 demo 已删除。`scripts/guardrails.mjs` 仅允许 `tokens.css` 出现十六进制色值。
+- **实现入口**：`apps/web/src/design-system/`（`tokens.css`、`base.css`、`motion.css`、`components.css`、`home.css`、`motion.ts` 与受控 React 组件）；仓库原静态 demo 已删除。`scripts/guardrails.mjs` 仅允许 `tokens.css` 出现十六进制色值。
 - **对比度修复**：浅色主题的 `--ink-3` / `--ink-4` / `--accent` / `--ok` / `--warn` / `--err` 已压暗；深色主题的弱文字已提亮；`--accent-ink` 在深色主题改用深墨色，保证橙底按钮对比度。`tests/tokens.test.ts` 对明暗主题 × 全部文本令牌 × 全部表面自动验证 ≥ 4.5:1。
-- **暗色白砖**：组件表面只使用 `--surface*` / `--glass` 令牌；不再出现写死的白色块。
-- **动效降级**：`data-motion` 提供 full / reduced / off 三档；`@media (prefers-reduced-motion: reduce)` 强制停止装饰动画，JS 侧同样进入 off。移除了隐藏系统光标的 `cursor: none !important`。
-- **字体**：使用本地/系统 fallback 栈，不加载外部字体 CDN。
-- **已落地通用组件**：Portal 顶层下拉、居中 Dialog、QuickCaptureDialog、ClosureProofDialog、非阻断 CopilotPanel、Toast 撤销、Skeleton、FlipList。
-- **28 项目录**：目录保留为能力与验收索引。Phase 2 已把通用动效底座（三档令牌、页面/弹层/列表/Toast 动效与上述组件）沉入设计系统；页面专属能力（轮播、弹幕、轨道、倾斜、聚光灯、数字滚动、标签增删等）在 Phase 3/4 页面接入时复用同一令牌迁移，不得另造私有动画。自定义光标永久停用。
-- **Canvas**：`app/PointerField.tsx` 在 Slice 2.3 以指针移动时按需绘制、静止停帧的方式实现，颜色从 `--dot` 读取，不使用持续 rAF。
-- **验证证据**：见 [`REQ-20261219-04`](requirements/REQ-20261219-04-phase2-react-shell/README.md) 与 `artifacts/`。
+- **表面与反色**：普通卡片只使用 `--surface*` / `--glass` 令牌；最新设计的 AI 建议 Deck 使用 `ink` / `bg` 反色票券表达（明暗主题下会互换深浅），这是设计内的信息反色，不是写死白色表面。
+- **最新基线配置**：外壳按 12 月 18 日最新 demo 还原：248px 侧栏 + 64px 顶栏、页面 40px 留白、最大 1440px；Home Hero 440px、轨道 400px、Deck 158px、Today 网格 782px 起始位置已与 demo 实测对齐。
+- **按钮与交互**：主按钮默认 ink 反色、hover 转 accent；图标按钮 36px 圆角方形；最新基线下的顶栏包含快速记录、时间记录、副驾驶、动效设置、主题、提醒与头像菜单。
+- **动效降级**：`data-motion` 提供 full / reduced / off 三档；`@media (prefers-reduced-motion: reduce)` 强制停止装饰动画，JS 侧同样进入 off。移除了隐藏系统光标的 `cursor: none !important`。静止 2 秒后，AppShell 给根节点加 `loop-idle`，暂停 pulse / blink / twinkle 类高开销装饰动画；指针、键盘、滚轮或触摸活动后恢复。
+- **字体**：Bricolage Grotesque 与 JetBrains Mono 以本地 woff2 随包发布；中文基于本机 Noto Serif/Sans SC、Songti/PingFang 回退，不加载运行时字体 CDN。
+- **已落地通用组件**：Portal 顶层下拉、包含自定义内容的设置弹出层、居中 Dialog、QuickCaptureDialog、ClosureProofDialog、非阻断 CopilotPanel、Toast 撤销、Skeleton、FlipList、时间记录只读弹层与 Today 页首屏组件。
+- **最新 32 项基线**：最新 demo 已扩至 32 项；本轮纠偏落地了首页轨道、待决策 Deck、闪念流星弹幕、时间记录条等首页相关动效，并保留既有设计系统组件与三档降级。`home.css` 与 `motion.css` 只使用令牌，页面没有自造私有颜色。完整 32 项图谱页与其中尚未迁移的页面级动效仍待后续设计系统切片补齐。
+- **Canvas 与静止性能**：`app/PointerField.tsx` 与 `app/PointerTrail.tsx` 只在指针移动时绘制、粒子衰减后停帧；`PointerTrail` 的 rAF 在空闲时计数为 0。指针响应背景、拖尾和弹幕都受动效设置开关控制。
+- **验证证据**：最新基线的排查与交付见 [`REQ-20261219-05`](requirements/REQ-20261219-05-loop-latest-design-fidelity/README.md) 与 `artifacts/fidelity-*`；Phase 2 底座历史证据见 [`REQ-20261219-04`](requirements/REQ-20261219-04-phase2-react-shell/README.md)。

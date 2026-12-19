@@ -28,12 +28,14 @@ export type DropdownItem =
 
 interface DropdownMenuProps {
   trigger: ReactNode;
-  items: DropdownItem[];
+  items?: DropdownItem[];
+  content?: ReactNode;
   label: string;
   triggerLabel?: string;
   align?: 'start' | 'end';
   triggerClassName?: string;
   menuClassName?: string;
+  panelRole?: 'menu' | 'dialog';
 }
 
 interface MenuPosition {
@@ -50,11 +52,13 @@ function clamp(value: number, min: number, max: number): number {
 export function DropdownMenu({
   trigger,
   items,
+  content,
   label,
   triggerLabel,
   align = 'start',
   triggerClassName = 'loop-btn loop-btn--ghost',
   menuClassName = '',
+  panelRole,
 }: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<MenuPosition | null>(null);
@@ -103,13 +107,15 @@ export function DropdownMenu({
       return;
     }
     if (position && !didFocus.current) {
-      const first = menuRef.current?.querySelector<HTMLButtonElement>(
-        '[role="menuitem"]:not(:disabled)'
+      const first = menuRef.current?.querySelector<HTMLElement>(
+        content
+          ? 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled)'
+          : '[role="menuitem"]:not(:disabled)'
       );
       first?.focus();
       didFocus.current = true;
     }
-  }, [open, position]);
+  }, [content, open, position]);
 
   useEffect(() => {
     if (!open) return;
@@ -157,6 +163,7 @@ export function DropdownMenu({
   };
 
   const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (content) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       focusItem(1);
@@ -183,7 +190,7 @@ export function DropdownMenu({
         ref={triggerRef}
         type="button"
         className={`loop-dropdown__trigger ${triggerClassName}`}
-        aria-haspopup="menu"
+        aria-haspopup={content ? 'dialog' : 'menu'}
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         aria-label={triggerLabel ?? label}
@@ -205,7 +212,7 @@ export function DropdownMenu({
             ref={menuRef}
             id={menuId}
             className={`loop-menu ${menuClassName}`}
-            role="menu"
+            role={panelRole ?? (content ? 'dialog' : 'menu')}
             aria-label={label}
             style={{
               left: position?.left ?? -9999,
@@ -224,8 +231,11 @@ export function DropdownMenu({
               }
             }}
           >
-            {items.map((item, index) => {
-              if (item.kind === 'label') {
+            {content ? (
+              content
+            ) : (
+              items?.map((item, index) => {
+                if (item.kind === 'label') {
                 return (
                   <div key={`label-${index}`} className="loop-menu__label">
                     {item.label}
@@ -268,7 +278,8 @@ export function DropdownMenu({
                   ) : null}
                 </button>
               );
-            })}
+              })
+            )}
           </div>
         </Portal>
       ) : null}

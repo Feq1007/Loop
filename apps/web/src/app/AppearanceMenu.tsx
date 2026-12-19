@@ -1,0 +1,95 @@
+import { Layers, MessageCircle, MousePointer2, SlidersHorizontal } from 'lucide-react';
+import {
+  DropdownMenu,
+  MOTION_TIER_LABELS,
+  MOTION_TIERS,
+  type MotionTier,
+} from '../design-system';
+import { useUiStore } from '../stores/ui-store';
+
+export function AppearanceMenu() {
+  const motion = useUiStore((state) => state.motion);
+  const effects = useUiStore((state) => state.motionEffects);
+  const setMotion = useUiStore((state) => state.setMotion);
+  const setMotionEffect = useUiStore((state) => state.setMotionEffect);
+
+  const segments: MotionTier[] = [...MOTION_TIERS];
+
+  return (
+    <DropdownMenu
+      label="动效设置"
+      triggerLabel="动效设置"
+      align="end"
+      triggerClassName="loop-icon-btn"
+      menuClassName="loop-menu--appearance"
+      trigger={<SlidersHorizontal size={17} aria-hidden="true" />}
+      content={
+        <div className="loop-appearance">
+          <span className="loop-appearance__label">动效强度</span>
+          <div className="loop-seg" role="group" aria-label="动效强度">
+            {segments.map((tier) => (
+              <button
+                key={tier}
+                type="button"
+                className="loop-seg__btn"
+                aria-pressed={motion === tier}
+                onClick={() => setMotion(tier)}
+              >
+                {MOTION_TIER_LABELS[tier]}
+              </button>
+            ))}
+          </div>
+          <div className="loop-divider" />
+          <button
+            type="button"
+            className="loop-switch-row"
+            role="switch"
+            aria-checked={effects.pointerBackground}
+            onClick={() => setMotionEffect('pointerBackground', !effects.pointerBackground)}
+          >
+            <span>
+              <Layers size={15} aria-hidden="true" />
+              指针响应背景
+            </span>
+            <span className="loop-switch" aria-hidden="true">
+              <span className="loop-switch__thumb" />
+            </span>
+          </button>
+          <button
+            type="button"
+            className="loop-switch-row"
+            role="switch"
+            aria-checked={effects.trail}
+            onClick={() => setMotionEffect('trail', !effects.trail)}
+          >
+            <span>
+              <MousePointer2 size={15} aria-hidden="true" />
+              光标拖尾
+            </span>
+            <span className="loop-switch" aria-hidden="true">
+              <span className="loop-switch__thumb" />
+            </span>
+          </button>
+          <button
+            type="button"
+            className="loop-switch-row"
+            role="switch"
+            aria-checked={effects.danmaku}
+            onClick={() => setMotionEffect('danmaku', !effects.danmaku)}
+          >
+            <span>
+              <MessageCircle size={15} aria-hidden="true" />
+              闪念流星弹幕
+            </span>
+            <span className="loop-switch" aria-hidden="true">
+              <span className="loop-switch__thumb" />
+            </span>
+          </button>
+          <p className="loop-appearance__note">
+            系统开启「减少动态效果」时，默认切换到关闭。自定义光标已按无障碍策略停用。
+          </p>
+        </div>
+      }
+    />
+  );
+}

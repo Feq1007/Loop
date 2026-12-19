@@ -44,7 +44,8 @@
 | REQ-20261219-01 | [查看](REQ-20261219-01-phase0-plan-review/README.md) | 重构总计划与 Phase 0 规格入库及二次复核 | 已完成 | 2026-12-19 |
 | REQ-20261219-02 | [查看](REQ-20261219-02-requirement-folders/README.md) | 需求独立文件夹规范与 Phase 0 归档 | 已完成 | 2026-12-19 |
 | REQ-20261219-03 | [查看](REQ-20261219-03-phase1-backend-convergence/README.md) | Phase 1：后端领域大收敛与唯一契约落地 | 已完成（31 表 = 18 核心 + 13 基础设施；核心业务端点 50；Exit Gate 通过） | 2026-12-19 |
-| REQ-20261219-04 | [查看](REQ-20261219-04-phase2-react-shell/README.md) | Phase 2：Loop 设计系统工程化与 React 底座重铸 | 已完成（Exit Gate PASS） | 2026-12-19 |
+| REQ-20261219-04 | [查看](REQ-20261219-04-phase2-react-shell/README.md) | Phase 2：Loop 设计系统工程化与 React 底座重铸 | 已完成（底座与功能门禁；视觉基线由 REQ-20261219-05 纠偏） | 2026-12-19 |
+| REQ-20261219-05 | [查看](REQ-20261219-05-loop-latest-design-fidelity/README.md) | Loop 最新设计基线对齐（Phase 2 纠偏） | 已完成（外壳与今日页按最新 demo 重做；Exit Gate 通过） | 2026-12-19 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

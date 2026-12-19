@@ -60,6 +60,8 @@
 
   --sidebar-w: 248px;
   --topbar-h: 64px;
+  --danmaku-h: 72px;
+  --danmaku-lane-gap: 34px;
   --content-max: 1440px;
   --z-copilot: 8700;
   --z-menu: 8800;
