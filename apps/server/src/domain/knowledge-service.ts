@@ -1,5 +1,5 @@
 import { ulid } from 'ulid';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, inArray } from 'drizzle-orm';
 import { db, sqlite } from '../db/index.js';
 import { knowledgeSources, documentChunks } from '../db/schema.js';
 import { nowIso } from '../config.js';
@@ -124,12 +124,14 @@ export function searchKnowledge(input: { query: string; sourceType?: string; lim
     matchedIds = [];
   }
 
-  const allChunks = db.select().from(documentChunks).all();
-  const idSet = new Set(matchedIds);
   const hits =
-    idSet.size > 0
-      ? allChunks.filter((c) => idSet.has(c.id))
-      : allChunks.filter((c) => c.content.toLowerCase().includes(cleanQ.toLowerCase()));
+    matchedIds.length > 0
+      ? db.select().from(documentChunks).where(inArray(documentChunks.id, matchedIds)).all()
+      : db
+          .select()
+          .from(documentChunks)
+          .all()
+          .filter((c) => c.content.toLowerCase().includes(cleanQ.toLowerCase()));
 
   return hits
     .map((c) => {

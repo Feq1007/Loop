@@ -1,5 +1,5 @@
 import { ulid } from 'ulid';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import { db, sqlite } from '../db/index.js';
 import { memories, tasks } from '../db/schema.js';
 import { nowIso } from '../config.js';
@@ -16,12 +16,19 @@ export function searchMemories(input: {
   const confirmedOnly = input.confirmedOnly ?? true;
   const includeSuperseded = input.includeSuperseded ?? false;
 
-  const filterList = (list: Array<typeof memories.$inferSelect>) =>
-    list
-      .filter((m) => (!input.scope ? true : m.scope === input.scope || m.scope === 'global'))
-      .filter((m) => (confirmedOnly ? m.confirmationStatus === 'user_confirmed' : true))
-      .filter((m) => (includeSuperseded ? true : !m.validUntil))
-      .slice(0, limit);
+  const conditions = [];
+  if (input.scope) {
+    conditions.push(or(eq(memories.scope, input.scope), eq(memories.scope, 'global')));
+  }
+  if (confirmedOnly) {
+    conditions.push(eq(memories.confirmationStatus, 'user_confirmed'));
+  } else {
+    // rejected 永不进入可检索候选：拒绝时也会同步移出 FTS。
+    conditions.push(ne(memories.confirmationStatus, 'rejected'));
+  }
+  if (!includeSuperseded) {
+    conditions.push(isNull(memories.validUntil));
+  }
 
   if (input.query && input.query.trim()) {
     const cleanQ = input.query.replace(/["'*()]/g, ' ').trim();
@@ -29,14 +36,19 @@ export function searchMemories(input: {
       const ftsRows = sqlite
         .prepare('SELECT memory_id FROM memories_fts WHERE memories_fts MATCH ? LIMIT ?')
         .all(cleanQ, limit * 3) as Array<{ memory_id: string }>;
-      const ids = new Set(ftsRows.map((r) => r.memory_id));
-      const all = db.select().from(memories).orderBy(desc(memories.updatedAt)).all();
-      return filterList(all.filter((m) => ids.has(m.id)));
+      const ids = ftsRows.map((r) => r.memory_id);
+      if (ids.length === 0) return [];
+      conditions.push(inArray(memories.id, ids));
     }
   }
 
-  const all = db.select().from(memories).orderBy(desc(memories.updatedAt)).all();
-  return filterList(all);
+  return db
+    .select()
+    .from(memories)
+    .where(and(...conditions))
+    .orderBy(desc(memories.updatedAt))
+    .limit(limit)
+    .all();
 }
 
 export function proposeCandidateMemory(input: {
@@ -222,9 +234,11 @@ export function confirmMemory(input: {
     }
 
     sqlite.prepare('DELETE FROM memories_fts WHERE memory_id = ?').run(mem.id);
-    sqlite
-      .prepare('INSERT INTO memories_fts (memory_id, scope, content) VALUES (?, ?, ?)')
-      .run(mem.id, mem.scope, nextContent);
+    if (input.action === 'confirm') {
+      sqlite
+        .prepare('INSERT INTO memories_fts (memory_id, scope, content) VALUES (?, ?, ?)')
+        .run(mem.id, mem.scope, nextContent);
+    }
 
     return tx.select().from(memories).where(eq(memories.id, mem.id)).get()!;
   });

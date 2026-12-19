@@ -66,6 +66,15 @@ describe('Phase 1 memory and review contracts', () => {
     expect(list.statusCode).toBe(200);
     expect(MemoryListResponseSchema.parse(list.json()).data.some((m) => m.id === candidate.memory.id)).toBe(true);
 
+    const ftsSearch = await app!.inject({
+      method: 'GET',
+      url: '/api/v1/memories?confirmedOnly=true&query=contract',
+    });
+    expect(ftsSearch.statusCode).toBe(200);
+    expect(
+      MemoryListResponseSchema.parse(ftsSearch.json()).data.some((m) => m.id === candidate.memory.id)
+    ).toBe(true);
+
     const corrected = await app!.inject({
       method: 'POST',
       url: `/api/v1/memories/${candidate.memory.id}/correct`,
@@ -84,6 +93,46 @@ describe('Phase 1 memory and review contracts', () => {
       deleted: true,
       memoryId: correctedBody.id,
     });
+  });
+
+  it('removes rejected memories from FTS and search results', async () => {
+    const proposed = await app!.inject({
+      method: 'POST',
+      url: '/api/v1/memories/candidates',
+      payload: {
+        scope: 'global',
+        type: 'procedural',
+        content: 'rejected leak candidate unique term zygote',
+        sourceType: 'contract_test',
+        confidence: 0.7,
+      },
+    });
+    expect(proposed.statusCode).toBe(200);
+    const candidate = ProposeCandidateMemoryResponseSchema.parse(proposed.json()).data;
+
+    const rejected = await app!.inject({
+      method: 'POST',
+      url: `/api/v1/memories/${candidate.memory.id}/confirm`,
+      payload: { action: 'reject' },
+    });
+    expect(rejected.statusCode).toBe(200);
+    expect(MemoryResponseSchema.parse(rejected.json()).data.confirmationStatus).toBe('rejected');
+
+    const ftsRow = dbModule!.sqlite
+      .prepare('SELECT COUNT(*) AS c FROM memories_fts WHERE memory_id = ?')
+      .get(candidate.memory.id) as { c: number };
+    expect(ftsRow.c).toBe(0);
+
+    const search = await app!.inject({
+      method: 'GET',
+      url: '/api/v1/memories?confirmedOnly=false&query=zygote',
+    });
+    expect(search.statusCode).toBe(200);
+    expect(
+      MemoryListResponseSchema.parse(search.json()).data.some(
+        (memory) => memory.id === candidate.memory.id
+      )
+    ).toBe(false);
   });
 
   it('validates deterministic review metrics and generation responses', async () => {
