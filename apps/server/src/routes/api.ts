@@ -19,6 +19,8 @@ import {
   AssetListResponseSchema,
   AssetResponseSchema,
   CoreHealthResponseSchema,
+  CrystallizeIdeaInputSchema,
+  CrystallizeIdeaResponseSchema,
   CalendarWindowResponseSchema,
   CancelRunInputSchema,
   CancelRunResponseSchema,
@@ -51,9 +53,13 @@ import {
   GoalListResponseSchema,
   ImportWealthBillsInputSchema,
   ImportWealthBillsResponseSchema,
+  IndexKnowledgeSourceInputSchema,
   InterruptRunInputSchema,
   JobListResponseSchema,
   JobResponseSchema,
+  KnowledgeOverviewResponseSchema,
+  KnowledgeSearchResponseSchema,
+  KnowledgeSourceResponseSchema,
   LinkTaskToGoalInputSchema,
   LinkTaskToGoalResponseSchema,
   MemoryListResponseSchema,
@@ -62,6 +68,8 @@ import {
   McpToolEndpointResponseSchema,
   McpToolsResponseSchema,
   MemoryResponseSchema,
+  MigrationScanInputSchema,
+  MigrationScanResponseSchema,
   MobileHomeResponseSchema,
   MobileHubCardResponseSchema,
   OrchestratorEventsResponseSchema,
@@ -115,7 +123,9 @@ import {
   SaveTaskMarkdownArtifactInputSchema,
   SentinelAlertsResponseSchema,
   SentinelSweepInputSchema,
+  SendMessageInputSchema,
   SentinelSweepResponseSchema,
+  SessionChatResponseSchema,
   StartAgentRunInputSchema,
   StartOrchestratedRunInputSchema,
   SteerRunInputSchema,
@@ -148,6 +158,7 @@ import {
   UploadMobileAttachmentInputSchema,
   UploadMobileAttachmentResponseSchema,
   UpsertCustomToolInputSchema,
+  VaultFileResponseSchema,
   WorkerEventInputSchema,
   WorkerEventResponseSchema,
 } from '@workplatform/shared';
@@ -641,9 +652,9 @@ export async function registerRoutes(app: FastifyInstance) {
 
   // 灵感启迪对话总结落盘为文件 + 创建结构化 Idea 任务
   app.post('/api/v1/ideas/crystallize', async (req, reply) => {
-    const body = (req.body || {}) as any;
+    const body = CrystallizeIdeaInputSchema.parse(req.body ?? {});
     try {
-      return { data: crystallizeIdeaFromSession(body) };
+      return CrystallizeIdeaResponseSchema.parse({ data: crystallizeIdeaFromSession(body) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -651,7 +662,7 @@ export async function registerRoutes(app: FastifyInstance) {
 
   // --- 存量目录无损扫描与导入接口 ---
   app.post('/api/v1/migration/scan', async (req, reply) => {
-    const body = (req.body || {}) as { vaultRoot?: string; dryRun?: boolean; only?: string };
+    const body = MigrationScanInputSchema.parse(req.body ?? {});
     if (typeof body.vaultRoot === 'string' && body.vaultRoot.trim()) {
       return reply.code(403).send({
         error: 'MIGRATION_SCAN_VAULT_ROOT_FORBIDDEN',
@@ -662,21 +673,16 @@ export async function registerRoutes(app: FastifyInstance) {
       dryRun: body.dryRun ?? true,
       only: body.only,
     });
-    return { data: report };
+    return MigrationScanResponseSchema.parse({ data: report });
   });
 
   // --- 知识库 FTS5 检索与阅读概览 ---
-  app.get('/api/v1/knowledge/overview', async () => ({ data: getReadingOverview() }));
+  app.get('/api/v1/knowledge/overview', async () => {
+    return KnowledgeOverviewResponseSchema.parse({ data: getReadingOverview() });
+  });
 
   app.post('/api/v1/knowledge/sources', async (req, reply) => {
-    const body = (req.body || {}) as {
-      sourceType?: string;
-      title: string;
-      author?: string;
-      url?: string;
-      linkedTaskId?: string;
-      chunks: Array<{ locator?: string; content: string }>;
-    };
+    const body = IndexKnowledgeSourceInputSchema.parse(req.body ?? {});
     if (!body.title || !Array.isArray(body.chunks) || body.chunks.length === 0) {
       return reply.code(400).send({ error: 'TITLE_AND_CHUNKS_REQUIRED' });
     }
@@ -688,18 +694,18 @@ export async function registerRoutes(app: FastifyInstance) {
       linkedTaskId: body.linkedTaskId,
       chunks: body.chunks,
     });
-    return { data: src };
+    return KnowledgeSourceResponseSchema.parse({ data: src });
   });
 
   app.get('/api/v1/knowledge/search', async (req) => {
     const q = req.query as { q?: string; sourceType?: string; limit?: string };
-    return {
+    return KnowledgeSearchResponseSchema.parse({
       data: searchKnowledge({
         query: q.q || '',
         sourceType: q.sourceType,
         limit: q.limit ? Number(q.limit) : 8,
       }),
-    };
+    });
   });
 
   // --- 11_素材中心 查询与归档 ---
@@ -798,19 +804,7 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/sessions/:id/messages', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = req.body as {
-      content: string;
-      forceDeep?: boolean;
-      agentId?: string;
-      teamId?: string;
-      attachments?: Array<{
-        assetId?: string;
-        vaultPath?: string;
-        fileName?: string;
-        mimeType?: string;
-        sizeBytes?: number;
-      }>;
-    };
+    const body = SendMessageInputSchema.parse(req.body ?? {});
     try {
       const out = await handleUserChatTurn({
         sessionId: id,
@@ -820,7 +814,7 @@ export async function registerRoutes(app: FastifyInstance) {
         teamId: body.teamId,
         attachments: body.attachments,
       });
-      return { data: out };
+      return SessionChatResponseSchema.parse({ data: out });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1132,7 +1126,9 @@ export async function registerRoutes(app: FastifyInstance) {
     if (stat.size > 5 * 1024 * 1024) {
       return reply.code(413).send({ error: 'FILE_TOO_LARGE', maxBytes: 5 * 1024 * 1024 });
     }
-    return { data: { relPath, content: fs.readFileSync(full, 'utf-8') } };
+    return VaultFileResponseSchema.parse({
+      data: { relPath, content: fs.readFileSync(full, 'utf-8') },
+    });
   });
 
   // --- 审批流 API ---

@@ -122,3 +122,38 @@ export const ConfirmIdeaResponseSchema = ApiDataSchema(
     })
     .strict()
 );
+
+const ChatAttachmentInputSchema = z.object({
+  assetId: z.string().optional(),
+  vaultPath: z.string().optional(),
+  fileName: z.string().optional(),
+  mimeType: z.string().optional(),
+  sizeBytes: z.number().optional(),
+});
+
+export const SendMessageInputSchema = z.object({
+  content: z.string().trim().min(1),
+  forceDeep: z.boolean().optional(),
+  agentId: z.string().optional(),
+  teamId: z.string().optional(),
+  attachments: z.array(ChatAttachmentInputSchema).optional(),
+});
+
+export const SessionChatResultSchema = z
+  .object({
+    mode: z.enum(['fast_lane', 'deep_worker', 'parse_task', 'parse_task_status']),
+    sessionId: z.string(),
+    taskId: z.string().nullable().optional(),
+    createdIdea: TaskSchema.nullable().optional(),
+    userMessage: MessageSchema,
+    assistantMessage: MessageSchema.nullable(),
+    runId: z.string().optional(),
+    steeredRunId: z.string().optional(),
+    sessionSpacePath: z.string().nullable().optional(),
+    parseJobs: z.array(ParseJobSummarySchema).optional(),
+    reused: z.array(z.boolean()).optional(),
+    intent: z.unknown().optional(),
+  })
+  .passthrough();
+
+export const SessionChatResponseSchema = ApiDataSchema(SessionChatResultSchema);
