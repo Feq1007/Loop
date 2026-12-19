@@ -1,0 +1,133 @@
+/* Loop · 动效层：时长只使用 --d-*，强度由 --m 与 data-motion 驱动。 */
+@keyframes loop-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes loop-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes loop-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes loop-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes loop-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes loop-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes loop-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes loop-ripple {
+  from {
+    opacity: 0.28;
+    transform: translate(-50%, -50%) scale(0);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.loop-motion-rise {
+  animation: loop-rise-in var(--d-4) var(--ease-out) both;
+  animation-delay: calc(var(--stagger) * var(--reveal-index, 0));
+}
+
+.loop-motion-pop {
+  animation: loop-pop-in var(--d-3) var(--ease-spring) both;
+}
+
+.loop-motion-fade {
+  animation: loop-fade-in var(--d-2) var(--ease-out) both;
+}
+
+.loop-page-transition {
+  animation: loop-rise-in var(--d-4) var(--ease-out) both;
+}
+
+.loop-ripple {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--r-pill);
+  background: currentColor;
+  pointer-events: none;
+  animation: loop-ripple var(--d-5) var(--ease-out) both;
+}
+
+/* 关闭档：只保留最终状态，停止所有装饰性连续动画。 */
+[data-motion="off"] *,
+[data-motion="off"] *::before,
+[data-motion="off"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* 系统无障碍偏好：即使 data-motion 为 full，也必须停止装饰动效。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

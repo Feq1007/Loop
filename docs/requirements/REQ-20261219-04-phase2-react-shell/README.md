@@ -5,7 +5,7 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-04 |
-| 状态 | 开发中（Slice 2.1 完成；Design System 待开始） |
+| 状态 | 开发中（Slice 2.2 完成；AppShell 待开始） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/web`、`apps/server`（同源静态托管/健康响应）、`packages/shared`（健康枚举）、`scripts/`、`docs/` |
 | 提出日期 | 2026-12-19 |
@@ -68,15 +68,15 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
 
 | 用例 | 内容 | 方式 | 输入与预期 | 结果 |
 |---|---|---|---|---|
-| TC-P2-01 | 全量门禁 | 命令 | `npm run verify` 退出码 0；shared → guardrails → web → server → python 全部通过 | 进行中（2.1 通过：TS 25 文件/74 用例；Python 25；Web 暂无测试文件） |
-| TC-P2-02 | Web 构建产物 | 命令 | `npm --prefix apps/web run build` 生成 `apps/web/dist/index.html` 与 assets | 通过（Vite 5.4.21，dist/assets/index-Df_raoFP.js） |
+| TC-P2-01 | 全量门禁 | 命令 | `npm run verify` 退出码 0；shared → guardrails → web → server → python 全部通过 | 进行中（2.2 通过：Web 8/8、TS 74/74（25 文件）、Python 25/25；guardrails OK） |
+| TC-P2-02 | Web 构建产物 | 命令 | `npm --prefix apps/web run build` 生成 `apps/web/dist/index.html` 与 assets | 通过（Vite 5.4.21；2.2 产物 index-IxYNyENK.js / 371.74 kB） |
 | TC-P2-03 | 同源托管 | Core 测试 | 存在 dist 时 `GET /` 返回 React 入口、`/assets/*` 可读、SPA 深链回退；缺失 dist 时返回 503 `WEB_UI_NOT_BUILT` | 通过（phase2-web-hosting.test.ts 2/2） |
 | TC-P2-04 | 旧静态清除 | guardrails | `apps/web/js`、`apps/web/css`、`apps/server/public/index.html` 不存在；扫描不到假数据/旧 `innerHTML` | 通过（guardrails 含 webLegacyPrototype，未新增白名单） |
-| TC-P2-05 | 令牌对比度 | Vitest（Node） | 浅/深主题关键文本令牌对对应表面 ≥ 4.5:1；`prefers-reduced-motion` 规则存在 | 待执行 |
-| TC-P2-06 | 硬编码/未消毒 HTML | guardrails | `apps/web/src` 扫描 0 命中（`tokens.css` 允许令牌色值） | 待执行 |
+| TC-P2-05 | 令牌对比度 | Vitest（Node） | 浅/深主题关键文本令牌对对应表面 ≥ 4.5:1；`prefers-reduced-motion` 规则存在 | 通过（tokens.test.ts 4/4；明暗 × 8 文本 × 5 表面 + 按钮前景） |
+| TC-P2-06 | 硬编码/未消毒 HTML | guardrails | `apps/web/src` 扫描 0 命中（`tokens.css` 允许令牌色值） | 通过（guardrails OK；仅 corsReflection 1/1 允许） |
 | TC-P2-07 | SSE 安全与解析 | Vitest（Node） | SSE URL 不含 token 查询参数；跨 chunk/多行 data 正确解析；事件失效缓存 key 正确 | 待执行 |
-| TC-P2-08 | 三档动效 | 浏览器/手动 | 完整/克制/关闭三档切换后核心交互可用；系统 reduced-motion 下装饰动效停止 | 待执行 |
-| TC-P2-09 | 响应式 | 浏览器/手动 | 1440、1200、≤780 三档明暗主题无横向溢出、无遮挡、无文字截断 | 待执行 |
+| TC-P2-08 | 三档动效 | 浏览器/手动 | 完整/克制/关闭三档切换后核心交互可用；系统 reduced-motion 下装饰动效停止 | 部分通过（设计系统页三档 + reduced-motion 已验证；最终以 AppShell Exit Gate 为准） |
+| TC-P2-09 | 响应式 | 浏览器/手动 | 1440、1200、≤780 三档明暗主题无横向溢出、无遮挡、无文字截断 | 部分通过（设计系统页 1440 明/暗 + 780 浅色截图；1200 与 AppShell 待最终） |
 | TC-P2-10 | 空闲性能 | 浏览器/手动 | 静止 10 秒后无持续 rAF/Canvas 重绘，CPU < 1% | 待执行 |
 | TC-P2-11 | 真实数据搜索与通知 | 浏览器/手动 | 造真实 task/goal/memory 后 Cmd+K 可搜索到；通知中心展示真实 pending proposal | 待执行 |
 
@@ -103,6 +103,20 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
 - 实测：`npm run verify` 退出码 0；TS Vitest **74/74（25 文件）**，Python **25/25**；Web Vitest 暂无测试文件；guardrails 仅 `corsReflection 1/1`；`npm --prefix apps/web run build` 产出 dist。
 - 新增测试：`phase2-web-hosting.test.ts` 2/2（同源 index/assets/SPA 回退/API 404；缺失 dist 显式 503）；测试用临时 `WEB_DIST_DIR`，不触碰真实 `data/`。
 - 本切片提交：`refactor(phase2): migrate react web base and same-origin hosting`（下一阶段回填最终 hash）。
+
+**Slice 2.2 实测（2026-12-19，Design System 与无障碍修复）**
+
+- 新增 `apps/web/src/design-system/`：`tokens.css`、`base.css`、`motion.css`、`components.css`、`motion.ts`，以及 `Portal`、`DropdownMenu`、`Dialog`、`QuickCaptureDialog`、`ClosureProofDialog`、`CopilotPanel`、`ToastRegion`、`Skeleton`、`FlipList` 等受控 React 组件。
+- 新增 `DesignSystemPage` 与 `design-system.css`，页面包含令牌/字体/三档动效/浮层/Toast/骨架/FLIP 验证区；无业务假数据。
+- 浅色关键令牌调整：`--ink-3 #5F5F6A`、`--ink-4 #666670`、`--accent #B93B0B`、`--ok #0A7354`、`--warn #8F5C00`、`--err #C22B31`；深色 `--ink-3 #92919C`、`--ink-4 #8A8994`、`--accent-ink #141418`。`docs/DESIGN_SYSTEM.md` 已同步并增加 Phase 2 实现说明。
+- 动效：`data-motion` 三档、`@media (prefers-reduced-motion: reduce)`、`[data-motion="off"]` 停止迭代；`motion.ts` 与 CSS 令牌基准值由测试同步。移除隐藏系统光标的旧做法。
+- 守卫：`apps/web/src` 除 `tokens.css` 外无硬编码 hex、无 `dangerouslySetInnerHTML`/`innerHTML =`；未新增白名单；`.playwright-cli/` 加入忽略。
+- 实测：`npm run verify` ALL GREEN；Web Vitest **8/8（2 文件）**（`tokens.test.ts` 4、`motion.test.ts` 4）；TS Core **74/74（25 文件）**；Python **25/25**。
+- 浏览器实测（Chrome，经 `npx --no-install playwright-cli`，本地 `apps/web/dist` 4377 服务）：
+  - 主题 Dropdown 打开/切换成功，`data-theme` 从 light 变为 dark；QuickCapture 打开、填标题、提交后 dialog 关闭且回调 payload 正确；ClosureProof 选择 link、填写链接与说明、提交后 payload 正确；Toast 生成后 300ms 内点击撤销得到“已撤销”；Copilot 打开后 Esc 关闭；打开 QuickCapture 时 body 滚动锁定、关闭后恢复；FLIP 列表添加后条目数 3→4（无异常）。
+  - 三档切换得到 `data-motion=reduced/off`；模拟 `prefers-reduced-motion: reduce` 并清 localStorage 重载后得到 `data-motion=off`，`animation-duration` 约 `1e-06s`。
+  - 截图证据：[浅色 1440](<artifacts/slice-2.2-light-1440.png>)、[深色 1440](<artifacts/slice-2.2-dark-1440.png>)、[浅色 780](<artifacts/slice-2.2-light-780.png>)。
+- 本切片提交：`refactor(phase2): establish loop design system`（最终 hash 在收口记录回填）。
 
 ### 8. 风险与未决
 

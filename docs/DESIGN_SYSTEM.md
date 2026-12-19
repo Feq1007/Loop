@@ -1,10 +1,10 @@
 # Loop · AI 个人工作台设计风格与动效库复用规范
 
-> **文档用途**：沉淀当前 Demo（[demo/index.html](../demo/index.html)）已确立的视觉风格、多空间信息架构、组件体系与 28 项动效库规范。后续所有新空间、新模块与生产代码开发，必须以此文档为唯一设计与动效准绳。
+> **文档用途**：沉淀 Loop 已确立的视觉风格、多空间信息架构、组件体系与 28 项动效库规范。后续所有新空间、新模块与生产代码开发，必须以此文档为唯一设计与动效准绳。Phase 2 起实现入口迁入 `apps/web/src/design-system/`；原静态 demo 已删除，下文目录保留为设计/动效规格。
 >
 > **核心铁律**：
-> 1. **风格一致**：所有视觉属性必须取自设计令牌（[tokens.css](../demo/css/tokens.css)），禁止在页面内私自硬编码色值、圆角、阴影与动效参数。
-> 2. **动效库优先复用**：凡需交互动效，**必须优先复用已有动效库**（[motion.js](../demo/js/motion.js) + [components.css](../demo/css/components.css)）；**若动效库中尚无所需动效，必须先按本规范实现并沉淀进动效库，再由业务页面从动效库中统一引用**，严禁在业务代码中散写一次性动画。
+> 1. **风格一致**：所有视觉属性必须取自设计令牌（[tokens.css](../apps/web/src/design-system/tokens.css)），禁止在页面内私自硬编码色值、圆角、阴影与动效参数。
+> 2. **动效库优先复用**：凡需交互动效，**必须优先复用已有动效库**（[motion.ts](../apps/web/src/design-system/motion.ts) + [motion.css](../apps/web/src/design-system/motion.css) + [components.css](../apps/web/src/design-system/components.css)）；**若动效库中尚无所需动效，必须先按本规范实现并沉淀进动效库，再由业务页面从动效库中统一引用**，严禁在业务代码中散写一次性动画。
 
 ---
 
@@ -27,7 +27,7 @@
 
 ## 二、设计令牌规范（Design Tokens）
 
-> 唯一来源：[demo/css/tokens.css](../demo/css/tokens.css)
+> 唯一来源：[apps/web/src/design-system/tokens.css](../apps/web/src/design-system/tokens.css)。Phase 2 对关键文本/语义色做了 WCAG AA 调整，详见文末「Phase 2 实现说明」。
 
 ### 2.1 主题色板
 
@@ -40,15 +40,16 @@
 | 三级填充 | `--surface-3` | `#F1EFEA` | `#232329` | 胶囊底槽、进度条轨道、悬停底 |
 | 主文字 | `--ink` | `#141418` | `#F2F1ED` | 标题、正文、主按钮背景 |
 | 次文字 | `--ink-2` | `#4A4A55` | `#B3B2BA` | 副文案、导航未选中项 |
-| 弱文字 | `--ink-3` | `#8A8A95` | `#7A7984` | 辅助说明、时间戳、图标默认色 |
-| 占位/极弱 | `--ink-4` | `#BDBCC3` | `#4B4A54` | placeholder、快捷键提示、禁用态 |
+| 弱文字 | `--ink-3` | `#5F5F6A` | `#92919C` | 辅助说明、时间戳、图标默认色 |
+| 占位/极弱 | `--ink-4` | `#666670` | `#8A8994` | placeholder、快捷键提示、禁用态（Phase 2 提升至 AA） |
 | 一级边线 | `--line` | `rgba(20,20,24,.07)` | `rgba(255,255,255,.07)` | 卡片与区块默认描边 |
 | 二级边线 | `--line-2` | `rgba(20,20,24,.13)` | `rgba(255,255,255,.13)` | 悬停描边、输入框、虚线分割 |
-| 主强调色 | `--accent` | `#FF5A1F` | `#FF6A33` | 主按钮悬停、光标、高亮、当前态 |
-| 浅强调底 | `--accent-soft` | `rgba(255,90,31,.10)` | `rgba(255,106,51,.14)` | 聚焦光晕、聚光灯漫射、提示底 |
-| 成功 / 正常 | `--ok` / `--ok-soft` | `#12B886` / 12% | `#2BD19E` / 14% | 勾选完成、达标、正向趋势 |
-| 警告 / 阻塞 | `--warn` / `--warn-soft` | `#E89A0C` / 14% | `#FFB547` / 14% | 阻塞提醒、落后进度、待补项 |
-| 错误 / 危险 | `--err` / `--err-soft` | `#E5484D` / 10% | `#FF5C61` / 14% | 校验报错、删除/撤回确认 |
+| 主强调色 | `--accent` | `#B93B0B` | `#FF6A33` | 主按钮悬停、光标、高亮、当前态 |
+| 强调前景 | `--accent-ink` | `#FFFFFF` | `#141418` | 主按钮前景；保证与 `--accent` 对比度 ≥ 4.5:1 |
+| 浅强调底 | `--accent-soft` | `rgba(185,59,11,.10)` | `rgba(255,106,51,.14)` | 聚焦光晕、聚光灯漫射、提示底 |
+| 成功 / 正常 | `--ok` / `--ok-soft` | `#0A7354` / 12% | `#2BD19E` / 14% | 勾选完成、达标、正向趋势 |
+| 警告 / 阻塞 | `--warn` / `--warn-soft` | `#8F5C00` / 12% | `#FFB547` / 14% | 阻塞提醒、落后进度、待补项 |
+| 错误 / 危险 | `--err` / `--err-soft` | `#C22B31` / 10% | `#FF5C61` / 14% | 校验报错、删除/撤回确认 |
 | 毛玻璃 / 遮罩 | `--glass` / `--scrim` | `rgba(255,255,255,.72)` / `.28` | `rgba(21,21,25,.72)` / `.55` | 下拉菜单、抽屉与弹窗背景遮罩 |
 | 背景点阵 RGB | `--dot` | `20, 20, 24` | `255, 255, 255` | `#fx-bg` Canvas 指针响应背景 |
 
@@ -158,7 +159,7 @@ flowchart LR
 
 ### 5.3 已有动效库完整目录（7 组 · 28 项）
 
-> 引擎文件：[demo/js/motion.js](../demo/js/motion.js) · 样式支撑：[demo/css/components.css](../demo/css/components.css) & [demo/css/base.css](../demo/css/base.css)
+> 实现入口：[motion.ts](../apps/web/src/design-system/motion.ts) · 样式支撑：[motion.css](../apps/web/src/design-system/motion.css) & [components.css](../apps/web/src/design-system/components.css)。Phase 2 已完成令牌层、三档降级与通用交互组件；页面级能力随 Phase 3/4 接入，删除的静态 demo 不再作为实现入口。
 
 #### 01 鼠标一碰（靠近即有回应）
 | # | 动效名 | 复用方式（HTML / CSS / JS） | 节奏与参数 | 推荐落点 |
@@ -171,7 +172,7 @@ flowchart LR
 #### 02 指针（光标是用户在界面里的身体）
 | # | 动效名 | 复用方式（HTML / CSS / JS） | 节奏与参数 | 推荐落点 |
 | :-: | :--- | :--- | :--- | :--- |
-| 05 | **自定义光标** | 全局 `.cursor`；元素标注 `[data-cursor="link"]` 或 `[data-cursor-label="文案"]`；输入框自动切换为竖条 | 点瞬跟 + 环 `0.18` 滞后；仅细指针启用 | 全局交互态增强 |
+| 05 | **自定义光标（Phase 2 停用）** | 不再隐藏或替换系统光标；如需增强只能作为明确可选、默认关闭的扩展 | 系统光标始终可见 | 不适用（无障碍与可控性优先） |
 | 06 | **指针响应背景** | 全局 `#fx-bg` Canvas；局部容器加 `[data-pointer-glow]` | 点阵半径 `175px` 放大着色；支持开关 | 全局画布背景、特色展示区 |
 | 07 | **光标拖尾** | 全局 `#fx-trail` Canvas（开关 `[data-setting="trail"]`） | 速度越快拖尾越长；`reduced` 减弱、`off` 关闭 | 桌面端「完整」动效档位 |
 
@@ -229,3 +230,17 @@ flowchart LR
 - [ ] **动效库复用**：所有交互动效均通过 `data-*` 或 `LoopMotion.*` 调用；若新增了库外动效，已按规范沉淀进动效库并补充至 `#motion` 动效图谱与本文档。
 - [ ] **降级与无障碍**：切换到动效强度「克制」与「关闭」时，所有核心业务流程（路由、抽屉、弹窗、表单提交、筛选）均正常工作且无卡死。
 - [ ] **布局与响应式**：在桌面宽屏（1440px）、常见笔记本（1200px）及窄屏（≤780px）下无横向溢出、文字截断重叠或操作遮挡。
+
+---
+
+## 七、Phase 2 实现说明（2026-12-19）
+
+- **实现入口**：`apps/web/src/design-system/`（`tokens.css`、`base.css`、`motion.css`、`components.css`、`motion.ts` 与受控 React 组件）；原静态 demo 已删除。`scripts/guardrails.mjs` 仅允许 `tokens.css` 出现十六进制色值。
+- **对比度修复**：浅色主题的 `--ink-3` / `--ink-4` / `--accent` / `--ok` / `--warn` / `--err` 已压暗；深色主题的弱文字已提亮；`--accent-ink` 在深色主题改用深墨色，保证橙底按钮对比度。`tests/tokens.test.ts` 对明暗主题 × 全部文本令牌 × 全部表面自动验证 ≥ 4.5:1。
+- **暗色白砖**：组件表面只使用 `--surface*` / `--glass` 令牌；不再出现写死的白色块。
+- **动效降级**：`data-motion` 提供 full / reduced / off 三档；`@media (prefers-reduced-motion: reduce)` 强制停止装饰动画，JS 侧同样进入 off。移除了隐藏系统光标的 `cursor: none !important`。
+- **字体**：使用本地/系统 fallback 栈，不加载外部字体 CDN。
+- **已落地通用组件**：Portal 顶层下拉、居中 Dialog、QuickCaptureDialog、ClosureProofDialog、非阻断 CopilotPanel、Toast 撤销、Skeleton、FlipList。
+- **28 项目录**：目录保留为能力与验收索引。Phase 2 已把通用动效底座（三档令牌、页面/弹层/列表/Toast 动效与上述组件）沉入设计系统；页面专属能力（轮播、弹幕、轨道、倾斜、聚光灯、数字滚动、标签增删等）在 Phase 3/4 页面接入时复用同一令牌迁移，不得另造私有动画。自定义光标永久停用。
+- **Canvas**：`app/PointerField.tsx` 在 Slice 2.3 以指针移动时按需绘制、静止停帧的方式实现，颜色从 `--dot` 读取，不使用持续 rAF。
+- **验证证据**：见 [`REQ-20261219-04`](requirements/REQ-20261219-04-phase2-react-shell/README.md) 与 `artifacts/`。

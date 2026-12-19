@@ -1,0 +1,158 @@
+/* =========================================================
+   Loop · Design Tokens
+   唯一允许出现色值的文件；页面与组件只允许使用变量或 color-mix()。
+   Phase 2 对 --ink-3 / --ink-4 / --accent / --ok / --warn / --err 做了
+   WCAG AA 4.5:1 调整；具体对比度由 tests/tokens.test.ts 自动验证。
+   ========================================================= */
+:root {
+  --m: 1;
+  --d-1: calc(120ms * var(--m));
+  --d-2: calc(200ms * var(--m));
+  --d-3: calc(340ms * var(--m));
+  --d-4: calc(520ms * var(--m));
+  --d-5: calc(900ms * var(--m));
+  --d-skeleton: calc(1400ms * var(--m));
+  --stagger: calc(45ms * var(--m));
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 0.75, 0.2);
+  --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 48px;
+  --s-10: 64px;
+
+  --font-display: "Bricolage Grotesque", "Noto Serif SC", "Songti SC", "STSong", serif;
+  --font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --t-xs: 11px;
+  --t-sm: 12.5px;
+  --t-md: 14px;
+  --t-lg: 16px;
+  --t-xl: 20px;
+  --t-2xl: 28px;
+  --t-3xl: 40px;
+  --t-4xl: 56px;
+
+  --c-explore: #3d7bff;
+  --c-research: #8b5cf6;
+  --c-plan: #f5a524;
+  --c-schedule: #12b886;
+  --c-execute: #ff5a1f;
+  --c-review: #e64980;
+  --c-memory: #15aabf;
+
+  --sidebar-w: 248px;
+  --topbar-h: 64px;
+  --content-max: 1440px;
+  --z-copilot: 8700;
+  --z-menu: 8800;
+  --z-dialog: 9000;
+  --z-toast: 9500;
+}
+
+/* 浅色 · 纸感 */
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f3f1ec;
+  --bg-2: #eae7e0;
+  --surface: #ffffff;
+  --surface-2: #f9f8f5;
+  --surface-3: #f1efea;
+
+  --ink: #141418;
+  --ink-2: #4a4a55;
+  --ink-3: #5f5f6a;
+  --ink-4: #666670;
+
+  --line: rgba(20, 20, 24, 0.07);
+  --line-2: rgba(20, 20, 24, 0.13);
+
+  --accent: #b93b0b;
+  --accent-2: #ff8a5b;
+  --accent-soft: rgba(185, 59, 11, 0.1);
+  --accent-ink: #ffffff;
+
+  --ok: #0a7354;
+  --ok-soft: rgba(10, 115, 84, 0.12);
+  --warn: #8f5c00;
+  --warn-soft: rgba(143, 92, 0, 0.12);
+  --err: #c22b31;
+  --err-soft: rgba(194, 43, 49, 0.1);
+
+  --shadow-1: 0 1px 2px rgba(20, 20, 24, 0.04), 0 1px 1px rgba(20, 20, 24, 0.03);
+  --shadow-2: 0 10px 30px -12px rgba(20, 20, 24, 0.14), 0 2px 6px rgba(20, 20, 24, 0.04);
+  --shadow-3: 0 30px 80px -20px rgba(20, 20, 24, 0.28), 0 6px 16px rgba(20, 20, 24, 0.06);
+
+  --glass: rgba(255, 255, 255, 0.72);
+  --scrim: rgba(20, 20, 24, 0.28);
+  --dot: 20, 20, 24;
+}
+
+/* 深色 · 夜间工作室 */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0b0b0e;
+  --bg-2: #111115;
+  --surface: #151519;
+  --surface-2: #1b1b20;
+  --surface-3: #232329;
+
+  --ink: #f2f1ed;
+  --ink-2: #b3b2ba;
+  --ink-3: #92919c;
+  --ink-4: #8a8994;
+
+  --line: rgba(255, 255, 255, 0.07);
+  --line-2: rgba(255, 255, 255, 0.13);
+
+  --accent: #ff6a33;
+  --accent-2: #ff9466;
+  --accent-soft: rgba(255, 106, 51, 0.14);
+  --accent-ink: #141418;
+
+  --ok: #2bd19e;
+  --ok-soft: rgba(43, 209, 158, 0.14);
+  --warn: #ffb547;
+  --warn-soft: rgba(255, 181, 71, 0.14);
+  --err: #ff5c61;
+  --err-soft: rgba(255, 92, 97, 0.14);
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 12px 32px -12px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-3: 0 30px 90px -20px rgba(0, 0, 0, 0.8), 0 6px 16px rgba(0, 0, 0, 0.4);
+
+  --glass: rgba(21, 21, 25, 0.72);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --dot: 255, 255, 255;
+}
+
+[data-motion="full"] {
+  --m: 1;
+}
+
+[data-motion="reduced"] {
+  --m: 0.55;
+}
+
+[data-motion="off"] {
+  --m: 0.001;
+}
