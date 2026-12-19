@@ -8,9 +8,9 @@
 
 - 主线分支：`refactor/v3.5-unified`
 - 重构前快照：`backup/pre-phase0-20261218`（只读回溯）
-- 当前里程碑：`Phase 1`（后端领域大收敛与唯一契约落地）已完成（31 张表 = 18 核心 + 13 运行/基础设施；核心业务端点 50；Exit Gate 通过）；`Phase 2`（Loop 设计系统工程化与 React 底座重铸）**进行中**，当前已迁入 React 19 + Vite 底座并切换到同源托管；重构长期目标见 [重构总计划](<docs/refactor/refactoring_master_plan.md>)，第一阶段执行规格见 [Phase 0 执行规格](<docs/refactor/phase0_spec.md>)
-- 当前阶段：`Phase 2` 进行中，需求记录见 [REQ-20261219-04](<docs/requirements/REQ-20261219-04-phase2-react-shell/README.md>)；Phase 1 验收证据见 [REQ-20261219-03](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/README.md>) / [Phase 1 Exit Gate](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/phase1-exit-gate.md>)
-- 现行技术底座：TypeScript Core（Fastify + Drizzle + SQLite WAL）+ Python AI Worker（FastAPI + LangGraph）+ React 19 Web SPA（Vite + TanStack Query + Zustand，Phase 2 建设中）
+- 当前里程碑：`Phase 1`（后端领域大收敛与唯一契约落地）与 `Phase 2`（Loop 设计系统工程化与 React 底座重铸）均已完成；Phase 2 已交付 React 19 + Vite Web SPA、Loop 设计系统、Hub & Spoke AppShell、全局搜索与同源 Core 托管；重构长期目标见 [重构总计划](<docs/refactor/refactoring_master_plan.md>)，第一阶段执行规格见 [Phase 0 执行规格](<docs/refactor/phase0_spec.md>)
+- 当前阶段：`Phase 2` **已完成**，下一阶段为 `Phase 3`（个人主控台 6 大核心闭环全真接入）；Phase 2 需求见 [REQ-20261219-04](<docs/requirements/REQ-20261219-04-phase2-react-shell/README.md>) / [Phase 2 Exit Gate](<docs/requirements/REQ-20261219-04-phase2-react-shell/phase2-exit-gate.md>)，Phase 1 验收证据见 [REQ-20261219-03](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/README.md>) / [Phase 1 Exit Gate](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/phase1-exit-gate.md>)
+- 现行技术底座：TypeScript Core（Fastify + Drizzle + SQLite WAL）+ Python AI Worker（FastAPI + LangGraph）+ React 19 Web SPA（Vite + TanStack Query + Zustand，Phase 2 已完成）
 
 > 设计规范与需求规则的唯一入口见文末「文档」；禁止从 `docs/archive/` 或 `legacy/` 读取旧实现作为现行依据。
 
@@ -74,7 +74,7 @@
 |---|---|
 | `apps/server/` | TypeScript Core：Fastify API、Drizzle/SQLite、Outbox、Agent Runtime 调度、MCP、SSE、测试 |
 | `apps/ai-worker/` | Python AI Worker：FastAPI、LangGraph 统一运行时、内容解析（yt-dlp/ffmpeg/ASR/OCR） |
-| `apps/web/` | React 19 + TypeScript + Vite + TanStack Query + Zustand Web SPA（Phase 2 建设中）；`npm run dev:web` 在 5173 提供，`npm run build:web` 产出 `dist/` 由 Core 同源托管 |
+| `apps/web/` | React 19 + TypeScript + Vite + TanStack Query + Zustand Web SPA（Phase 2 已完成）；`npm run dev:web` 在 5173 提供，`npm run build:web` 产出 `dist/` 由 Core 同源托管 |
 | `apps/mobile/` | Expo 移动端（冻结，Phase 5 对齐） |
 | `packages/shared/` | 前后端共享契约：错误码、状态枚举、插件 Manifest Zod Schema |
 | `plugins/` | Hub & Spoke 流程插件（dev-studio / reading / video-studio / wealth-ledger） |
@@ -99,7 +99,7 @@ npm run verify
 
 - 安全负向测试：`apps/server/tests/phase0-security-and-boot.test.ts`、`apps/ai-worker/tests/test_phase0_security.py`
 - 测试**禁止**读写 `data/workbench.db` 或污染 `vault_sandbox/`
-- 后续 Phase 将补全更严格的共享契约/领域测试；本阶段先锁定 P0 红线。
+- Phase 1/2 已补齐共享契约、Core 领域/迁移/主闭环测试与 Web Vitest；浏览器 Exit Gate 证据见 [Phase 2 Exit Gate](<docs/requirements/REQ-20261219-04-phase2-react-shell/phase2-exit-gate.md>)。
 
 ## 文档
 

@@ -5,12 +5,12 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-04 |
-| 状态 | 开发中（Slice 2.4 完成；Phase 2 Exit Gate 待开始） |
+| 状态 | 已完成（Phase 2 Exit Gate PASS；2026-12-19） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/web`、`apps/server`（同源静态托管/健康响应）、`packages/shared`（健康枚举）、`scripts/`、`docs/` |
 | 提出日期 | 2026-12-19 |
 | 来源 | 用户指令「按照重构总计划，开启phase2阶段开发」；目标来自 [重构总计划 Phase 2](<../../refactor/refactoring_master_plan.md#phase-2--loop-设计系统工程化与-react-底座重铸>) |
-| 执行计划 | [Slice 2.1 计划](<plan-slice-2.1-react-base.md>)、[Slice 2.2 计划](<plan-slice-2.2-design-system.md>)、[Slice 2.3 计划](<plan-slice-2.3-app-shell.md>)、[Slice 2.4 计划](<plan-slice-2.4-search-notifications.md>)、[Slice 2.5 计划](<plan-slice-2.5-exit-gate.md>) |
+| 执行计划 | [Slice 2.1 计划](<plan-slice-2.1-react-base.md>)、[Slice 2.2 计划](<plan-slice-2.2-design-system.md>)、[Slice 2.3 计划](<plan-slice-2.3-app-shell.md>)、[Slice 2.4 计划](<plan-slice-2.4-search-notifications.md>)、[Slice 2.5 计划](<plan-slice-2.5-exit-gate.md>)；验收报告见 [Phase 2 Exit Gate](<phase2-exit-gate.md>) |
 
 ### 1. 需求背景
 
@@ -68,16 +68,16 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
 
 | 用例 | 内容 | 方式 | 输入与预期 | 结果 |
 |---|---|---|---|---|
-| TC-P2-01 | 全量门禁 | 命令 | `npm run verify` 退出码 0；shared → guardrails → web → server → python 全部通过 | 进行中（2.4 通过：Web 23/23、TS 76/76（26 文件）、Python 25/25；guardrails OK） |
-| TC-P2-02 | Web 构建产物 | 命令 | `npm --prefix apps/web run build` 生成 `apps/web/dist/index.html` 与 assets | 通过（Vite 5.4.21；2.4 产物 index-DkwxaI14.js / 418.21 kB） |
+| TC-P2-01 | 全量门禁 | 命令 | `npm run verify` 退出码 0；shared → guardrails → web → server → python 全部通过 | 通过（Web 23/23、TS 76/76（26 文件）、Python 25/25；guardrails OK） |
+| TC-P2-02 | Web 构建产物 | 命令 | `npm --prefix apps/web run build` 生成 `apps/web/dist/index.html` 与 assets | 通过（Vite 5.4.21；产物 index-DkwxaI14.js / 418.21 kB） |
 | TC-P2-03 | 同源托管 | Core 测试 | 存在 dist 时 `GET /` 返回 React 入口、`/assets/*` 可读、SPA 深链回退；缺失 dist 时返回 503 `WEB_UI_NOT_BUILT` | 通过（phase2-web-hosting.test.ts 2/2） |
 | TC-P2-04 | 旧静态清除 | guardrails | `apps/web/js`、`apps/web/css`、`apps/server/public/index.html` 不存在；扫描不到假数据/旧 `innerHTML` | 通过（guardrails 含 webLegacyPrototype，未新增白名单） |
 | TC-P2-05 | 令牌对比度 | Vitest（Node） | 浅/深主题关键文本令牌对对应表面 ≥ 4.5:1；`prefers-reduced-motion` 规则存在 | 通过（tokens.test.ts 4/4；明暗 × 8 文本 × 5 表面 + 按钮前景） |
 | TC-P2-06 | 硬编码/未消毒 HTML | guardrails | `apps/web/src` 扫描 0 命中（`tokens.css` 允许令牌色值） | 通过（guardrails OK；仅 corsReflection 1/1 允许） |
 | TC-P2-07 | SSE 安全与解析 | Vitest（Node） | SSE URL 不含 token 查询参数；跨 chunk/多行 data 正确解析；事件失效缓存 key 正确 | 通过（sse.test.ts 7/7；另在真实 Core 上验证 proposal.created 实时 Toast/缓存刷新） |
-| TC-P2-08 | 三档动效 | 浏览器/手动 | 完整/克制/关闭三档切换后核心交互可用；系统 reduced-motion 下装饰动效停止 | 部分通过（设计系统页三档 + reduced-motion 已验证；最终以 AppShell Exit Gate 为准） |
-| TC-P2-09 | 响应式 | 浏览器/手动 | 1440、1200、≤780 三档明暗主题无横向溢出、无遮挡、无文字截断 | 进行中（AppShell 1440/1200/780 实测 `scrollWidth == clientWidth`；暗色与最终 Exit Gate 待 2.5） |
-| TC-P2-10 | 空闲性能 | 浏览器/手动 | 静止 10 秒后无持续 rAF/Canvas 重绘，CPU < 1% | 待执行 |
+| TC-P2-08 | 三档动效 | 浏览器/手动 | 完整/克制/关闭三档切换后核心交互可用；系统 reduced-motion 下装饰动效停止 | 通过（动画 0.52s / 0.286s / 1e-06s；三档 Ctrl+K 开关可用；系统 reduce → off / 1e-06s） |
+| TC-P2-09 | 响应式 | 浏览器/手动 | 1440、1200、≤780 三档明暗主题无横向溢出、无遮挡、无文字截断 | 通过（6 张截图；各档 scrollWidth=clientWidth；可见越界元素 0；侧栏/主区与顶栏/视图间距 12/8px） |
+| TC-P2-10 | 空闲性能 | 浏览器/手动 | 静止 10 秒后无持续 rAF/Canvas 重绘，CPU < 1% | 通过（10s TaskDuration 0.001715s ≈ 0.017%，rAF=0） |
 | TC-P2-11 | 真实数据搜索与通知 | 浏览器/手动 | 造真实 task/goal/memory 后 Cmd+K 可搜索到；通知中心展示真实 pending proposal | 通过（真实任务/目标/记忆/会话/知识库五源分组；通知中心 + Proposal 只读预览 + SSE 刷新） |
 
 ### 6. 验收标准
@@ -86,9 +86,9 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
 - [x] Core 同源托管 `apps/web/dist`，缺失构建时显式报错；
 - [x] 设计系统令牌、组件、三档动效、系统 reduced-motion、静止停帧 Canvas 全部落地；
 - [x] AppShell 含空间切换、面包屑、Cmd+K 搜索、主题/动效、通知、SSE 桥；
-- [ ] 明暗主题、1440/1200/≤780 响应式、WCAG AA；无硬编码色值、无未消毒 `innerHTML`；
-- [ ] 空闲 CPU < 1%，真实数据接口与 SSE 接入无 Mock；
-- [ ] `npm run verify` 全部通过并有完整证据；需求索引与 README 已更新。
+- [x] 明暗主题、1440/1200/≤780 响应式、WCAG AA；无硬编码色值、无未消毒 `innerHTML`；
+- [x] 空闲 CPU < 1%，真实数据接口与 SSE 接入无 Mock；
+- [x] `npm run verify` 全部通过并有完整证据；需求索引与 README 已更新。
 
 ### 7. 实施记录与验证
 
@@ -102,7 +102,7 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
 - `npm run verify` 已加入 Web build（含 tsc）与 Vitest；`guardrails.mjs` 扫描 `apps/web/src`，新增 `webHardcodedColor` / `webUnsafeHtml` / `webLegacyPrototype`，未新增白名单。
 - 实测：`npm run verify` 退出码 0；TS Vitest **74/74（25 文件）**，Python **25/25**；Web Vitest 暂无测试文件；guardrails 仅 `corsReflection 1/1`；`npm --prefix apps/web run build` 产出 dist。
 - 新增测试：`phase2-web-hosting.test.ts` 2/2（同源 index/assets/SPA 回退/API 404；缺失 dist 显式 503）；测试用临时 `WEB_DIST_DIR`，不触碰真实 `data/`。
-- 本切片提交：`refactor(phase2): migrate react web base and same-origin hosting`（下一阶段回填最终 hash）。
+- 本切片提交：`120f261` `refactor(phase2): migrate react web base and same-origin hosting`。
 
 **Slice 2.2 实测（2026-12-19，Design System 与无障碍修复）**
 
@@ -116,7 +116,7 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
   - 主题 Dropdown 打开/切换成功，`data-theme` 从 light 变为 dark；QuickCapture 打开、填标题、提交后 dialog 关闭且回调 payload 正确；ClosureProof 选择 link、填写链接与说明、提交后 payload 正确；Toast 生成后 300ms 内点击撤销得到“已撤销”；Copilot 打开后 Esc 关闭；打开 QuickCapture 时 body 滚动锁定、关闭后恢复；FLIP 列表添加后条目数 3→4（无异常）。
   - 三档切换得到 `data-motion=reduced/off`；模拟 `prefers-reduced-motion: reduce` 并清 localStorage 重载后得到 `data-motion=off`，`animation-duration` 约 `1e-06s`。
   - 截图证据：[浅色 1440](<artifacts/slice-2.2-light-1440.png>)、[深色 1440](<artifacts/slice-2.2-dark-1440.png>)、[浅色 780](<artifacts/slice-2.2-light-780.png>)。
-- 本切片提交：`refactor(phase2): establish loop design system`（最终 hash 在收口记录回填）。
+- 本切片提交：`35f5696` `refactor(phase2): establish loop design system`。
 
 **Slice 2.3 实测（2026-12-19，Hub & Spoke AppShell）**
 
@@ -131,7 +131,7 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
   - 通过浏览器内 POST 创建第二条真实 proposal 后，SSE 推送「新的待决策提案」Toast 且通知计数 2；说明事件桥与 Query 缓存刷新链路工作。
   - 1440/1200/780 三档 `document.documentElement.scrollWidth == clientWidth`、`.loop-view` 无横向溢出（1200 时 `.loop-view` client/scroll 均 916，780 均 692）。
   - 截图证据：[AppShell 浅色 1440](<artifacts/slice-2.3-light-1440.png>)。
-- 本切片提交：`refactor(phase2): rebuild loop app shell`（最终 hash 在收口记录回填）。
+- 本切片提交：`9e4abe2` `refactor(phase2): rebuild loop app shell`。
 
 **Slice 2.4 实测（2026-12-19，全库搜索与 Proposal 预览）**
 
@@ -145,7 +145,16 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
   - 鼠标点击会话结果 → `#/hub/explore`；重新打开搜索后 ArrowDown + Enter → `#/hub/goals`；`Escape`/结果点击均关闭弹层。
   - 通知中心真实 proposal 打开只读预览，显示 task.create / R2 / rationale / payload；关闭后 dialog 计数回到 0。
   - 截图证据：[搜索与跳转 1440](<artifacts/slice-2.4-search-1440.png>)。
-- 本切片提交：`refactor(phase2): add global search and proposal preview`（最终 hash 在收口记录回填）。
+- 本切片提交：`eea7752` `refactor(phase2): add global search and proposal preview`。
+
+**Slice 2.5 实测（2026-12-19，Phase 2 Exit Gate）**
+
+- `npm run verify` ALL GREEN：Web Vitest **23/23（5 文件）**、TS Core **76/76（26 文件）**、Python **25/25**；guardrails 仍仅 `corsReflection 1/1`。
+- 浏览器（本机 Chrome + 临时 Core/Worker）：生成 6 张 1440/1200/780 × light/dark 截图；六组均 `scrollWidth == clientWidth`、可见越界元素 0；侧栏-main / topbar-view 间距分别 12/8、12/8。
+- 动效：三档页面入场动画 0.52s / 0.286s / 1e-06s，三档下 Ctrl+K 打开与 Esc 关闭均成功；系统 reduced-motion 下 1e-06s 且 `data-motion=off`。
+- 空闲：10 秒 CDP `TaskDuration` 增量 0.001715s（约 0.017%）、`ScriptDuration` 0.000202s（约 0.002%）、rAF 计数 0。
+- 完整门控与残留风险见 [Phase 2 Exit Gate](<phase2-exit-gate.md>)。
+- 本切片提交：`docs(phase2): close phase two`。
 
 ### 8. 风险与未决
 
