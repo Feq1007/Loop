@@ -131,7 +131,7 @@ Phase 2 在 2026-12-19 完成时，依据的是 `docs/DESIGN_SYSTEM.md` 中 12 �
 - **证据**：
   - 响应式：[1440 light](<artifacts/fidelity-1440-light.png>)、[1440 dark](<artifacts/fidelity-1440-dark.png>)、[1200 light](<artifacts/fidelity-1200-light.png>)、[1200 dark](<artifacts/fidelity-1200-dark.png>)、[780 light](<artifacts/fidelity-780-light.png>)、[780 dark](<artifacts/fidelity-780-dark.png>)
   - 交互：[时间记录](<artifacts/fidelity-time-records-1440-light.png>)、[搜索](<artifacts/fidelity-search-1440-light.png>)、[副驾驶](<artifacts/fidelity-copilot-1440-light.png>)、[780 抽屉](<artifacts/fidelity-drawer-780-light.png>)、[空库](<artifacts/fidelity-empty-1440-light.png>)
-  - 实现提交：`refactor(phase2): align shell and today with latest loop design`（最终 HEAD 见本需求最后提交；本需求与索引同步提交）
+  - **实现提交**：`0817665` `refactor(phase2): align shell and today with latest loop design`（该提交已包含本需求的实现、截图证据、需求索引与文档；本行提交号为后续回填）。
 
 ### 8. 风险与未决
 
