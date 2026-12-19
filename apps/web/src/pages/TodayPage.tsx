@@ -904,7 +904,7 @@ export function TodayPage() {
               <input
                 value={composer}
                 onChange={(event) => setComposer(event.target.value)}
-                placeholder="说说你在想什么，或输入 / 唤起能力…"
+                placeholder="记下一个闪念或任务，回车保存…"
                 aria-label="记下一个闪念"
                 autoComplete="off"
                 maxLength={2000}

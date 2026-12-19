@@ -52,10 +52,10 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
         type="button"
         className="loop-command-trigger"
         onClick={() => setPaletteOpen(true)}
-        aria-label="搜索任务、目标、记忆，或问 AI"
+        aria-label="搜索任务、目标、记忆、会话与知识库"
       >
         <Search size={17} aria-hidden="true" />
-        <span className="loop-command-trigger__text">搜索任务、目标、记忆，或问 AI…</span>
+        <span className="loop-command-trigger__text">搜索任务、目标、记忆、会话与知识库…</span>
         <kbd className="loop-kbd loop-command-trigger__kbd">Ctrl K</kbd>
       </button>
 

@@ -24,3 +24,4 @@
 - Phase 1：后端收敛已完成，需求与验收见 [`REQ-20261219-03`](../requirements/REQ-20261219-03-phase1-backend-convergence/README.md)。
 - Phase 2：已完成并通过 Exit Gate（React 19 底座、设计系统、Hub & Spoke AppShell、全库搜索、同源托管）；需求见 [`REQ-20261219-04`](../requirements/REQ-20261219-04-phase2-react-shell/README.md)，历史证据见 [Phase 2 Exit Gate](../requirements/REQ-20261219-04-phase2-react-shell/phase2-exit-gate.md).
 - Phase 2 视觉纠偏：用户验收指出的最新 Loop 设计偏差已由 [`REQ-20261219-05`](../requirements/REQ-20261219-05-loop-latest-design-fidelity/README.md) 修复；外壳、默认「今日」页与交互入口按最新 demo 重做，真实数据与空态均已验证。正式 Phase 3 仍未整体展开。
+- Phase 2 前端复核遗留：已由 [`REQ-20261219-06`](../requirements/REQ-20261219-06-frontend-review-fixes/README.md) 修复误导文案、占位页跳转、不可达设计系统页、搜索 DTO 重复定义与时间构成 key；未新增接口与共享契约变更。

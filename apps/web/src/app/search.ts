@@ -23,48 +23,34 @@ export const SEARCH_SOURCE_ROUTES: Record<SearchSource, HubRoute> = {
   knowledge: 'memory',
 };
 
-export interface SearchTaskRecord {
-  id: string;
-  displayCode: string;
-  categoryDir: string;
-  title: string;
-  goalNote: string | null;
-  tagsJson: string[];
-  status: string;
-}
+// 搜索 DTO 一律从 `api` 的 shared 契约解析结果推导，禁止在 Web 侧另写一份字段定义。
+type ApiTask = Awaited<ReturnType<typeof api.listTasks>>[number];
+type ApiGoal = Awaited<ReturnType<typeof api.listGoals>>[number];
+type ApiMemory = Awaited<ReturnType<typeof api.listMemories>>[number];
+type ApiSession = Awaited<ReturnType<typeof api.searchSessions>>[number];
+type ApiKnowledge = Awaited<ReturnType<typeof api.searchKnowledge>>[number];
 
-export interface SearchGoalRecord {
-  id: string;
-  title: string;
-  description: string | null;
-  status: string;
-  progressPct: number;
-  linkedTaskCount: number;
-}
+export type SearchTaskRecord = Pick<
+  ApiTask,
+  'id' | 'displayCode' | 'categoryDir' | 'title' | 'goalNote' | 'tagsJson' | 'status'
+>;
 
-export interface SearchMemoryRecord {
-  id: string;
-  content: string;
-  scope: string;
-  type: string;
-}
+export type SearchGoalRecord = Pick<
+  ApiGoal,
+  'id' | 'title' | 'description' | 'status' | 'progressPct' | 'linkedTaskCount'
+>;
 
-export interface SearchSessionRecord {
-  id: string;
-  channel: string;
-  status: string;
-  messageCount: number;
-  firstUserMessage: string | null;
-  lastMessagePreview: string | null;
-  linkedTask: { title: string } | null;
-}
+export type SearchMemoryRecord = Pick<ApiMemory, 'id' | 'content' | 'scope' | 'type'>;
 
-export interface SearchKnowledgeRecord {
-  chunkId: string;
-  sourceId: string;
-  sourceTitle: string;
-  snippet: string;
-}
+export type SearchSessionRecord = Pick<
+  ApiSession,
+  'id' | 'channel' | 'status' | 'messageCount' | 'firstUserMessage' | 'lastMessagePreview' | 'linkedTask'
+>;
+
+export type SearchKnowledgeRecord = Pick<
+  ApiKnowledge,
+  'chunkId' | 'sourceId' | 'sourceTitle' | 'snippet'
+>;
 
 export interface SearchFetchers {
   listTasks: () => Promise<SearchTaskRecord[]>;

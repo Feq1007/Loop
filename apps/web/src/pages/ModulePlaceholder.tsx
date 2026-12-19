@@ -40,12 +40,12 @@ export function ModulePlaceholder({ route }: { route: HubLoopRoute }) {
           <h2>{meta.label}将在 Phase 3 接入真实链路。</h2>
           <p>
             本阶段只搭建 AppShell 与设计系统，不填充任何演示任务、演示日程或假计数。
-            当前页面可以返回今日查看真实系统状态，或使用搜索与跳转切换模块。
+            当前页面可以返回今日，或打开系统状态页查看真实的 Core 与 Worker 状态。
           </p>
           <button
             type="button"
             className="loop-btn loop-btn--primary"
-            onClick={() => navigateHub('today')}
+            onClick={() => navigateHub('system')}
           >
             查看系统状态
             <ArrowUpRight size={15} aria-hidden="true" />

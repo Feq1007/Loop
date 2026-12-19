@@ -69,12 +69,12 @@ export function TimeRecordsDialog({ open, onClose }: TimeRecordsDialogProps) {
   const allTotal = entries.reduce((sum, entry) => sum + entry.durSecs, 0);
 
   const composition = useMemo(() => {
-    const parts = new Map<string, { title: string; hue: string; seconds: number }>();
+    const parts = new Map<string, { key: string; title: string; hue: string; seconds: number }>();
     for (const entry of today) {
       const key = entry.taskId ?? entry.title;
       const current = parts.get(key);
       if (current) current.seconds += entry.durSecs;
-      else parts.set(key, { title: entry.title, hue: entry.hue, seconds: entry.durSecs });
+      else parts.set(key, { key, title: entry.title, hue: entry.hue, seconds: entry.durSecs });
     }
     return Array.from(parts.values()).sort((a, b) => b.seconds - a.seconds);
   }, [today]);
@@ -126,7 +126,7 @@ export function TimeRecordsDialog({ open, onClose }: TimeRecordsDialogProps) {
           ) : (
             composition.map((part, index) => (
               <span
-                key={part.title}
+                key={part.key}
                 className="loop-time-strip__seg"
                 style={
                   {
@@ -144,7 +144,7 @@ export function TimeRecordsDialog({ open, onClose }: TimeRecordsDialogProps) {
         {composition.length > 0 ? (
           <div className="loop-tr-legend">
             {composition.map((part) => (
-              <span key={part.title} className="loop-tr-legend__item" style={{ '--hue': part.hue } as CSSProperties}>
+              <span key={part.key} className="loop-tr-legend__item" style={{ '--hue': part.hue } as CSSProperties}>
                 <i aria-hidden="true" />
                 <span className="loop-tr-legend__title">{part.title}</span>
                 <b>{formatDuration(part.seconds)}</b>
