@@ -15,6 +15,13 @@
       "when": 1797640275891,
       "tag": "0001_drop_workflow_growth",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797640550424,
+      "tag": "0002_unify_approvals_into_proposals",
+      "breakpoints": true
     }
   ]
 }

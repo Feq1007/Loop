@@ -1,15 +1,11 @@
 import { ulid } from 'ulid';
 import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import {
-  tasks,
-  taskDependencies,
-  approvals,
-  idempotencyCache,
-} from '../db/schema.js';
+import { tasks, taskDependencies, idempotencyCache } from '../db/schema.js';
 import { nowIso } from '../config.js';
 import { broadcastSse } from './events.js';
 import { sendMobilePushNotification } from './push-service.js';
+import { listApprovals } from './approval-service.js';
 
 export interface SentinelAlert {
   id: string;
@@ -37,11 +33,7 @@ export function evaluateSentinelAlerts(): SentinelAlert[] {
   const allTasks = db.select().from(tasks).all().filter((t) => !t.deletedAt);
   const taskMap = new Map(allTasks.map((t) => [t.id, t]));
   const allDeps = db.select().from(taskDependencies).all();
-  const pendingApprovals = db
-    .select()
-    .from(approvals)
-    .where(eq(approvals.status, 'pending'))
-    .all();
+  const pendingApprovals = listApprovals('pending');
 
   const alerts: SentinelAlert[] = [];
 

@@ -1,10 +1,11 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { approvals, outboxEvents } from '../db/schema.js';
+import { outboxEvents } from '../db/schema.js';
 import { config, nowIso, workerRequestHeaders } from '../config.js';
 import { projectTaskToVault } from '../domain/vault-projector.js';
 import { broadcastSse } from '../domain/events.js';
 import { executeApprovedDevMerge } from '../domain/dev-sandbox-service.js';
+import { getApprovalById } from '../domain/approval-service.js';
 import { handleParseJobFailed, handleParseJobReady } from '../domain/session-service.js';
 
 async function notifyPythonWorker(pathName: string, body: Record<string, unknown>) {
@@ -111,9 +112,7 @@ async function handleOutboxEvent(evt: typeof outboxEvents.$inferSelect) {
     case 'approval.approved':
     case 'approval.rejected': {
       const approvalId = typeof payload.approvalId === 'string' ? payload.approvalId : '';
-      const apr = approvalId
-        ? db.select().from(approvals).where(eq(approvals.id, approvalId)).get()
-        : undefined;
+      const apr = approvalId ? getApprovalById(approvalId) : undefined;
 
       // 若是 R3 开发合并主干审批通过，直接执行确定性主干合入闭环
       if (

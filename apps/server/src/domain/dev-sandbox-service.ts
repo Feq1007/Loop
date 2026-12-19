@@ -4,10 +4,10 @@ import { execFileSync } from 'node:child_process';
 import { ulid } from 'ulid';
 import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { tasks, approvals, acceptanceCriteria, acceptanceEvidence } from '../db/schema.js';
+import { tasks, acceptanceCriteria, acceptanceEvidence } from '../db/schema.js';
 import { config, isInsideDir, nowIso, sanitizeFolderPart } from '../config.js';
 import { registerArtifact, addAcceptanceEvidence, completeTaskClosure } from './task-service.js';
-import { createPendingApproval } from './approval-service.js';
+import { createPendingApproval, getApprovalById } from './approval-service.js';
 import { patchPluginRecord, getPluginRecord } from './plugin-record-service.js';
 import { broadcastSse } from './events.js';
 
@@ -320,7 +320,7 @@ export function runDevSandboxTestsAndSubmitMergeGate(input: {
  * 场景 3 · 第四步：仅当 R3 审批状态为 approved 且所有必填验收证据齐全时，执行主干合入并关闭任务
  */
 export function executeApprovedDevMerge(input: { approvalId: string }) {
-  const apr = db.select().from(approvals).where(eq(approvals.id, input.approvalId)).get();
+  const apr = getApprovalById(input.approvalId);
   if (!apr) throw new Error(`Approval not found: ${input.approvalId}`);
   if (apr.capability !== 'git.merge_main' || apr.riskLevel !== 'R3') {
     throw new Error('INVALID_MERGE_APPROVAL: expected R3 git.merge_main approval');

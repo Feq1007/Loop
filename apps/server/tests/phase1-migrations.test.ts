@@ -44,6 +44,7 @@ describe('Phase 1 Drizzle migration baseline', () => {
       'growth_indicators',
       'growth_evidence',
       'growth_assessments',
+      'approvals',
     ]) {
       expect(tables).not.toContain(removed);
     }
@@ -51,7 +52,7 @@ describe('Phase 1 Drizzle migration baseline', () => {
     const journal = dbModule!.sqlite
       .prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations')
       .get() as { c: number };
-    expect(journal.c).toBeGreaterThanOrEqual(2);
+    expect(journal.c).toBeGreaterThanOrEqual(3);
   });
 
   it('re-runs startup safely without duplicating the seed memory', () => {

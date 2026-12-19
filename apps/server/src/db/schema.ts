@@ -372,33 +372,6 @@ export const aiMessages = sqliteTable(
   })
 );
 
-export const approvals = sqliteTable(
-  'approvals',
-  {
-    id: text('id').primaryKey(),
-    sessionId: text('session_id').references(() => aiSessions.id, { onDelete: 'set null' }),
-    workerThreadId: text('worker_thread_id'),
-    capability: text('capability').notNull(),
-    riskLevel: text('risk_level').notNull(),
-    targetType: text('target_type').notNull(),
-    targetId: text('target_id').notNull(),
-    expectedVersion: integer('expected_version'),
-    title: text('title').notNull(),
-    cardSchemaJson: text('card_schema_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
-    paramsSnapshotJson: text('params_snapshot_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
-    userDecisionJson: text('user_decision_json', { mode: 'json' }).$type<Record<string, unknown>>(),
-    status: text('status').notNull().default('pending'),
-    idempotencyKey: text('idempotency_key').notNull().unique(),
-    expiresAt: text('expires_at'),
-    decidedAt: text('decided_at'),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (t) => ({
-    statusIdx: index('idx_approvals_status').on(t.status, t.createdAt),
-  })
-);
-
 export const pluginRecords = sqliteTable(
   'plugin_records',
   {
@@ -738,7 +711,7 @@ export const proposals = sqliteTable(
     ownerId: text('owner_id').notNull().default('default'),
     sourceRunId: text('source_run_id').references(() => agentRuns.id, { onDelete: 'set null' }),
     workflowRunId: text('workflow_run_id'),
-    operation: text('operation').notNull(), // goal.create | task.create | task.create_batch | task.update_fields | memory.confirm
+    operation: text('operation').notNull(), // goal.create | task.create | task.update_fields | memory.confirm | approval.request | mcp_tool_call
     targetType: text('target_type').notNull(),
     targetId: text('target_id'),
     payloadJson: text('payload_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
@@ -746,11 +719,12 @@ export const proposals = sqliteTable(
     baseVersion: integer('base_version'),
     rationale: text('rationale').notNull(),
     evidenceRefsJson: text('evidence_refs_json', { mode: 'json' }).$type<string[]>().notNull().default([]),
-    riskLevel: text('risk_level').notNull().default('R2'), // R1 | R2 | R3
+    riskLevel: text('risk_level').notNull().default('R2'), // R0 | R1 | R2 | R3
     status: text('status').notNull().default('pending_approval'), // draft | validated | pending_approval | approved | rejected | executed | expired | stale
     idempotencyKey: text('idempotency_key').notNull().unique(),
     decisionNote: text('decision_note'),
     decidedAt: text('decided_at'),
+    userDecisionJson: text('user_decision_json', { mode: 'json' }).$type<Record<string, unknown> | null>(),
     executedAt: text('executed_at'),
     expiresAt: text('expires_at'),
     createdAt: text('created_at').notNull(),

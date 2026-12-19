@@ -20,9 +20,11 @@ export type ProposalOperation =
   | 'task.promote'
   | 'memory.confirm'
   // Phase 0 安全止血：未映射的 R2/R3 写工具一律以通用提案挂起，等待人工审批。
-  | 'mcp_tool_call';
+  | 'mcp_tool_call'
+  // Phase 1：审批卡片统一进入 proposals，原 approvals 表中的决策卡片由该操作承载。
+  | 'approval.request';
 
-export type ProposalRiskLevel = 'R1' | 'R2' | 'R3';
+export type ProposalRiskLevel = 'R0' | 'R1' | 'R2' | 'R3';
 
 export interface CreateProposalInput {
   ownerId?: string;

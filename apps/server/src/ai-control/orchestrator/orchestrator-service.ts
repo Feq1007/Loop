@@ -4,7 +4,6 @@ import { db } from '../../db/index.js';
 import {
   agentRuns,
   agentRunSnapshots,
-  approvals,
   delegations,
   executorHandles,
   runEvents,
@@ -31,6 +30,7 @@ import {
 } from './run-state-machine.js';
 import { selectExecutorForTask } from './execution-router.js';
 import { markProposalsStaleByRunIds } from '../proposals/proposal-service.js';
+import { markApprovalsStaleByWorkerThreads } from '../../domain/approval-service.js';
 
 export const MAX_DELEGATION_DEPTH = 2;
 export const MAX_GLOBAL_ACTIVE_RUNS = 8;
@@ -765,15 +765,8 @@ export async function cancelOrchestratedRun(runId: string, reason = 'Cancelled b
   }
 
   // 2) 失效未决 Approvals 与 Proposals（防止取消后误点审批生效）
-  let staleApprovalsCount = 0;
-  if (affectedThreads.length > 0) {
-    const res = db
-      .update(approvals)
-      .set({ status: 'stale', updatedAt: ts })
-      .where(and(inArray(approvals.workerThreadId, affectedThreads), eq(approvals.status, 'pending')))
-      .run();
-    staleApprovalsCount = res.changes;
-  }
+  const staleApprovalsCount =
+    affectedThreads.length > 0 ? markApprovalsStaleByWorkerThreads(affectedThreads) : 0;
   const staleProposalsCount = markProposalsStaleByRunIds(affectedIds);
 
   // 3) 级联取消所有未终结 Run，并通知外部/内置 Adapter
