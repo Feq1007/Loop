@@ -5,12 +5,12 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a、1.3b、1.4a、1.4b 已完成；Slice 1.2e/1.3c/1.4c 待开始；Phase 1 尚未完成） |
+| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a、1.3b、1.3c、1.4a、1.4b 已完成；Slice 1.2e/1.3d/1.4c 待开始；Phase 1 尚未完成） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
 | 来源 | 用户指令「开始phase1」；目标来自 [重构总计划 Phase 1](<../../refactor/refactoring_master_plan.md#phase-1--后端领域大收敛与唯一契约落地>) |
-| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)、[Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)、[Slice 1.4b 计划](<plan-slice-1.4b-runtime-hardening.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
+| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)、[Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)、[Slice 1.4b 计划](<plan-slice-1.4b-runtime-hardening.md>)、[Slice 1.3c 计划](<plan-slice-1.3c-idempotency-get-zero-writes.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
 
 ### 1. 需求背景
 
@@ -55,7 +55,8 @@ Phase 1 拆为以下切片（逐片 `npm run verify` + commit）：
 3. **Slice 1.3 · REST 契约与路由收敛**
    - **1.3a（已完成）**：`packages/shared` 建立 API 契约底座（error/envelope + Task/AcceptanceCriteria/AcceptanceEvidence/Artifact 资源与输入/响应 Schema）；Fastify 接入统一 ZodError/WorkPlatformError handler；Tasks 的 create/update/idea/promote/closure/evidence/artifact 写接口改用共享 Schema 校验并校验响应；详见 [Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)；
    - **1.3b（已完成）**：删除 `loop-api.ts`、`loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`；把 `time_entries` 读写与 typed closure 迁入核心（`time-entry-service.ts` + `/api/v1/time-entries`、`/api/v1/tasks/:id/closure-proof`），保留 `DELETE /api/v1/tasks/:id` 与 auth 路由；bill 打标保留在 `bill-tagging.ts` 服务账单导入；fast-lane REST/MCP 工具下线；详见 [Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)；
-   - **1.3c（后续）**：扩大目标端点 shared contract 覆盖、GET 零写入与幂等/日期修复，并补齐 explore/review 等核心路由；
+   - **1.3c（已完成）**：Fastify 层为 `/api/v1` 写请求实现 `Idempotency-Key` 响应去重（复用 `idempotency_cache`，按 method+path+key 缓存 2xx JSON 响应）；新增 GET 零写入回归测试，覆盖 tasks/goals/memories/sessions/review/proposals/runtime 等 17 个 GET 端点；
+   - **1.3d（后续）**：扩大目标端点 shared contract 覆盖、日期/UTC/IANA 修复，并补齐 explore/review 等核心路由；
    - 按领域重组路由，统一 Zod 请求校验、响应契约、全局 ErrorHandler、Idempotency-Key、UTC/IANA 日期、FTS5 正确性与 GET 零写入；
    - 删除对应旧页面耦合接口，目标约 50 个端点。
 4. **Slice 1.4 · AI 运行时与异步链路统一**
@@ -150,12 +151,20 @@ Slice 1.4b 实测（2026-12-19）：
 - 新测试：Python `test_runtime_hardening.py` 3 个用例、TS `phase1-outbox-retry.test.ts` 2 个用例；`npm run verify` ALL GREEN，TS 40/40（10 个文件）、Python 19/19；guardrails 不变；
 - 配置缓存目前是 TTL 而非按版本号失效；httpx 连接池与 parse 临时空间清理留待 1.4c。
 
+Slice 1.3c 实测（2026-12-19）：
+
+- 新增 `phase1-idempotency-get.test.ts` 2 个用例：
+  - 同一 `Idempotency-Key` 重复 POST `/api/v1/tasks` 返回同一任务且只创建一条；换 key 后创建新任务；
+  - 依次 GET 17 个核心读端点（tasks/goals/dependencies/calendar/plans/memories/sessions/time-entries/review/sentinel/knowledge/assets/proposals/runtime/orchestrator/auth/plugins）全部 200；`total_changes()`、domain_events、outbox_events 前后均一致；
+- Fastify app.ts 增加 preHandler/onSend 幂等层，scope key 为 `http:<METHOD>:<path>:<Idempotency-Key>`，缓存 2xx JSON 响应，非 JSON/非 2xx 不缓存；
+- `npm run verify` ALL GREEN；TS Vitest 42/42（11 个文件）、Python 19/19；guardrails 不变。
+
 Phase 1 其余验收用例（设计冻结，待后续切片实现）：
 
 | 用例 | 内容 | 证据 |
 |---|---|---|
 | TC-P1-10 | 全主闭环集成 | Vitest API/Service 集成测试，覆盖捕获→解析→立项→排期→计时→闭环→复盘→记忆 |
-| TC-P1-11 | GET 零写入 | 集成测试对比请求前后 SQLite `total_changes()` / 事件表增量 |
+| TC-P1-11 | GET 零写入 | Slice 1.3c 集成测试对比请求前后 SQLite `total_changes()` / domain_events / outbox_events 增量；17 个常用 GET 全部 200 且计数不变 |
 | TC-P1-12 | 响应契约 100% | 所有保留端点响应经 `packages/shared` Zod 校验 |
 | TC-P1-13 | MCP R2/R3 闸门 | 外部 Token 写操作产生 Proposal；批准后原子执行；未批准不写业务表 |
 | TC-P1-14 | 旧引擎删除 | 1.2a 已删除 workflow-engine、growth-assessment-service 与对应 7 表；1.3b 已删除 loop-api/loop-workbench/explore-flow/fast-lane；1.4a 已删除 graphs/* 与 media_runner |
@@ -237,7 +246,12 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
   - content.parse 增加并发信号量（`PARSE_MAX_CONCURRENCY` 默认 2）；
   - 新增 `test_runtime_hardening.py`（Python 3）与 `phase1-outbox-retry.test.ts`（TS 2）；验证 TS 40/40（10 个文件）、Python 19/19，`npm run verify` ALL GREEN；
   - Slice 1.4b 提交：`refactor(phase1): harden runtime budgets and outbox retries`。
-- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.4c（httpx 池化、parse 临时空间/格式补齐），随后 Slice 1.3c 的 contract 覆盖与 GET 零写入。
+- **Slice 1.3c 已完成**：
+  - app.ts 增加 preHandler/onSend HTTP idempotency；write 请求携带 `Idempotency-Key` 时按 method+path+key 查/写 `idempotency_cache`，2xx JSON 响应回放；
+  - 新测试 `phase1-idempotency-get.test.ts` 2 个用例：幂等回放与换 key 新建、17 个 GET 零数据库写入；`total_changes()`、domain_events、outbox_events 均不增长；
+  - 验证：`npm run verify` 退出码 0，TS 42/42（11 个文件）、Python 19/19，guardrails 12/12；
+  - Slice 1.3c 提交：`refactor(phase1): add HTTP idempotency and GET zero-write checks`。
+- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.3d（目标端点 response contract 扩张、日期/UTC/IANA 与 explore/review 核心路由），随后 Slice 1.4c。
 
 ### 8. 风险与未决
 

@@ -1,8 +1,10 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { ZodError } from 'zod';
+import { eq } from 'drizzle-orm';
 import { ERROR_CODES, WorkPlatformError } from '@workplatform/shared';
-import { config, corsHeadersForOrigin, isOriginAllowed } from './config.js';
-import { initDatabase } from './db/index.js';
+import { config, corsHeadersForOrigin, isOriginAllowed, nowIso } from './config.js';
+import { db, initDatabase } from './db/index.js';
+import { idempotencyCache } from './db/schema.js';
 import { registerRoutes } from './routes/api.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerTimeEntryRoutes } from './routes/time-entries.js';
@@ -58,6 +60,53 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     return reply.code(statusCode).send({
       error: err instanceof WorkPlatformError ? err.code : err.message || 'INTERNAL_ERROR',
     });
+  });
+
+  const writeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+  const idempotencyScopes = new WeakMap<FastifyRequest, string>();
+
+  app.addHook('preHandler', async (req, reply) => {
+    if (!writeMethods.has(req.method)) return;
+    const pathname = req.url.split('?')[0];
+    if (!pathname.startsWith('/api/v1/')) return;
+    const header = req.headers['idempotency-key'];
+    const rawKey = Array.isArray(header) ? header[0] : header;
+    const key = typeof rawKey === 'string' ? rawKey.trim() : '';
+    if (!key) return;
+
+    const scopeKey = `http:${req.method}:${pathname}:${key}`;
+    idempotencyScopes.set(req, scopeKey);
+    const cached = db
+      .select()
+      .from(idempotencyCache)
+      .where(eq(idempotencyCache.scopeKey, scopeKey))
+      .get();
+    if (!cached) return;
+    const stored = cached.responseJson as { statusCode?: unknown; body?: unknown } | null;
+    if (stored && typeof stored.statusCode === 'number') {
+      return reply.code(stored.statusCode).send(stored.body);
+    }
+  });
+
+  app.addHook('onSend', async (req, reply, payload) => {
+    const scopeKey = idempotencyScopes.get(req);
+    if (!scopeKey) return payload;
+    if (reply.statusCode < 200 || reply.statusCode >= 300) return payload;
+    if (typeof payload !== 'string' || !payload.trim()) return payload;
+    try {
+      const body = JSON.parse(payload);
+      db.insert(idempotencyCache)
+        .values({
+          scopeKey,
+          responseJson: { statusCode: reply.statusCode, body },
+          createdAt: nowIso(),
+        })
+        .onConflictDoNothing()
+        .run();
+    } catch {
+      // 非 JSON 响应不缓存；保留原响应。
+    }
+    return payload;
   });
 
   app.addHook('onRequest', async (req, reply) => {
