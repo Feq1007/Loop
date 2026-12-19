@@ -641,7 +641,7 @@ export function upsertRuntimeTeam(input: {
   mode?: 'supervisor' | 'parallel_fanout' | 'pipeline';
   leadAgent: string;
   sharedMemoryScope?: string;
-  members: RuntimeTeamMember[];
+  members: Array<{ agentId: string; role?: string; handoffRule?: string }>;
   budget?: { maxSteps?: number; maxRuntimeSeconds?: number };
 }): RuntimeTeamDef {
   ensureRuntimeDirs();

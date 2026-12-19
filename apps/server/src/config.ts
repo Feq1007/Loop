@@ -59,7 +59,7 @@ export const config = {
   vaultRoot: resolveFromRoot(process.env.VAULT_ROOT || './vault_sandbox'),
   vaultProjectionMode: parseProjectionMode(process.env.VAULT_PROJECTION_MODE),
   pluginsRoot: path.join(REPO_ROOT, 'plugins'),
-  runtimeRoot: path.join(REPO_ROOT, 'runtime'),
+  runtimeRoot: resolveFromRoot(process.env.RUNTIME_ROOT || './runtime'),
   webDistDir: path.join(REPO_ROOT, 'apps/web/dist'),
   loopWebDir: path.join(REPO_ROOT, 'apps/web'),
   workerUrl: (process.env.WORKER_URL || 'http://127.0.0.1:8001').replace(/\/$/, ''),

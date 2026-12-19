@@ -18,6 +18,9 @@ import {
   CreateIdeaTaskInputSchema,
   CreateParseJobInputSchema,
   CreateProposalInputSchema,
+  CreateRuntimeAgentInputSchema,
+  CreateRuntimeSkillInputSchema,
+  CreateRuntimeTeamInputSchema,
   CreateScheduleProposalInputSchema,
   CreateSessionInputSchema,
   CreateTaskInputSchema,
@@ -49,6 +52,16 @@ import {
   ReviewGenerateInputSchema,
   ReviewGenerateResponseSchema,
   ReviewMetricsResponseSchema,
+  RuntimeAgentListResponseSchema,
+  RuntimeAgentResponseSchema,
+  RuntimeCustomToolResponseSchema,
+  RuntimeDeleteResponseSchema,
+  RuntimeSkillListResponseSchema,
+  RuntimeSkillResponseSchema,
+  RuntimeTeamListResponseSchema,
+  RuntimeTeamResponseSchema,
+  RuntimeToolDeleteResponseSchema,
+  RuntimeToolListResponseSchema,
   SaveTaskMarkdownArtifactInputSchema,
   ScheduleCommitResponseSchema,
   ScheduleProposalResponseSchema,
@@ -63,7 +76,11 @@ import {
   UploadSessionAttachmentInputSchema,
   TypedTaskClosureInputSchema,
   TypedTaskClosureResponseSchema,
+  UpdateRuntimeAgentInputSchema,
+  UpdateRuntimeSkillInputSchema,
+  UpdateRuntimeTeamInputSchema,
   UpdateTaskInputSchema,
+  UpsertCustomToolInputSchema,
 } from '@workplatform/shared';
 import {
   createIdeaTask,
@@ -1171,18 +1188,20 @@ export async function registerRoutes(app: FastifyInstance) {
   }));
 
   // Skills CRUD
-  app.get('/api/v1/runtime/skills', async () => ({ data: listRuntimeSkills() }));
+  app.get('/api/v1/runtime/skills', async () => RuntimeSkillListResponseSchema.parse({ data: listRuntimeSkills() }));
   app.post('/api/v1/runtime/skills', async (req, reply) => {
+    const body = CreateRuntimeSkillInputSchema.parse(req.body ?? {});
     try {
-      return { data: upsertRuntimeSkill(req.body as any) };
+      return RuntimeSkillResponseSchema.parse({ data: upsertRuntimeSkill(body) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
   });
   app.put('/api/v1/runtime/skills/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
+    const body = UpdateRuntimeSkillInputSchema.parse(req.body ?? {});
     try {
-      return { data: upsertRuntimeSkill({ ...(req.body as any), id }) };
+      return RuntimeSkillResponseSchema.parse({ data: upsertRuntimeSkill({ ...body, id }) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1190,23 +1209,23 @@ export async function registerRoutes(app: FastifyInstance) {
   app.delete('/api/v1/runtime/skills/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     try {
-      return { data: deleteRuntimeSkill(id) };
+      return RuntimeDeleteResponseSchema.parse({ data: deleteRuntimeSkill(id) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
   });
 
   // Tools Registry & Custom Tools CRUD
-  app.get('/api/v1/runtime/tools', async () => ({
-    data: listAllRuntimeTools(listMcpTools()),
-  }));
+  app.get('/api/v1/runtime/tools', async () =>
+    RuntimeToolListResponseSchema.parse({ data: listAllRuntimeTools(listMcpTools()) })
+  );
   app.post('/api/v1/runtime/tools', async (req, reply) => {
-    const body = (req.body || {}) as Record<string, unknown>;
+    const body = UpsertCustomToolInputSchema.parse(req.body ?? {});
     if (body.toolType === 'shell_template') {
       return reply.code(403).send({ error: 'SHELL_TEMPLATE_DISABLED' });
     }
     try {
-      return { data: upsertCustomTool(body as unknown as Parameters<typeof upsertCustomTool>[0]) };
+      return RuntimeCustomToolResponseSchema.parse({ data: upsertCustomTool(body) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1214,25 +1233,27 @@ export async function registerRoutes(app: FastifyInstance) {
   app.delete('/api/v1/runtime/tools/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     try {
-      return { data: deleteCustomTool(id) };
+      return RuntimeToolDeleteResponseSchema.parse({ data: deleteCustomTool(id) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
   });
 
   // Agents CRUD
-  app.get('/api/v1/runtime/agents', async () => ({ data: listRuntimeAgents() }));
+  app.get('/api/v1/runtime/agents', async () => RuntimeAgentListResponseSchema.parse({ data: listRuntimeAgents() }));
   app.post('/api/v1/runtime/agents', async (req, reply) => {
+    const body = CreateRuntimeAgentInputSchema.parse(req.body ?? {});
     try {
-      return { data: upsertRuntimeAgent(req.body as any) };
+      return RuntimeAgentResponseSchema.parse({ data: upsertRuntimeAgent(body) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
   });
   app.put('/api/v1/runtime/agents/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
+    const body = UpdateRuntimeAgentInputSchema.parse(req.body ?? {});
     try {
-      return { data: upsertRuntimeAgent({ ...(req.body as any), id }) };
+      return RuntimeAgentResponseSchema.parse({ data: upsertRuntimeAgent({ ...body, id }) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1240,25 +1261,27 @@ export async function registerRoutes(app: FastifyInstance) {
   app.delete('/api/v1/runtime/agents/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     try {
-      return { data: deleteRuntimeAgent(id) };
+      return RuntimeDeleteResponseSchema.parse({ data: deleteRuntimeAgent(id) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
   });
 
   // Agent Teams CRUD
-  app.get('/api/v1/runtime/teams', async () => ({ data: listRuntimeTeams() }));
+  app.get('/api/v1/runtime/teams', async () => RuntimeTeamListResponseSchema.parse({ data: listRuntimeTeams() }));
   app.post('/api/v1/runtime/teams', async (req, reply) => {
+    const body = CreateRuntimeTeamInputSchema.parse(req.body ?? {});
     try {
-      return { data: upsertRuntimeTeam(req.body as any) };
+      return RuntimeTeamResponseSchema.parse({ data: upsertRuntimeTeam(body) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
   });
   app.put('/api/v1/runtime/teams/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
+    const body = UpdateRuntimeTeamInputSchema.parse(req.body ?? {});
     try {
-      return { data: upsertRuntimeTeam({ ...(req.body as any), id }) };
+      return RuntimeTeamResponseSchema.parse({ data: upsertRuntimeTeam({ ...body, id }) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1266,7 +1289,7 @@ export async function registerRoutes(app: FastifyInstance) {
   app.delete('/api/v1/runtime/teams/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     try {
-      return { data: deleteRuntimeTeam(id) };
+      return RuntimeDeleteResponseSchema.parse({ data: deleteRuntimeTeam(id) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }

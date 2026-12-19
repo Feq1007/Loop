@@ -7,6 +7,7 @@ export interface IsolatedTestEnv {
   dbPath: string;
   checkpointDbPath: string;
   vaultRoot: string;
+  runtimeRoot: string;
   restore: () => void;
 }
 
@@ -16,6 +17,7 @@ const TEST_ENV_KEYS = [
   'CHECKPOINT_DB_PATH',
   'VAULT_ROOT',
   'VAULT_PROJECTION_MODE',
+  'RUNTIME_ROOT',
   'WORKPLATFORM_INTERNAL_SECRET',
   'WORKPLATFORM_CAP_TOKEN_SECRET',
   'WORKPLATFORM_AUTH_TOKEN',
@@ -35,6 +37,7 @@ export function createIsolatedTestEnv(prefix = 'workplatform-test-'): IsolatedTe
     dbPath: path.join(rootDir, 'workbench.db'),
     checkpointDbPath: path.join(rootDir, 'ai_checkpoints.db'),
     vaultRoot: path.join(rootDir, 'vault'),
+    runtimeRoot: path.join(rootDir, 'runtime'),
     restore: () => {},
   };
   fs.mkdirSync(env.vaultRoot, { recursive: true });
@@ -47,6 +50,7 @@ export function createIsolatedTestEnv(prefix = 'workplatform-test-'): IsolatedTe
   process.env.CHECKPOINT_DB_PATH = env.checkpointDbPath;
   process.env.VAULT_ROOT = env.vaultRoot;
   process.env.VAULT_PROJECTION_MODE = 'v3_only';
+  process.env.RUNTIME_ROOT = env.runtimeRoot;
   process.env.WORKPLATFORM_INTERNAL_SECRET = 'test-internal-secret';
   process.env.WORKPLATFORM_CAP_TOKEN_SECRET = 'test-cap-token-secret';
   process.env.WORKPLATFORM_AUTH_TOKEN = '';

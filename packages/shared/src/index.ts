@@ -10,4 +10,5 @@ export * from './contracts/review.js';
 export * from './contracts/proposals.js';
 export * from './contracts/parse-jobs.js';
 export * from './contracts/sessions.js';
+export * from './contracts/runtime.js';
 export * from './plugin-manifest.js';
