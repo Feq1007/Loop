@@ -143,6 +143,17 @@
   margin-left: auto;
 }
 
+.mem-delete-quote {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+
 .mem-edit {
   display: flex;
   flex-direction: column;
