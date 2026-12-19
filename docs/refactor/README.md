@@ -21,4 +21,4 @@
 - Phase 0：四个切片已分别提交，二次复核结论为 **PASS**（详见复核报告与 `REQ-20261218-01`、`REQ-20261219-01`）。
 - 第一阶段结束后，后续阶段按 `refactoring_master_plan.md` 的 Phase 1+ 推进；当前如出现新需求，必须先按 [`docs/requirements/README.md`](../requirements/README.md) 创建独立需求文件夹并在 [`docs/需求文档.md`](../需求文档.md) 登记索引。
 - Phase 0 的完整需求记录已迁至 [`docs/requirements/REQ-20261218-01-phase0/README.md`](../requirements/REQ-20261218-01-phase0/README.md)。
-- Phase 0 保留的 Loop 静态前端属于过渡实现（`apps/web`，端口 8766）；Phase 2 将按总计划迁入 React 19 Web SPA，不得在旧原型上新增功能。
+- Phase 2 已启动：Loop 静态原型与 `apps/server/public/index.html` 已删除，`apps/web` 正在按总计划迁入 React 19 + Vite Web SPA；当前进度见 [`REQ-20261219-04`](../requirements/REQ-20261219-04-phase2-react-shell/README.md)。

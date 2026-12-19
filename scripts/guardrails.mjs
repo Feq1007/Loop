@@ -119,10 +119,10 @@ if (fs.existsSync(envExample)) {
 const serverFiles = walk(path.join(ROOT, 'apps', 'server', 'src'), {
   extensions: ['.ts', '.mts', '.cts', '.mjs', '.js'],
 });
-// 现行 Loop 静态前端也属于生产源码范围；Phase 2 删除静态原型前同样受红线约束。
-const webSourceFiles = walk(path.join(ROOT, 'apps', 'web', 'js'), {
-  extensions: ['.js', '.mjs'],
-});
+// Phase 2 起 Web 是 React 19 生产源码；令牌文件是唯一允许出现色值的文件。
+const webSourceFiles = walk(path.join(ROOT, 'apps', 'web', 'src'), {
+  extensions: ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.css'],
+}).filter((file) => !/\.test\.(?:ts|tsx|js|jsx)$/.test(file));
 const policyFiles = [...serverFiles, ...webSourceFiles];
 
 // 3. 生产源码不得注册假适配器
@@ -208,7 +208,32 @@ for (const file of yamlFiles) {
 }
 failures.push(...checkAllowlisted('deadlockInterruptBefore', deadlockMatches));
 
-// 10. 启动期不得再用 raw CREATE/ALTER TABLE 拼凑 schema（统一走 Drizzle 迁移）
+// 10. Web 设计系统红线：禁止硬编码色值、未消毒 HTML、旧静态原型残留
+const webTokenFile = path.resolve(ROOT, 'apps', 'web', 'src', 'design-system', 'tokens.css');
+const webColorPolicyFiles = webSourceFiles.filter((file) => path.resolve(file) !== webTokenFile);
+failures.push(
+  ...checkAllowlisted(
+    'webHardcodedColor',
+    findMatches('webHardcodedColor', webColorPolicyFiles, /#[0-9a-fA-F]{3,8}\b/g)
+  )
+);
+failures.push(
+  ...checkAllowlisted(
+    'webUnsafeHtml',
+    findMatches(
+      'webUnsafeHtml',
+      webSourceFiles,
+      /dangerouslySetInnerHTML|\binnerHTML\s*=/g
+    )
+  )
+);
+for (const legacyPath of ['apps/web/js', 'apps/web/css', 'apps/server/public/index.html']) {
+  if (fs.existsSync(path.join(ROOT, legacyPath))) {
+    failures.push(`webLegacyPrototype: 旧静态前端残留 ${legacyPath}`);
+  }
+}
+
+// 11. 启动期不得再用 raw CREATE/ALTER TABLE 拼凑 schema（统一走 Drizzle 迁移）
 const dbBootstrapPath = path.join(ROOT, 'apps', 'server', 'src', 'db', 'index.ts');
 if (fs.existsSync(dbBootstrapPath)) {
   const text = fs.readFileSync(dbBootstrapPath, 'utf8');

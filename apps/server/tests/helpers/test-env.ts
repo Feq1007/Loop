@@ -8,6 +8,7 @@ export interface IsolatedTestEnv {
   checkpointDbPath: string;
   vaultRoot: string;
   runtimeRoot: string;
+  webDistDir: string;
   restore: () => void;
 }
 
@@ -19,6 +20,7 @@ const TEST_ENV_KEYS = [
   'VAULT_PROJECTION_MODE',
   'APP_TIMEZONE',
   'RUNTIME_ROOT',
+  'WEB_DIST_DIR',
   'WORKPLATFORM_INTERNAL_SECRET',
   'WORKPLATFORM_CAP_TOKEN_SECRET',
   'WORKPLATFORM_AUTH_TOKEN',
@@ -39,9 +41,16 @@ export function createIsolatedTestEnv(prefix = 'workplatform-test-'): IsolatedTe
     checkpointDbPath: path.join(rootDir, 'ai_checkpoints.db'),
     vaultRoot: path.join(rootDir, 'vault'),
     runtimeRoot: path.join(rootDir, 'runtime'),
+    webDistDir: path.join(rootDir, 'web-dist'),
     restore: () => {},
   };
   fs.mkdirSync(env.vaultRoot, { recursive: true });
+  fs.mkdirSync(path.join(env.webDistDir, 'assets'), { recursive: true });
+  fs.writeFileSync(
+    path.join(env.webDistDir, 'index.html'),
+    '<!doctype html><html lang="zh-CN"><body><div id="root"></div><script type="module" src="/assets/index-test.js"></script></body></html>'
+  );
+  fs.writeFileSync(path.join(env.webDistDir, 'assets', 'index-test.js'), 'console.log("test");');
 
   const previous = new Map<string, string | undefined>();
   for (const key of TEST_ENV_KEYS) previous.set(key, process.env[key]);
@@ -53,6 +62,7 @@ export function createIsolatedTestEnv(prefix = 'workplatform-test-'): IsolatedTe
   process.env.VAULT_PROJECTION_MODE = 'v3_only';
   process.env.APP_TIMEZONE = 'Asia/Shanghai';
   process.env.RUNTIME_ROOT = env.runtimeRoot;
+  process.env.WEB_DIST_DIR = env.webDistDir;
   process.env.WORKPLATFORM_INTERNAL_SECRET = 'test-internal-secret';
   process.env.WORKPLATFORM_CAP_TOKEN_SECRET = 'test-cap-token-secret';
   process.env.WORKPLATFORM_AUTH_TOKEN = '';

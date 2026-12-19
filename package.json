@@ -5,14 +5,17 @@
   "description": "WorkPlatform AI v3.5 Unified Agentic Runtime (Core + Python LangGraph Runtime + Shared Contracts + Formal React 19 Web SPA + Mobile + Eval Gate)",
   "workspaces": [
     "apps/server",
+    "apps/web",
     "packages/*"
   ],
   "scripts": {
     "build:shared": "npm --prefix packages/shared run build",
     "dev:server": "npm --prefix apps/server run dev",
-    "dev:web": "python -m http.server 8766 --bind 127.0.0.1 --directory apps/web",
+    "dev:web": "npm --prefix apps/web run dev",
     "build:server": "npm --prefix apps/server run build",
+    "build:web": "npm --prefix apps/web run build",
     "test:server": "npm --prefix apps/server run test",
+    "test:web": "npm --prefix apps/web run test",
     "check:server": "npm --prefix apps/server run build",
     "migrate:legacy": "npm --prefix apps/server run migrate:legacy --",
     "verify": "node scripts/verify.mjs"

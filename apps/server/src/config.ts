@@ -68,8 +68,7 @@ export const config = {
   appTimezone: parseTimeZone(process.env.APP_TIMEZONE),
   pluginsRoot: path.join(REPO_ROOT, 'plugins'),
   runtimeRoot: resolveFromRoot(process.env.RUNTIME_ROOT || './runtime'),
-  webDistDir: path.join(REPO_ROOT, 'apps/web/dist'),
-  loopWebDir: path.join(REPO_ROOT, 'apps/web'),
+  webDistDir: resolveFromRoot(process.env.WEB_DIST_DIR || './apps/web/dist'),
   workerUrl: (process.env.WORKER_URL || 'http://127.0.0.1:8001').replace(/\/$/, ''),
   barkPushUrl: (process.env.BARK_PUSH_URL || '').replace(/\/$/, ''),
 };

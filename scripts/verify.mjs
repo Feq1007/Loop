@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 唯一验证门禁：npm run verify
- * 顺序：共享契约构建（守卫的前置）→ guardrails → TS Core tsc → Vitest → Python compileall + unittest。
+ * 顺序：共享契约构建（守卫的前置）→ guardrails → Web 类型/构建/测试 → TS Core tsc → Vitest → Python compileall + unittest。
  * 任何一步非零退出，整体失败。
  */
 import { spawnSync } from 'node:child_process';
@@ -63,6 +63,8 @@ function findPython() {
 
 runNpm('构建共享契约 (apps/shared)', ['run', 'build:shared']);
 run('守卫扫描 (scripts/guardrails.mjs)', process.execPath, [path.join(ROOT, 'scripts', 'guardrails.mjs')]);
+runNpm('Web 类型检查与构建 (apps/web)', ['--prefix', 'apps/web', 'run', 'build']);
+runNpm('Web 测试 (apps/web Vitest)', ['--prefix', 'apps/web', 'run', 'test']);
 runNpm('TypeScript Core 编译 (apps/server tsc)', ['--prefix', 'apps/server', 'run', 'build']);
 runNpm('TypeScript Core 测试 (Vitest, 临时库)', ['--prefix', 'apps/server', 'run', 'test']);
 

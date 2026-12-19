@@ -10,7 +10,7 @@ WorkPlatform 是一个**本地优先、主动式的 AI 个人工作台**：任�
 
 - **TS Core**：`apps/server` — Fastify + Drizzle + SQLite WAL + Outbox/SSE + MCP；唯一业务 API 前缀 `/api/v1/*`，默认端口 `3891`。
 - **Python AI Worker**：`apps/ai-worker` — FastAPI + LangGraph 统一运行时与内容解析；默认端口 `8001`。
-- **Web（当前/目标）**：`apps/web` 当前保留 Loop 静态前端（Phase 0 不重写，`npm run dev:web` 在 `8766` 提供，不得在旧原型上继续加功能）；重构目标为 React 19 + TypeScript + TanStack Query，Phase 2 从 `legacy/v3-web-spa` 迁回。
+- **Web（Phase 2 进行中）**：`apps/web` 已迁入 React 19 + TypeScript + Vite + TanStack Query + Zustand 底座（`npm run dev:web` 在 `5173` 提供）；Core `GET /` 同源托管 `apps/web/dist`。旧 Loop 静态原型与 `apps/server/public/index.html` 已删除，不得恢复。
 - **Shared Contracts**：`packages/shared` — 错误码、状态枚举、插件 Manifest 与未来请求/响应 Schema 的唯一来源；前后端不得绕过它私自造字段。
 - **Plugins**：`plugins/*` — Hub & Spoke 插件，必须通过严格 Manifest 校验并声明权限。
 - **Runtime Registry**：`runtime/agents`、`runtime/skills`、`runtime/teams` — 只允许被正式加载器消费的注册表文件，禁止测试垃圾。

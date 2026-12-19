@@ -14,7 +14,7 @@ export const CoreHealthSchema = z
     ok: z.boolean(),
     service: z.string(),
     version: z.string(),
-    webUiMode: z.enum(['react-spa', 'legacy-console']),
+    webUiMode: z.enum(['react-spa', 'not-built']),
     authRequired: z.boolean(),
     vaultRoot: z.string(),
     vaultProjectionMode: z.enum(['v3_only', 'all', 'disabled']),

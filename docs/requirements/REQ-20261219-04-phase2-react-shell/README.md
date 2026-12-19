@@ -1,0 +1,112 @@
+# REQ-20261219-04 Phase 2：Loop 设计系统工程化与 React 底座重铸
+
+### 0. 元信息
+
+| 字段 | 内容 |
+|---|---|
+| 需求编号 | REQ-20261219-04 |
+| 状态 | 开发中（Slice 2.1 完成；Design System 待开始） |
+| 优先级 | P0 |
+| 涉及模块 | `apps/web`、`apps/server`（同源静态托管/健康响应）、`packages/shared`（健康枚举）、`scripts/`、`docs/` |
+| 提出日期 | 2026-12-19 |
+| 来源 | 用户指令「按照重构总计划，开启phase2阶段开发」；目标来自 [重构总计划 Phase 2](<../../refactor/refactoring_master_plan.md#phase-2--loop-设计系统工程化与-react-底座重铸>) |
+| 执行计划 | [Slice 2.1 计划](<plan-slice-2.1-react-base.md>)、[Slice 2.2 计划](<plan-slice-2.2-design-system.md>)、[Slice 2.3 计划](<plan-slice-2.3-app-shell.md>)、[Slice 2.4 计划](<plan-slice-2.4-search-notifications.md>)、[Slice 2.5 计划](<plan-slice-2.5-exit-gate.md>) |
+
+### 1. 需求背景
+
+Phase 1 已完成后端领域收敛、唯一契约与主闭环验证，但 `apps/web` 仍是 Phase 0 保留的 Loop 静态原型：`index.html` 直接加载 6,203 行 `app.js`、`data-bridge.js` 与旧 `css/*`，存在假数据、未转义 `innerHTML`、无构建类型检查、双端口与 CORS 依赖等问题。总计划要求 Phase 2 将 `legacy/v3-web-spa/` 的 React 19 + Vite + TypeScript + TanStack Query 工程骨架迁回 `apps/web/`，以 `docs/DESIGN_SYSTEM.md` 为唯一设计准绳重建设计系统与 Hub & Spoke AppShell，同时修复对比度、暗色白砖、`prefers-reduced-motion` 与 Canvas 空转。
+
+### 2. 场景
+
+1. **首次启动**：开发者安装依赖后运行 `npm run dev:web` 进入 Vite 开发服务器，或运行 `npm run build:web` 后直接访问 `http://127.0.0.1:3891/` 由 Core 同源托管构建产物。
+2. **开发与构建门禁**：改动 Web 代码后 `npm run verify` 同时检查共享契约、守卫扫描、Web 类型/构建/测试、Core 构建/测试与 Python 测试。
+3. **主题与动效**：用户在纸感浅色/夜间工作室深色之间切换，在完整/克制/关闭三档动效之间切换；系统开启 `prefers-reduced-motion: reduce` 时装饰性动效被关闭。
+4. **空间切换与感知**：用户在个人主控台（Hub）与真实 `plugins/*/manifest.json` 发现的 Spoke 工坊之间切换；Core 健康状态、Worker 在线状态、SSE 连接与待决策 Proposal 均来自真实 API。
+5. **全局搜索**：`Cmd/Ctrl+K` 打开命令面板，搜索真实任务、目标、记忆、会话与知识库，并可通过 Hub 路由跳转。
+6. **失败场景**：未构建 Web 时 Core 根路径必须显式返回 `WEB_UI_NOT_BUILT`，不得回退旧页面；API/SSE 失败时界面显示真实错误，不回退 Mock 数据。
+
+### 3. 约束
+
+- 严格按总计划 Phase 2 范围执行：只做 React 底座、设计系统与 AppShell，不在本阶段提前实现 Phase 3 的六大 Hub 业务页面或 Phase 4 插件流水线；
+- 只允许从 `legacy/v3-web-spa/` 迁移被总计划判定的工程骨架（Vite/React/TanStack Query/Zustand/SSE 基础设施），不得复制旧审批、旧页面耦合和旧业务字段；禁止读取 `docs/archive/`、`legacy/v2/`；
+- `apps/web/src` 不得出现硬编码十六进制色值、未消毒 `innerHTML`/`dangerouslySetInnerHTML`、`catch { return mockData }`；
+- 不新增 `LEGACY_ALLOWLIST`；现有 `corsReflection` 白名单只减不增；
+- SSE/鉴权不得使用 `?token=`；前端远程访问令牌只通过 `Authorization: Bearer` 或 fetch 流读取，SSE 使用 fetch stream 而非 URL 查询参数；
+- 字体使用本地/系统降级栈，不引入外部字体 CDN；不恢复自定义光标隐藏系统指针；
+- 所有真实数据来自既有 shared 契约 API；不得新增平行 API/平行表/旁路 AI 通道；不得把测试数据写入 `data/` 或 `vault_sandbox/`；
+- 每个切片必须独立 `npm run verify` 通过、更新需求记录、产生干净提交；不得跨 Phase 夹带。
+
+### 4. 方案
+
+Phase 2 拆为 5 个切片，逐片验证与提交：
+
+1. **Slice 2.1 · React 底座迁移与同源托管**
+   - 新建 `apps/web/package.json`、`tsconfig.json`、`vite.config.ts`、`index.html` 与最小 React 入口；
+   - 删除 `apps/web/index.html` 原静态入口、`apps/web/js/*`、`apps/web/css/*` 与 `apps/server/public/index.html`；
+   - Core `GET /` 只托管 `apps/web/dist/index.html`；未构建时返回显式 503 JSON；移除旧回退；
+   - `npm run verify` 增加 Web 构建/测试；守卫扫描覆盖 `apps/web/src`，增加硬编码色值/未消毒 HTML/旧静态残留检查；
+   - 更新启动脚本、README、AGENTS 与需求索引。
+2. **Slice 2.2 · Design System 与无障碍修复**
+   - 将 Loop 令牌迁入 `apps/web/src/design-system/tokens.css`，调整 `--ink-3`/`--ink-4`/`--accent`/`--ok`/`--warn`/`--err` 满足 WCAG AA 4.5:1；
+   - 建立 base/components/motion 样式与 `motion.ts`；实现三档动效、系统 reduced-motion 降级、静止即停帧的点阵 Canvas；
+   - 以受控 React 组件封装 Portal 下拉、居中弹层、Toast 撤销、Skeleton、FLIP 工具与设计系统验证页；
+   - 通过自动化对比度/令牌测试。
+3. **Slice 2.3 · AppShell 外壳**
+   - 迁移 Zustand UI store 与 React Query 基础；实现 Hub/Spoke 空间切换、顶栏面包屑、主题/动效档位、通知入口、健康/SSE 状态；
+   - 全局 SSE Bridge 使用 fetch stream + `Authorization`，按事件类型失效 TanStack Query 缓存；
+   - 真实 `health` / `plugins` / `proposals` 查询与错误/空态。
+4. **Slice 2.4 · 全局搜索、通知与页面骨架**
+   - `Cmd/Ctrl+K` 命令面板接入真实 tasks/goals/memories/sessions/knowledge 搜索；
+   - 通知中心展示真实待决策 Proposal；总览页展示 Core/Worker/SSE、插件与模块入口；
+   - 模块占位页明确标注 Phase 3 接入范围，不使用假数据。
+5. **Slice 2.5 · Phase 2 Exit Gate**
+   - 浏览器实测 1440/1200/≤780、明暗双主题、动效三档与 `prefers-reduced-motion`；
+   - 验证静止 CPU < 1%、无溢出/遮挡、SSE 与搜索为真实数据；
+   - 回填完整测试证据、风险、提交号与验收状态。
+
+### 5. 测试用例
+
+| 用例 | 内容 | 方式 | 输入与预期 | 结果 |
+|---|---|---|---|---|
+| TC-P2-01 | 全量门禁 | 命令 | `npm run verify` 退出码 0；shared → guardrails → web → server → python 全部通过 | 进行中（2.1 通过：TS 25 文件/74 用例；Python 25；Web 暂无测试文件） |
+| TC-P2-02 | Web 构建产物 | 命令 | `npm --prefix apps/web run build` 生成 `apps/web/dist/index.html` 与 assets | 通过（Vite 5.4.21，dist/assets/index-Df_raoFP.js） |
+| TC-P2-03 | 同源托管 | Core 测试 | 存在 dist 时 `GET /` 返回 React 入口、`/assets/*` 可读、SPA 深链回退；缺失 dist 时返回 503 `WEB_UI_NOT_BUILT` | 通过（phase2-web-hosting.test.ts 2/2） |
+| TC-P2-04 | 旧静态清除 | guardrails | `apps/web/js`、`apps/web/css`、`apps/server/public/index.html` 不存在；扫描不到假数据/旧 `innerHTML` | 通过（guardrails 含 webLegacyPrototype，未新增白名单） |
+| TC-P2-05 | 令牌对比度 | Vitest（Node） | 浅/深主题关键文本令牌对对应表面 ≥ 4.5:1；`prefers-reduced-motion` 规则存在 | 待执行 |
+| TC-P2-06 | 硬编码/未消毒 HTML | guardrails | `apps/web/src` 扫描 0 命中（`tokens.css` 允许令牌色值） | 待执行 |
+| TC-P2-07 | SSE 安全与解析 | Vitest（Node） | SSE URL 不含 token 查询参数；跨 chunk/多行 data 正确解析；事件失效缓存 key 正确 | 待执行 |
+| TC-P2-08 | 三档动效 | 浏览器/手动 | 完整/克制/关闭三档切换后核心交互可用；系统 reduced-motion 下装饰动效停止 | 待执行 |
+| TC-P2-09 | 响应式 | 浏览器/手动 | 1440、1200、≤780 三档明暗主题无横向溢出、无遮挡、无文字截断 | 待执行 |
+| TC-P2-10 | 空闲性能 | 浏览器/手动 | 静止 10 秒后无持续 rAF/Canvas 重绘，CPU < 1% | 待执行 |
+| TC-P2-11 | 真实数据搜索与通知 | 浏览器/手动 | 造真实 task/goal/memory 后 Cmd+K 可搜索到；通知中心展示真实 pending proposal | 待执行 |
+
+### 6. 验收标准
+
+- [x] `apps/web` 为 React 19 + Vite + TypeScript + TanStack Query + Zustand 工程，旧静态原型与 `apps/server/public/index.html` 已删除；
+- [x] Core 同源托管 `apps/web/dist`，缺失构建时显式报错；
+- [ ] 设计系统令牌、组件、三档动效、系统 reduced-motion、静止停帧 Canvas 全部落地；
+- [ ] AppShell 含空间切换、面包屑、Cmd+K 搜索、主题/动效、通知、SSE 桥；
+- [ ] 明暗主题、1440/1200/≤780 响应式、WCAG AA；无硬编码色值、无未消毒 `innerHTML`；
+- [ ] 空闲 CPU < 1%，真实数据接口与 SSE 接入无 Mock；
+- [ ] `npm run verify` 全部通过并有完整证据；需求索引与 README 已更新。
+
+### 7. 实施记录与验证
+
+- 2026-12-19：完成 Phase 2 范围审计与切片计划；尚未修改代码。后续切片按计划提交并回填命令输出、浏览器证据与提交号。
+
+**Slice 2.1 实测（2026-12-19，React 底座 + 同源托管）**
+
+- 新建 `apps/web/package.json` / `tsconfig.json` / `vite.config.ts` / `index.html` / `src/main.tsx` / `src/App.tsx`；Vite 使用 5.4.21（与根 workspace 的 Vitest 2.1 工具链对齐，避免重复 Vite 类型冲突）。
+- 删除旧 Loop 静态原型：`apps/web/js/*`、`apps/web/css/*`、`apps/web/favicon.svg`（迁至 `apps/web/public/favicon.svg`）、`apps/server/public/index.html`。
+- Core `GET /` 只读取 `apps/web/dist/index.html`；缺失返回 503 `WEB_UI_NOT_BUILT`；`webUiMode` shared 枚举改为 `react-spa | not-built`。
+- `npm run verify` 已加入 Web build（含 tsc）与 Vitest；`guardrails.mjs` 扫描 `apps/web/src`，新增 `webHardcodedColor` / `webUnsafeHtml` / `webLegacyPrototype`，未新增白名单。
+- 实测：`npm run verify` 退出码 0；TS Vitest **74/74（25 文件）**，Python **25/25**；Web Vitest 暂无测试文件；guardrails 仅 `corsReflection 1/1`；`npm --prefix apps/web run build` 产出 dist。
+- 新增测试：`phase2-web-hosting.test.ts` 2/2（同源 index/assets/SPA 回退/API 404；缺失 dist 显式 503）；测试用临时 `WEB_DIST_DIR`，不触碰真实 `data/`。
+- 本切片提交：`refactor(phase2): migrate react web base and same-origin hosting`（下一阶段回填最终 hash）。
+
+### 8. 风险与未决
+
+- Phase 2 不实现六大 Hub 业务页与 Spoke 流水线，占位页必须在 Phase 3/4 替换；不得用假数据填充；
+- 浏览器 Exit Gate 需要本机 Chrome/Playwright 环境，若不可用则以可复现脚本 + 手工记录作为证据并明确标注环境限制；
+- React 19 依赖安装需更新根 `package-lock.json`，必须确认锁文件变更只来自 Web 工作区；
+- 旧 `8766` CORS 白名单可在后续清理；本阶段先确保同源与 Vite 5173 正常。

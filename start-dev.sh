@@ -11,7 +11,7 @@ if [ -z "${WORKPLATFORM_INTERNAL_SECRET:-}" ]; then
   echo "[Init] Generated a per-launch WORKPLATFORM_INTERNAL_SECRET for both processes"
 fi
 
-echo "Starting TS Core (3891), Python AI Worker (8001) and Loop UI (8766)..."
+echo "Starting TS Core (3891), Python AI Worker (8001) and React Web (Vite 5173)..."
 (cd apps/server && npm run dev) &
 SERVER_PID=$!
 
@@ -23,8 +23,8 @@ WEB_PID=$!
 
 trap "kill $SERVER_PID $WORKER_PID $WEB_PID 2>/dev/null || true" EXIT INT TERM
 
-echo "Loop UI     : http://127.0.0.1:8766"
-echo "Core UI     : http://127.0.0.1:3891"
+echo "React Web   : http://127.0.0.1:5173"
+echo "Core        : http://127.0.0.1:3891 (same-origin after npm run build:web)"
 echo "MCP Server  : http://127.0.0.1:3891/mcp"
 echo "AI Worker   : http://127.0.0.1:8001/health"
 wait

@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { ulid } from 'ulid';
 import {
@@ -289,9 +288,6 @@ import { sseBus, broadcastSse } from '../domain/events.js';
 import { CATEGORY_MAP, config, isInsideDir, workerRequestHeaders } from '../config.js';
 import { resolveMcpAuth } from '../http-auth.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC_HTML = path.resolve(__dirname, '../../public/index.html');
-
 const MIME_MAP: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -324,14 +320,16 @@ function getWebDistIndex(): string | null {
 export async function registerRoutes(app: FastifyInstance) {
   const serveIndexHtml = () => {
     const distIdx = getWebDistIndex();
-    return fs.readFileSync(distIdx || PUBLIC_HTML, 'utf-8');
+    return distIdx ? fs.readFileSync(distIdx, 'utf-8') : null;
   };
 
   app.get('/', async (_req, reply) => {
+    const html = serveIndexHtml();
+    if (!html) return reply.code(503).send({ error: 'WEB_UI_NOT_BUILT' });
     return reply
       .header('Cache-Control', 'no-store')
       .type('text/html; charset=utf-8')
-      .send(serveIndexHtml());
+      .send(html);
   });
 
   app.get('/assets/*', async (req, reply) => {
@@ -363,7 +361,7 @@ export async function registerRoutes(app: FastifyInstance) {
       ok: true,
       service: 'workplatform-v3-core',
       version: '3.6.0-runtime',
-      webUiMode: webSpaBuilt ? 'react-spa' : 'legacy-console',
+      webUiMode: webSpaBuilt ? 'react-spa' : 'not-built',
       authRequired: Boolean(config.authToken),
       vaultRoot: config.vaultRoot,
       vaultProjectionMode: config.vaultProjectionMode,

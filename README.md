@@ -8,9 +8,9 @@
 
 - 主线分支：`refactor/v3.5-unified`
 - 重构前快照：`backup/pre-phase0-20261218`（只读回溯）
-- 当前里程碑：`Phase 1`（后端领域大收敛与唯一契约落地）已完成（31 张表 = 18 核心 + 13 运行/基础设施；核心业务端点 50；Exit Gate 通过）；`Phase 0`（止血、清仓与工程铁笼）已完成并通过二次复核；重构长期目标见 [重构总计划](<docs/refactor/refactoring_master_plan.md>)，第一阶段执行规格见 [Phase 0 执行规格](<docs/refactor/phase0_spec.md>)
-- 当前阶段：`Phase 1`（后端领域大收敛与唯一契约落地）**已完成**：表集 31 张（18 核心 + 13 基础设施）、核心业务端点 50、主闭环集成/GET 零写入/API 共享 Schema 117/117 覆盖通过；需求记录与 Exit Gate 报告见 [REQ-20261219-03](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/README.md>) / [Phase 1 Exit Gate](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/phase1-exit-gate.md>)
-- 现行技术底座：TypeScript Core（Fastify + Drizzle + SQLite WAL）+ Python AI Worker（FastAPI + LangGraph）+ 当前 Loop 静态前端（目标 Phase 2 迁入 React 19 Web SPA）
+- 当前里程碑：`Phase 1`（后端领域大收敛与唯一契约落地）已完成（31 张表 = 18 核心 + 13 运行/基础设施；核心业务端点 50；Exit Gate 通过）；`Phase 2`（Loop 设计系统工程化与 React 底座重铸）**进行中**，当前已迁入 React 19 + Vite 底座并切换到同源托管；重构长期目标见 [重构总计划](<docs/refactor/refactoring_master_plan.md>)，第一阶段执行规格见 [Phase 0 执行规格](<docs/refactor/phase0_spec.md>)
+- 当前阶段：`Phase 2` 进行中，需求记录见 [REQ-20261219-04](<docs/requirements/REQ-20261219-04-phase2-react-shell/README.md>)；Phase 1 验收证据见 [REQ-20261219-03](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/README.md>) / [Phase 1 Exit Gate](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/phase1-exit-gate.md>)
+- 现行技术底座：TypeScript Core（Fastify + Drizzle + SQLite WAL）+ Python AI Worker（FastAPI + LangGraph）+ React 19 Web SPA（Vite + TanStack Query + Zustand，Phase 2 建设中）
 
 > 设计规范与需求规则的唯一入口见文末「文档」；禁止从 `docs/archive/` 或 `legacy/` 读取旧实现作为现行依据。
 
@@ -31,7 +31,7 @@
    按本机环境填写 `OPENAI_API_KEY`、可选的 ASR/OCR 路径；**不要提交 `.env`**。
    多进程运行时让 Core 与 Worker 使用相同的 `WORKPLATFORM_INTERNAL_SECRET`（建议在 `.env` 中显式设置；`start-dev` 脚本也会在未设置时为两个进程生成同一随机值）。
 
-2. 安装依赖（根 workspaces：`apps/server` + `packages/*`）：
+2. 安装依赖（根 workspaces：`apps/server` + `apps/web` + `packages/*`）：
 
    ```bash
    npm install
@@ -55,18 +55,18 @@
    cd apps/ai-worker
    .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8001
 
-   # 当前 Loop 静态前端，默认 http://127.0.0.1:8766
+   # React Web（Vite，开发期 5173；代理 /api 到 Core 3891）
    npm run dev:web
    ```
 
-   Windows 也可使用根目录的 [`start-dev.bat`](<start-dev.bat>)（Linux/macOS：`start-dev.sh`）；脚本会同时启动 Core、Worker 与 Loop 静态前端。
+   Windows 也可使用根目录的 [`start-dev.bat`](<start-dev.bat>)（Linux/macOS：`start-dev.sh`）；脚本会同时启动 Core、Worker 与 React Web（Vite）。
 
 4. 健康检查与页面：
 
    - Core：`GET http://127.0.0.1:3891/api/v1/health`
    - Worker：`GET http://127.0.0.1:8001/health`
-   - Loop 前端：`http://127.0.0.1:8766`（由 `npm run dev:web` 提供；`apps/web` 当前仍为 Phase 0 保留的静态原型）
-   - Core 根路径 `http://127.0.0.1:3891`：未发现构建后的 `apps/web/dist` 时提供旧 M1-B 联调页面
+   - Web 开发服务器：`http://127.0.0.1:5173`（`npm run dev:web`，Vite）
+   - Core 同源 Web：先运行 `npm run build:web`，再访问 `http://127.0.0.1:3891`；未构建时返回显式 `WEB_UI_NOT_BUILT`，不再回退旧页面
 
 ## 目录职责
 
@@ -74,7 +74,7 @@
 |---|---|
 | `apps/server/` | TypeScript Core：Fastify API、Drizzle/SQLite、Outbox、Agent Runtime 调度、MCP、SSE、测试 |
 | `apps/ai-worker/` | Python AI Worker：FastAPI、LangGraph 统一运行时、内容解析（yt-dlp/ffmpeg/ASR/OCR） |
-| `apps/web/` | 当前为 Loop 静态前端（`npm run dev:web`，8766）；目标 Phase 2 从 `legacy/v3-web-spa` 迁回 React 19 + TypeScript Web SPA |
+| `apps/web/` | React 19 + TypeScript + Vite + TanStack Query + Zustand Web SPA（Phase 2 建设中）；`npm run dev:web` 在 5173 提供，`npm run build:web` 产出 `dist/` 由 Core 同源托管 |
 | `apps/mobile/` | Expo 移动端（冻结，Phase 5 对齐） |
 | `packages/shared/` | 前后端共享契约：错误码、状态枚举、插件 Manifest Zod Schema |
 | `plugins/` | Hub & Spoke 流程插件（dev-studio / reading / video-studio / wealth-ledger） |
@@ -95,7 +95,7 @@ Phase 0 起唯一手动门禁：
 npm run verify
 ```
 
-它串行执行：`scripts/guardrails.mjs` → TS Core `tsc` → Vitest（独立临时 SQLite/Vault）→ Python `compileall` + unittest/pytest。任何一步失败都不能宣称完成。
+它串行执行：共享契约构建 → `scripts/guardrails.mjs` → Web 类型检查/构建/Vitest → TS Core `tsc` → Vitest（独立临时 SQLite/Vault）→ Python `compileall` + unittest/pytest。任何一步失败都不能宣称完成。
 
 - 安全负向测试：`apps/server/tests/phase0-security-and-boot.test.ts`、`apps/ai-worker/tests/test_phase0_security.py`
 - 测试**禁止**读写 `data/workbench.db` 或污染 `vault_sandbox/`
