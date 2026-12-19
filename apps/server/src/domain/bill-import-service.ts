@@ -4,6 +4,7 @@ import { ulid } from 'ulid';
 import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { acceptanceCriteria, aiSessions, tasks } from '../db/schema.js';
+import { dateKeyInTimeZone } from '@workplatform/shared';
 import { config, isInsideDir, nowIso, sanitizeFolderPart } from '../config.js';
 import { createPluginRecord } from './plugin-record-service.js';
 import { tagBillText } from './bill-tagging.js';
@@ -109,7 +110,9 @@ export function parseAlipayOrWechatCsv(
 
     const rawTime = (cols[idxTime] || '').trim();
     const dateMatch = rawTime.match(/(\d{4}[-/]\d{1,2}[-/]\d{1,2})/);
-    const date = dateMatch ? dateMatch[1].replace(/\//g, '-') : nowIso().slice(0, 10);
+    const date = dateMatch
+      ? dateMatch[1].replace(/\//g, '-')
+      : dateKeyInTimeZone(new Date(), config.appTimezone);
 
     const merchant = (cols[idxMerchant] || '').replace(/^"|"$/g, '').trim() || (providerHint === 'alipay' ? '支付宝商户' : '微信商户');
     const item = (cols[idxItem] || '').replace(/^"|"$/g, '').trim();

@@ -49,6 +49,7 @@ import {
   DeleteMemoryResponseSchema,
   DeleteTaskResponseSchema,
   ExecutorListResponseSchema,
+  dateKeyInTimeZone,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
   ImportWealthBillsInputSchema,
@@ -609,7 +610,7 @@ export async function registerRoutes(app: FastifyInstance) {
         pluginId: 'wealth-ledger',
         recordType: 'ledger_entry',
         dataJson: {
-          date: body.date || new Date().toISOString().slice(0, 10),
+          date: body.date || dateKeyInTimeZone(new Date(), config.appTimezone),
           direction: body.direction || tagged?.direction || 'expense',
           category: body.category || tagged?.category || '其他',
           amount: Number(amount),

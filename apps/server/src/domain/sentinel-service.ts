@@ -2,7 +2,8 @@ import { ulid } from 'ulid';
 import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { tasks, taskDependencies, idempotencyCache } from '../db/schema.js';
-import { nowIso } from '../config.js';
+import { dateKeyInTimeZone } from '@workplatform/shared';
+import { config, nowIso } from '../config.js';
 import { broadcastSse } from './events.js';
 import { sendMobilePushNotification } from './push-service.js';
 import { listApprovals } from './approval-service.js';
@@ -29,7 +30,7 @@ function isQuietHoursUtc8(): boolean {
 
 export function evaluateSentinelAlerts(): SentinelAlert[] {
   const now = Date.now();
-  const todayStr = new Date(now).toISOString().slice(0, 10);
+  const todayStr = dateKeyInTimeZone(new Date(now), config.appTimezone);
   const allTasks = db.select().from(tasks).all().filter((t) => !t.deletedAt);
   const taskMap = new Map(allTasks.map((t) => [t.id, t]));
   const allDeps = db.select().from(taskDependencies).all();

@@ -1,5 +1,6 @@
 import { ulid } from 'ulid';
 import { and, desc, eq } from 'drizzle-orm';
+import { addDaysToDateKey, dateKeyInTimeZone, zonedDateTimeToUtcIso } from '@workplatform/shared';
 import { db } from '../db/index.js';
 import {
   tasks,
@@ -8,7 +9,7 @@ import {
   planVersions,
   scheduleAllocations,
 } from '../db/schema.js';
-import { nowIso } from '../config.js';
+import { config, nowIso } from '../config.js';
 import { appendDomainEventTx, broadcastSse } from './events.js';
 import { assertDagAcyclic } from './goal-service.js';
 
@@ -38,9 +39,8 @@ export interface ScheduleProposalResult {
 }
 
 function addDaysIsoDate(baseIso: string, dayOffset: number): string {
-  const d = new Date(baseIso);
-  d.setUTCDate(d.getUTCDate() + dayOffset);
-  return d.toISOString().slice(0, 10);
+  const baseDay = dateKeyInTimeZone(new Date(baseIso), config.appTimezone);
+  return addDaysToDateKey(baseDay, dayOffset);
 }
 
 /**
@@ -117,7 +117,7 @@ export function proposeDeterministicSchedule(input: {
   const dayEnergyUsed = new Map<string, number>();
   const dayMinutesUsed = new Map<string, number>();
   for (const la of lockedAllocs) {
-    const dayKey = la.startAt.slice(0, 10);
+    const dayKey = dateKeyInTimeZone(new Date(la.startAt), config.appTimezone);
     dayEnergyUsed.set(dayKey, (dayEnergyUsed.get(dayKey) || 0) + la.energyCost);
     const mins = Math.max(15, Math.round((Date.parse(la.endAt) - Date.parse(la.startAt)) / 60000));
     dayMinutesUsed.set(dayKey, (dayMinutesUsed.get(dayKey) || 0) + mins);
@@ -173,10 +173,12 @@ export function proposeDeterministicSchedule(input: {
       const usedM = dayMinutesUsed.get(dayStr) || 0;
 
       if (usedE + energy <= dailyEnergyBudget && usedM + estMins <= dailyFocusMinutes) {
-        // 默认排在晚间个人专注时段 (19:00 UTC+8 -> 11:00 UTC 顺延)
+        // 默认排在该时区晚间个人专注时段 19:00，再按当日已占用分钟顺延。
         const startHourOffset = Math.floor(usedM / 60);
         const startMinOffset = usedM % 60;
-        const slotStart = new Date(`${dayStr}T11:00:00.000Z`);
+        const slotStart = new Date(
+          zonedDateTimeToUtcIso(dayStr, 19, 0, config.appTimezone)
+        );
         slotStart.setUTCMinutes(slotStart.getUTCMinutes() + startHourOffset * 60 + startMinOffset);
         const slotEnd = new Date(slotStart.getTime() + estMins * 60000);
 
@@ -188,7 +190,7 @@ export function proposeDeterministicSchedule(input: {
             taskId: task.id,
             displayCode: task.displayCode,
             code: 'DEADLINE_OVERFLOW',
-            message: `排期结束 (${slotEnd.toISOString().slice(0, 10)}) 晚于截止日期 (${task.dueAt.slice(0, 10)})`,
+            message: `排期结束 (${dateKeyInTimeZone(slotEnd, config.appTimezone)}) 晚于截止日期 (${dateKeyInTimeZone(new Date(task.dueAt), config.appTimezone)})`,
           });
         }
 

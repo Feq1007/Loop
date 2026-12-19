@@ -32,6 +32,13 @@ function parseProjectionMode(val?: string): VaultProjectionMode {
   return 'v3_only';
 }
 
+function parseTimeZone(val?: string): string {
+  const candidate = (val || 'Asia/Shanghai').trim() || 'Asia/Shanghai';
+  // 启动即校验 IANA 时区，避免运行期 Intl 静默回退或日期偏移。
+  new Intl.DateTimeFormat('en-US', { timeZone: candidate }).format(new Date());
+  return candidate;
+}
+
 const defaultOrigins = [
   'http://127.0.0.1:3891',
   'http://127.0.0.1:5173',
@@ -58,6 +65,7 @@ export const config = {
   dbPath: resolveFromRoot(process.env.WORKBENCH_DB_PATH || './data/workbench.db'),
   vaultRoot: resolveFromRoot(process.env.VAULT_ROOT || './vault_sandbox'),
   vaultProjectionMode: parseProjectionMode(process.env.VAULT_PROJECTION_MODE),
+  appTimezone: parseTimeZone(process.env.APP_TIMEZONE),
   pluginsRoot: path.join(REPO_ROOT, 'plugins'),
   runtimeRoot: resolveFromRoot(process.env.RUNTIME_ROOT || './runtime'),
   webDistDir: path.join(REPO_ROOT, 'apps/web/dist'),
