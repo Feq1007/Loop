@@ -53,9 +53,18 @@ describe('motion atlas catalogue governance', () => {
     expect(staleEntries).toEqual([]);
   });
 
-  it('lists the disabled custom cursor as permanently disabled', () => {
+  it('keeps the custom cursor as a JS-driven motion (no CSS keyframes) with a real atlas demo', () => {
     const cursor = MOTION_CATALOG.find((entry) => entry.id === 'custom-cursor');
-    expect(cursor?.disabled).toBe(true);
+    expect(cursor).toBeTruthy();
+    expect(cursor?.disabled).toBeUndefined();
     expect(cursor?.keyframes).toEqual([]);
+  });
+
+  it('keeps every atlas motion mounted on the MotionAtlasPage (data-motion-id present in source)', () => {
+    const pageSource = fs.readFileSync(path.join(SRC, 'pages', 'MotionAtlasPage.tsx'), 'utf8');
+    // MotionDemo 的 switch 必须覆盖目录里的每个 id（否则卡片里会没有任何演示）。
+    for (const entry of MOTION_CATALOG) {
+      expect(pageSource.includes(`case '${entry.id}'`), `missing demo for ${entry.id}`).toBe(true);
+    }
   });
 });

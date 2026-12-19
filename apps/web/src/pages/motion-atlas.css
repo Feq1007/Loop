@@ -1,4 +1,10 @@
 /* Phase 3 动效图谱：demo 未提供的少量演示辅助样式（只使用 tokens，不新增 @keyframes） */
+
+/* 标签切换演示使用 demo 的滑动 .tab-ink 指示器，关闭 hub-extra 的静态下划线避免双指示。 */
+.motion-atlas-tabs .tab.is-active::after {
+  display: none;
+}
+
 .motion-atlas-glow {
   display: grid;
   width: 100%;

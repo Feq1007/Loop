@@ -21,12 +21,14 @@ const AUTH_TOKEN_STORAGE = 'loop.authToken';
 const MOTION_SETTINGS_STORAGE = 'loop.motionSettings';
 
 export interface MotionEffects {
+  cursor: boolean;
   pointerBackground: boolean;
   trail: boolean;
   danmaku: boolean;
 }
 
 const DEFAULT_MOTION_EFFECTS: MotionEffects = {
+  cursor: true,
   pointerBackground: true,
   trail: true,
   danmaku: true,
@@ -39,6 +41,7 @@ function loadMotionEffects(): MotionEffects {
     if (!raw) return DEFAULT_MOTION_EFFECTS;
     const parsed = JSON.parse(raw) as Partial<MotionEffects>;
     return {
+      cursor: parsed.cursor !== false,
       pointerBackground: parsed.pointerBackground !== false,
       trail: parsed.trail !== false,
       danmaku: parsed.danmaku !== false,

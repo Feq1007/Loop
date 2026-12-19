@@ -15,8 +15,10 @@ import { fileToBase64, MAX_ATTACHMENT_BYTES } from '../lib/files';
 import { AuthTokenDialog } from './AuthTokenDialog';
 import { CommandPalette } from './CommandPalette';
 import { CopilotChat } from './CopilotChat';
+import { CustomCursor } from './CustomCursor';
 import { PointerField } from './PointerField';
 import { PointerTrail } from './PointerTrail';
+import { TooltipLayer } from './TooltipLayer';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import {
@@ -285,6 +287,8 @@ export function AppShell() {
     <div className={`loop-shell ${navOpen ? 'is-nav-open' : ''}`}>
       <PointerField />
       <PointerTrail />
+      <CustomCursor />
+      <TooltipLayer />
       <Sidebar onNavigate={() => setNavOpen(false)} inert={isMobile && !navOpen} />
       <button
         type="button"

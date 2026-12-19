@@ -68,6 +68,10 @@ export function PointerTrail() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
+      // P0：canvas 的 CSS 尺寸必须随视口同步更新。只在挂载时写一次 inline width/height 的话，
+      // 窗口 resize 后 canvas 位图变大、显示盒却仍是旧尺寸，拖尾坐标会被整体压缩偏移。
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 

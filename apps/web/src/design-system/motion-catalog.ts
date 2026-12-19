@@ -83,13 +83,12 @@ export const MOTION_CATALOG: readonly MotionCatalogEntry[] = [
   {
     id: 'custom-cursor',
     no: 5,
-    name: '自定义光标（永久停用）',
+    name: '自定义光标',
     groupNo: '02',
     group: '指针',
-    summary: 'Phase 2 起按无障碍策略停用，系统光标始终可见',
+    summary: '点 + 环两层 · 环滞后跟随 · 根据目标变形 · 可在外观菜单关闭（动效关闭档恢复系统光标）',
     tokens: [],
     keyframes: [],
-    disabled: true,
   },
   {
     id: 'pointer-bg',

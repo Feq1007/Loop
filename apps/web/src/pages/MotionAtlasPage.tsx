@@ -1,12 +1,13 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import {
   Bell,
   CalendarDays,
@@ -18,9 +19,6 @@ import {
   Clock,
   FileText,
   Link2,
-  Menu,
-  MousePointer2,
-  Pause,
   Pin,
   Play,
   Plus,
@@ -31,7 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { Dialog } from '../design-system';
-import { MOTION_BASE_MS, currentMotionTier, rippleAt, runFlip } from '../design-system/motion';
+import { MOTION_BASE_MS, currentMotionTier, motionMs, rippleAt, runFlip } from '../design-system/motion';
 import {
   MOTION_CATALOG,
   MOTION_GROUPS,
@@ -47,6 +45,7 @@ for (const group of MOTION_GROUPS) GROUP_HINTS[group.no] = group.hint;
 const WIDE_IDS = new Set(['danmaku', 'tag-add-remove', 'time-strip', 'time-field', 'icon-motion']);
 const COL_IDS = new Set([
   'follow-cursor',
+  'custom-cursor',
   'pointer-bg',
   'pointer-trail',
   'tilt',
@@ -178,30 +177,33 @@ function FollowCursorDemo() {
 
 function CustomCursorDemo() {
   return (
-    <div style={{ display: 'grid', gap: 6, justifyItems: 'center', textAlign: 'center' }}>
-      <MousePointer2 size={22} aria-hidden="true" />
-      <span className="hub-inline-note">系统光标保持可见</span>
-      <span className="pill">已停用</span>
+    <div style={{ display: 'grid', gap: 10, justifyItems: 'center', width: '100%' }}>
+      <span className="zone" data-cursor="link">
+        可点击 → 光圈放大
+      </span>
+      <span className="zone" data-cursor-label="拖拽">
+        带标签 → 显示动作
+      </span>
+      <input className="input" placeholder="输入框 → 变为光标条" aria-label="自定义光标输入演示" />
     </div>
   );
 }
 
 function PointerGlowDemo() {
-  const [point, setPoint] = useState({ x: 50, y: 50 });
+  // 与 demo 的 [data-pointer-glow] 一致：点阵在指针附近被 --px/--py 的径向 accent 光晕点亮。
   const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    setPoint({
-      x: Math.round(((event.clientX - rect.left) / rect.width) * 100),
-      y: Math.round(((event.clientY - rect.top) / rect.height) * 100),
-    });
+    event.currentTarget.style.setProperty('--px', `${event.clientX - rect.left}px`);
+    event.currentTarget.style.setProperty('--py', `${event.clientY - rect.top}px`);
   };
   return (
     <div
-      className="motion-atlas-glow"
-      style={{ '--mx': `${point.x}%`, '--my': `${point.y}%` } as CSSProperties}
+      className="glow-stage"
+      data-pointer-glow
+      style={{ position: 'relative', display: 'grid', placeItems: 'center', width: '100%', minHeight: 110 }}
       onPointerMove={onMove}
     >
-      在这里移动
+      <span className="muted">在这里移动</span>
     </div>
   );
 }
@@ -281,32 +283,23 @@ function RevealDemo() {
 }
 
 function TooltipDemo() {
-  const [active, setActive] = useState<string | null>(null);
   const items = [
-    { id: 'pin', label: '置顶', hint: '置顶到侧栏', Icon: Pin },
-    { id: 'link', label: '关联到目标', hint: '关联到目标', Icon: Link2 },
-    { id: 'trash', label: '删除', hint: '删除 · 可在 7 天内恢复', Icon: Trash2 },
+    { id: 'pin', hint: '置顶到侧栏', Icon: Pin },
+    { id: 'link', hint: '关联到目标', Icon: Link2 },
+    { id: 'trash', hint: '删除 · 可在 7 天内恢复', Icon: Trash2 },
   ];
   return (
     <div style={{ display: 'flex', gap: 6 }}>
-      {items.map(({ id, label, hint, Icon }) => (
-        <span
+      {items.map(({ id, hint, Icon }) => (
+        <button
           key={id}
-          className="motion-atlas-tip-wrap"
-          onMouseEnter={() => setActive(id)}
-          onMouseLeave={() => setActive(null)}
-          onFocus={() => setActive(id)}
-          onBlur={() => setActive(null)}
+          type="button"
+          className="btn-icon"
+          data-tip={hint}
+          aria-label={hint}
         >
-          <button type="button" className="btn-icon" aria-label={label}>
-            <Icon size={16} aria-hidden="true" />
-          </button>
-          {active === id ? (
-            <span role="tooltip" className="motion-atlas-tip">
-              {hint}
-            </span>
-          ) : null}
-        </span>
+          <Icon size={16} aria-hidden="true" />
+        </button>
       ))}
     </div>
   );
@@ -315,72 +308,151 @@ function TooltipDemo() {
 /* ------------------------------ 04 ------------------------------ */
 
 function SpotlightDemo() {
-  const [point, setPoint] = useState({ x: -999, y: -999 });
+  // 与 demo 的 handleSpotlightMove 一致：每张 .option 用「指针相对自己卡片」的坐标；
+  // 同时只给指针真正所在的那张卡片坐标，其余卡片设 -999px 关闭光斑——
+  // 小尺寸图谱卡片里 280px 光晕半径会溢到相邻卡片，这是 P0「一个图标亮两个」的根因。
   const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setPoint({ x: event.clientX - rect.left, y: event.clientY - rect.top });
+    event.currentTarget.querySelectorAll<HTMLElement>('.option').forEach((card) => {
+      const rect = card.getBoundingClientRect();
+      const inside =
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom;
+      card.style.setProperty('--mx', inside ? `${(event.clientX - rect.left).toFixed(1)}px` : '-999px');
+      card.style.setProperty('--my', inside ? `${(event.clientY - rect.top).toFixed(1)}px` : '-999px');
+    });
+  };
+  const reset = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.currentTarget.querySelectorAll<HTMLElement>('.option').forEach((card) => {
+      card.style.setProperty('--mx', '-999px');
+      card.style.setProperty('--my', '-999px');
+    });
   };
   return (
     <div
       className="lab-stage"
-      style={{ width: '100%', minHeight: 0, padding: 0, gap: 8, background: 'none', border: 0, boxShadow: 'none' }}
+      style={{
+        width: '100%',
+        minHeight: 0,
+        padding: 0,
+        gap: 8,
+        background: 'none',
+        border: 0,
+        boxShadow: 'none',
+        flexWrap: 'wrap',
+      }}
       data-spotlight
       onPointerMove={onMove}
-      onPointerLeave={() => setPoint({ x: -999, y: -999 })}
+      onPointerLeave={reset}
+      onPointerCancel={reset}
     >
-      {['方案 A · 稳妥', '方案 B · 推荐'].map((label) => (
-        <div
-          key={label}
-          className="option mini"
-          style={{ '--mx': `${point.x}px`, '--my': `${point.y}px` } as CSSProperties}
-        >
-          <b>{label.split(' · ')[0]}</b>
-          <small>{label.split(' · ')[1]}</small>
-        </div>
-      ))}
+      <div className="option mini">
+        <b>方案 A</b>
+        <small>稳妥</small>
+      </div>
+      <div className="option mini">
+        <b>方案 B</b>
+        <small>推荐</small>
+      </div>
     </div>
   );
 }
 
+interface SharedFirstRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+interface SharedState {
+  key: string;
+  hue: string;
+  first: SharedFirstRect;
+}
+
 function SharedElementDemo() {
-  const [selected, setSelected] = useState<string | null>(null);
   const letters = [
-    { key: 'A', hue: 'var(--c-explore)', title: '方案 A · 稳妥', detail: '从缩略图「长」成详情卡片 · FLIP 共享元素' },
-    { key: 'B', hue: 'var(--c-research)', title: '方案 B · 推荐', detail: '同一元素位置过渡，不改动其它卡片布局' },
-    { key: 'C', hue: 'var(--c-plan)', title: '方案 C · 保守', detail: '再次点击或关闭回到缩略图' },
+    { key: 'A', hue: 'var(--c-explore)' },
+    { key: 'B', hue: 'var(--c-research)' },
+    { key: 'C', hue: 'var(--c-plan)' },
   ];
-  const current = letters.find((item) => item.key === selected) ?? null;
+  const [expanded, setExpanded] = useState<SharedState | null>(null);
+  const expandedRef = useRef<HTMLDivElement>(null);
+
+  // 与 demo 的 share-stage 演示一致：点缩略图后 .share-expanded 从缩略图的 bounding box
+  // 以 WAAPI translate3d + scale 变换到最终位置（d-4，ease-out），源缩略图隐藏；点击任意处收回。
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    const el = expandedRef.current;
+    if (!el) return;
+    const tier = currentMotionTier();
+    if (tier === 'off') return;
+    const last = el.getBoundingClientRect();
+    if (last.width === 0 || last.height === 0) return;
+    const { first } = expanded;
+    el.animate(
+      [
+        {
+          transform: `translate3d(${first.x - last.left}px, ${first.y - last.top}px, 0) scale(${
+            first.w / last.width
+          }, ${first.h / last.height})`,
+        },
+        { transform: 'none' },
+      ],
+      { duration: Math.max(180, motionMs('--d-4', tier)), easing: 'cubic-bezier(.22,1,.36,1)' }
+    );
+  }, [expanded]);
+
   return (
-    <div className="share-stage" style={{ display: 'grid', gap: 10, width: '100%' }}>
-      <div style={{ display: 'flex', gap: 8 }}>
-        {letters.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className={`share-thumb ${selected === item.key ? 'is-active' : ''}`}
-            style={{ '--hue': item.hue } as CSSProperties}
-            onClick={() => setSelected(selected === item.key ? null : item.key)}
-          >
-            <b>{item.key}</b>
-          </button>
-        ))}
-      </div>
-      {current ? (
-        <div className="motion-atlas-shared" style={{ '--hue': current.hue } as CSSProperties}>
-          <b>{current.title}</b>
-          <small>{current.detail}</small>
-          <button
-            type="button"
-            className="btn btn-ghost sm"
-            style={{ alignSelf: 'flex-start' }}
-            onClick={() => setSelected(null)}
-          >
-            关闭详情
-          </button>
+    <div
+      className="lab-stage share-stage"
+      style={{ justifyContent: 'center', alignItems: 'center', gap: 10 }}
+    >
+      {letters.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          className={`share-thumb ${expanded?.key === item.key ? 'is-hidden-src' : ''}`}
+          style={{ '--hue': item.hue } as CSSProperties}
+          onClick={(event) => {
+            if (expanded) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            setExpanded({
+              key: item.key,
+              hue: item.hue,
+              first: { x: rect.left, y: rect.top, w: rect.width, h: rect.height },
+            });
+          }}
+        >
+          {item.key}
+        </button>
+      ))}
+      {expanded ? (
+        <div
+          ref={expandedRef}
+          className="share-expanded"
+          style={{ '--hue': expanded.hue } as CSSProperties}
+          onClick={() => setExpanded(null)}
+        >
+          <div className="share-expanded-head">
+            <b>方案 {expanded.key} · FLIP</b>
+            <button
+              type="button"
+              className="btn-icon sm"
+              aria-label="关闭"
+              onClick={(event) => {
+                event.stopPropagation();
+                setExpanded(null);
+              }}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+          <p>点击任意处收回原位。</p>
         </div>
-      ) : (
-        <small className="hub-inline-note">点击任意字母缩略图查看共享元素展开</small>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -393,62 +465,123 @@ function CarouselDemo() {
     { hue: 'var(--c-research)', title: '证据 2 / 3：克制配色 + 强反馈' },
     { hue: 'var(--c-schedule)', title: '证据 3 / 3：动效降低 23% 的误操作' },
   ];
+  const count = slides.length;
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(true);
+  const [hovered, setHovered] = useState(false);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ id: number; startX: number } | null>(null);
+
+  // 自动播放：4s 一张，悬停暂停；点播/拖拽后从当前张重新计时。
+  // 进度条由 demo 的 .car-dots button.is-active i { animation: car-prog 4s linear forwards } 驱动，
+  // .carousel.is-paused 会暂停动画 —— 与 demo 的 initCarousel 行为一致。
   useEffect(() => {
-    if (!playing) return;
-    const timer = window.setInterval(() => setIndex((value) => (value + 1) % slides.length), 4000);
+    if (!playing || hovered || currentMotionTier() === 'off') return;
+    const timer = window.setInterval(() => setIndex((value) => (value + 1) % count), 4000);
     return () => window.clearInterval(timer);
-  }, [playing, slides.length]);
-  const move = (direction: number) =>
-    setIndex((value) => (value + direction + slides.length) % slides.length);
+  }, [count, hovered, index, playing]);
+
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || dragRef.current) return;
+    track.style.transform = `translateX(-${index * 100}%)`;
+  }, [index]);
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const track = event.currentTarget;
+    dragRef.current = { id: event.pointerId, startX: event.clientX };
+    track.classList.add('is-drag');
+    try {
+      track.setPointerCapture(event.pointerId);
+    } catch {
+      // 某些浏览器在合成事件上没有 capture 权限，拖拽仍可依靠冒泡继续。
+    }
+  };
+
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    const deltaX = event.clientX - drag.startX;
+    const width = event.currentTarget.clientWidth || 1;
+    event.currentTarget.style.transform = `translateX(calc(-${index * 100}% + ${(
+      (deltaX / width) *
+      100
+    ).toFixed(2)}%))`;
+  };
+
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    dragRef.current = null;
+    const track = event.currentTarget;
+    track.classList.remove('is-drag');
+    try {
+      track.releasePointerCapture(event.pointerId);
+    } catch {
+      // 同上：忽略无 capture 的浏览器。
+    }
+    const deltaX = cancelled ? 0 : event.clientX - drag.startX;
+    const threshold = Math.min(80, Math.max(24, track.clientWidth * 0.18));
+    if (Math.abs(deltaX) > threshold) {
+      setIndex((value) => (value + (deltaX < 0 ? 1 : -1) + count) % count);
+    } else {
+      track.style.transform = `translateX(-${index * 100}%)`;
+    }
+  };
+
   return (
-    <div style={{ width: '100%' }}>
-      <div className="carousel">
-        <div className="car-track" style={{ transform: `translateX(-${index * 100}%)` }}>
-          {slides.map((slide) => (
-            <div key={slide.title} className="car-slide" style={{ '--hue': slide.hue } as CSSProperties}>
-              <small>方案证据</small>
-              <b>{slide.title}</b>
-            </div>
-          ))}
-        </div>
+    <div
+      className={`carousel ${hovered || !playing ? 'is-paused' : ''}`}
+      style={{ width: '100%' }}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+    >
+      <div
+        ref={trackRef}
+        className="car-track"
+        style={{ transform: `translateX(-${index * 100}%)` }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={(event) => endDrag(event, false)}
+        onPointerCancel={(event) => endDrag(event, true)}
+      >
+        {slides.map((slide) => (
+          <div key={slide.title} className="car-slide" style={{ '--hue': slide.hue } as CSSProperties}>
+            <small>方案证据</small>
+            <b>{slide.title}</b>
+          </div>
+        ))}
       </div>
-      <div className="car-ctrl" style={{ marginTop: 8 }}>
-        <button type="button" className="btn-icon sm" aria-label="上一张" onClick={() => move(-1)}>
+      <div className="car-ctrl">
+        <button type="button" className="btn-icon sm" aria-label="上一张" onClick={() => setIndex((value) => (value - 1 + count) % count)}>
           <ChevronLeft size={14} aria-hidden="true" />
         </button>
-        <div style={{ display: 'flex', gap: 4 }}>
+        <div className="car-dots">
           {slides.map((slide, i) => (
             <button
               key={slide.title}
               type="button"
-              className="btn-icon sm"
-              style={{ width: 8, height: 8, minWidth: 0, borderRadius: 99 }}
-              aria-label={`第 ${i + 1} 张`}
+              className={index === i ? 'is-active' : i < index ? 'is-past' : ''}
+              aria-label={`第 ${i + 1} 项`}
               aria-pressed={index === i}
               onClick={() => setIndex(i)}
             >
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 99,
-                  background: index === i ? 'var(--accent)' : 'var(--line-2)',
-                }}
-              />
+              <i />
             </button>
           ))}
         </div>
         <button
           type="button"
-          className="btn-icon sm"
+          className={`morph-play ${playing ? 'is-playing' : ''}`}
           aria-label={playing ? '暂停' : '播放'}
+          aria-pressed={playing}
           onClick={() => setPlaying((value) => !value)}
         >
-          {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+          <i />
+          <i />
         </button>
-        <button type="button" className="btn-icon sm" aria-label="下一张" onClick={() => move(1)}>
+        <button type="button" className="btn-icon sm" aria-label="下一张" onClick={() => setIndex((value) => (value + 1) % count)}>
           <ChevronRight size={14} aria-hidden="true" />
         </button>
       </div>
@@ -458,15 +591,41 @@ function CarouselDemo() {
 
 function TabsDemo() {
   const [tab, setTab] = useState(0);
+  const [dir, setDir] = useState(1);
+  const hostRef = useRef<HTMLDivElement>(null);
   const tabs = ['概览', '风险', '证据'];
   const panels = [
     '指示条在标签间滑动，内容按方向进出。',
     '风险：范围蔓延、动效过量。',
     '证据：3 份研究资料。',
   ];
+
+  // 与 demo 的 syncTabs 一致：.tab-ink 的宽度与 translateX 对齐当前 .tab。
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const syncInk = () => {
+      const ink = host.querySelector<HTMLElement>('.tab-ink');
+      const active = host.querySelector<HTMLElement>('.tab.is-active');
+      if (!ink || !active || active.offsetWidth === 0) return;
+      ink.style.width = `${active.offsetWidth}px`;
+      ink.style.transform = `translateX(${active.offsetLeft}px)`;
+    };
+    syncInk();
+    window.addEventListener('resize', syncInk);
+    return () => window.removeEventListener('resize', syncInk);
+  }, [tab]);
+
+  const change = (next: number) => {
+    if (next === tab) return;
+    setDir(next > tab ? 1 : -1);
+    setTab(next);
+  };
+
   return (
-    <div className="tabs mini" style={{ width: '100%' }}>
+    <div className="tabs mini motion-atlas-tabs" style={{ width: '100%' }} ref={hostRef}>
       <div className="tab-list" role="tablist" aria-label="方案详情">
+        <span className="tab-ink" aria-hidden="true" />
         {tabs.map((label, i) => (
           <button
             key={label}
@@ -474,13 +633,13 @@ function TabsDemo() {
             role="tab"
             aria-selected={tab === i}
             className={`tab ${tab === i ? 'is-active' : ''}`}
-            onClick={() => setTab(i)}
+            onClick={() => change(i)}
           >
             {label}
           </button>
         ))}
       </div>
-      <div className="tab-panels">
+      <div className="tab-panels" style={{ '--dir': dir } as CSSProperties}>
         {panels.map((text, i) => (
           <div key={text} className={`tab-panel ${tab === i ? 'is-active' : ''}`}>
             <p className="muted" style={{ margin: 0, fontSize: 12 }}>
@@ -494,34 +653,48 @@ function TabsDemo() {
 }
 
 function IconMorphDemo() {
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [added, setAdded] = useState(false);
+  // 与 demo 的 data-morph 演示一致：三个按钮用 CSS clip-path / path d 过渡完成形变，
+  // 状态类分别是 morph-play.is-playing、morph-menu.is-on、morph-add.is-on。
   return (
     <div style={{ display: 'flex', gap: 8 }}>
       <button
         type="button"
-        className="btn-icon"
+        className={`morph-play ${playing ? 'is-playing' : ''}`}
+        data-morph
         aria-label={playing ? '暂停' : '播放'}
+        aria-pressed={playing}
         onClick={() => setPlaying((value) => !value)}
       >
-        {playing ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
+        <i />
+        <i />
       </button>
       <button
         type="button"
-        className="morph-add"
-        aria-label="添加"
-        onClick={() => setAdded((value) => !value)}
-      >
-        {added ? <Check size={18} aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}
-      </button>
-      <button
-        type="button"
-        className="btn-icon"
+        className={`morph-menu ${menuOpen ? 'is-on' : ''}`}
+        data-morph
         aria-label={menuOpen ? '关闭菜单' : '菜单'}
+        aria-expanded={menuOpen}
         onClick={() => setMenuOpen((value) => !value)}
       >
-        {menuOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+        <i />
+        <i />
+        <i />
+      </button>
+      <button
+        type="button"
+        className={`morph-add ${added ? 'is-on' : ''}`}
+        data-morph
+        aria-label={added ? '已完成' : '添加'}
+        aria-pressed={added}
+        onClick={() => setAdded((value) => !value)}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path className="ma-a" d="M12 5v14" />
+          <path className="ma-b" d="M5 12h14" />
+        </svg>
       </button>
     </div>
   );
@@ -542,21 +715,48 @@ function RippleDemo() {
   );
 }
 
+function burstAt(target: HTMLElement | null): void {
+  if (!target) return;
+  const tier = currentMotionTier();
+  if (tier === 'off') return;
+  const rect = target.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const count = tier === 'reduced' ? 6 : 10;
+  const palette = ['var(--accent)', 'var(--ok)', 'var(--c-plan)'];
+  for (let index = 0; index < count; index += 1) {
+    const particle = document.createElement('span');
+    particle.className = 'burst';
+    const angle = (Math.PI * 2 * index) / count + (Math.random() - 0.5) * 0.4;
+    const distance = 22 + Math.random() * 24;
+    particle.style.left = `${cx - 3}px`;
+    particle.style.top = `${cy - 3}px`;
+    particle.style.background = palette[index % palette.length];
+    particle.style.setProperty('--bx', `${(Math.cos(angle) * distance).toFixed(1)}px`);
+    particle.style.setProperty('--by', `${(Math.sin(angle) * distance).toFixed(1)}px`);
+    document.body.appendChild(particle);
+    window.setTimeout(() => particle.remove(), 650);
+  }
+}
+
 function SuccessDemo() {
   const [state, setState] = useState<'idle' | 'is-loading' | 'is-success'>('idle');
+  const buttonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (state === 'is-loading') {
-      const timer = window.setTimeout(() => setState('is-success'), 700);
+      const timer = window.setTimeout(() => setState('is-success'), 600);
       return () => window.clearTimeout(timer);
     }
     if (state === 'is-success') {
-      const timer = window.setTimeout(() => setState('idle'), 1600);
+      burstAt(buttonRef.current);
+      const timer = window.setTimeout(() => setState('idle'), 1500);
       return () => window.clearTimeout(timer);
     }
     return undefined;
   }, [state]);
   return (
     <button
+      ref={buttonRef}
       type="button"
       className={`btn btn-primary ${state}`}
       onClick={() => {
@@ -565,32 +765,68 @@ function SuccessDemo() {
       aria-busy={state === 'is-loading'}
     >
       <span className="btn-label">保存</span>
+      <span className="btn-check" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d="m5 12.5 4.5 4.5L19 7.5" />
+        </svg>
+      </span>
     </button>
   );
 }
 
+const ROLL_VALUES = [128, 864, 510, 376];
+
+function OdometerDigits({ value }: { value: number }) {
+  const chars = String(value).split('');
+  let digitIndex = 0;
+  // 与 demo 的 buildOdo/setOdo 一致的逐位滚轮：每一位是一列 0-9，
+  // 用 transform: translateY(-d em) + --oi 的 60ms 位间错峰过渡滚动。
+  return (
+    <span className="odo big-odo" aria-label={String(value)}>
+      {chars.map((char, index) => {
+        if (!/\d/.test(char)) {
+          return (
+            <span key={index} className="odo-sep">
+              {char}
+            </span>
+          );
+        }
+        const digit = digitIndex;
+        digitIndex += 1;
+        return (
+          <span key={index} className="odo-col" aria-hidden="true">
+            <span
+              className="odo-strip"
+              style={
+                {
+                  '--oi': digit,
+                  transform: `translateY(-${Number(char)}em)`,
+                } as CSSProperties
+              }
+            >
+              {Array.from({ length: 10 }, (_, d) => (
+                <span key={d}>{d}</span>
+              ))}
+            </span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 function NumberRollDemo() {
-  const [target, setTarget] = useState(128);
-  const [value, setValue] = useState(0);
-  useEffect(() => {
-    let raf = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - start) / 900);
-      setValue(Math.round(target * (1 - Math.pow(1 - progress, 3))));
-      if (progress < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target]);
+  const [value, setValue] = useState(ROLL_VALUES[0]);
   return (
     <>
-      <b className="odo big-odo">{value}</b>
+      <OdometerDigits value={value} />
       <button
         type="button"
         className="btn-icon"
         aria-label="随机变化"
-        onClick={() => setTarget((current) => (current === 128 ? 72 : current === 72 ? 256 : 128))}
+        onClick={() =>
+          setValue((current) => ROLL_VALUES[(ROLL_VALUES.indexOf(current) + 1) % ROLL_VALUES.length])
+        }
       >
         <RefreshCw size={16} aria-hidden="true" />
       </button>
@@ -629,8 +865,68 @@ function ToastDemo() {
 
 function DrawerDemo() {
   const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(false);
   const setQuickCaptureOpen = useUiStore((state) => state.setQuickCaptureOpen);
   const setCopilotOpen = useUiStore((state) => state.setCopilotOpen);
+
+  useEffect(() => {
+    if (!open) {
+      setShown(false);
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => setShown(true));
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  const layer =
+    open && typeof document !== 'undefined'
+      ? createPortal(
+          <div className={`drawer-layer ${shown ? 'is-open' : ''}`}>
+            <div className="drawer-scrim" onClick={() => setOpen(false)} />
+            <aside
+              className="drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="motion-atlas-drawer-title"
+            >
+              <header className="drawer-head">
+                <div>
+                  <small className="eyebrow">动效图谱 · d-3</small>
+                  <h3 id="motion-atlas-drawer-title">抽屉转场</h3>
+                </div>
+                <button
+                  type="button"
+                  className="btn-icon"
+                  aria-label="关闭抽屉"
+                  onClick={() => setOpen(false)}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </header>
+              <div className="drawer-body">
+                <p className="hub-inline-note">
+                  与 demo 一致的右侧抽屉：从右侧滑入，遮罩带背景模糊，支持 Esc 与点击遮罩关闭。
+                  快收集（居中弹窗）与副驾驶（非阻断右侧浮板）也打开真实组件。
+                </p>
+              </div>
+              <footer className="drawer-foot">
+                <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>
+                  关闭
+                </button>
+              </footer>
+            </aside>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -644,25 +940,7 @@ function DrawerDemo() {
           副驾驶
         </button>
       </div>
-      <div className="motion-atlas-drawer-demo" aria-hidden={!open}>
-        <div className="motion-atlas-drawer-layer">
-          <aside
-            className={`motion-atlas-drawer ${open ? 'is-open' : ''}`}
-            onTransitionEnd={() => undefined}
-          >
-            <b>右侧抽屉</b>
-            <small className="hub-inline-note">右侧滑入 · 背景模糊 · Esc 关闭</small>
-            <button
-              type="button"
-              className="btn btn-ghost sm"
-              style={{ alignSelf: 'flex-start' }}
-              onClick={() => setOpen(false)}
-            >
-              关闭
-            </button>
-          </aside>
-        </div>
-      </div>
+      {layer}
     </>
   );
 }
@@ -725,6 +1003,8 @@ function TagDemo() {
     { id: 'lt-3', label: '闭环', hue: 'var(--c-schedule)' },
   ]);
   const [input, setInput] = useState('');
+  const [leaving, setLeaving] = useState<string[]>([]);
+  const [enteringId, setEnteringId] = useState<string | null>(null);
   const seq = useRef(4);
   const add = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -733,7 +1013,17 @@ function TagDemo() {
     const id = `lt-${seq.current}`;
     seq.current += 1;
     setTags((previous) => [...previous, { id, label, hue: 'var(--c-plan)' }]);
+    setEnteringId(id);
     setInput('');
+  };
+  // 与 demo 的 addTagChip / removeTagChip 一致：新增弹性入场；删除先播放缩放退场再移除。
+  const removeTag = (id: string) => {
+    setLeaving((previous) => [...previous, id]);
+    window.setTimeout(() => {
+      setTags((previous) => previous.filter((item) => item.id !== id));
+      setLeaving((previous) => previous.filter((item) => item !== id));
+      setEnteringId((current) => (current === id ? null : current));
+    }, 220);
   };
   return (
     <div style={{ display: 'grid', gap: 8, justifyItems: 'center', width: '100%' }}>
@@ -741,7 +1031,9 @@ function TagDemo() {
         {tags.map((tag) => (
           <span
             key={tag.id}
-            className="tag-chip"
+            className={`tag-chip ${enteringId === tag.id ? 'is-entering' : ''} ${
+              leaving.includes(tag.id) ? 'is-leaving' : ''
+            }`}
             style={{ '--hue': tag.hue } as CSSProperties}
             data-flip-id={tag.id}
           >
@@ -750,7 +1042,7 @@ function TagDemo() {
               type="button"
               className="tag-chip-del"
               aria-label={`删除标签 ${tag.label}`}
-              onClick={() => setTags((previous) => previous.filter((item) => item.id !== tag.id))}
+              onClick={() => removeTag(tag.id)}
             >
               ×
             </button>
@@ -865,9 +1157,14 @@ function DialogDemo() {
 function ErrorDemo() {
   const [error, setError] = useState(false);
   const [value, setValue] = useState('');
+  const [shakeKey, setShakeKey] = useState(0);
   return (
     <>
-      <div className={`field ${error ? 'is-error' : ''}`} style={{ width: '100%', maxWidth: 240 }}>
+      <div
+        key={shakeKey}
+        className={`field ${error ? 'is-error is-shake' : ''}`}
+        style={{ width: '100%', maxWidth: 240 }}
+      >
         <input
           className="input"
           value={value}
@@ -884,7 +1181,16 @@ function ErrorDemo() {
       <button
         type="button"
         className="btn btn-ghost sm"
-        onClick={() => setError(!value.includes('@'))}
+        onClick={() => {
+          const invalid = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+          if (invalid) {
+            setError(true);
+            setShakeKey((key) => key + 1);
+          } else {
+            setError(false);
+            useUiStore.getState().pushToast({ title: '校验通过 ✓', tone: 'ok' });
+          }
+        }}
       >
         提交
       </button>

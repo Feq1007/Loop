@@ -44,6 +44,21 @@ export function AppearanceMenu() {
             type="button"
             className="loop-switch-row"
             role="switch"
+            aria-checked={effects.cursor}
+            onClick={() => setMotionEffect('cursor', !effects.cursor)}
+          >
+            <span>
+              <MousePointer2 size={15} aria-hidden="true" />
+              自定义光标
+            </span>
+            <span className="loop-switch" aria-hidden="true">
+              <span className="loop-switch__thumb" />
+            </span>
+          </button>
+          <button
+            type="button"
+            className="loop-switch-row"
+            role="switch"
             aria-checked={effects.pointerBackground}
             onClick={() => setMotionEffect('pointerBackground', !effects.pointerBackground)}
           >
@@ -86,7 +101,7 @@ export function AppearanceMenu() {
             </span>
           </button>
           <p className="loop-appearance__note">
-            系统开启「减少动态效果」时，默认切换到关闭。自定义光标已按无障碍策略停用。
+            系统开启「减少动态效果」时，默认切换到关闭。自定义光标在精细指针设备上跟随鼠标，关闭动效档或关闭该开关时恢复系统光标。
           </p>
         </div>
       }
