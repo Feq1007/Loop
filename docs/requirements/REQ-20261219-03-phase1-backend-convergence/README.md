@@ -5,12 +5,12 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a、1.3b、1.3c、1.3d、1.3e、1.3f、1.3g、1.3h、1.3i、1.3j、1.4a、1.4b、1.5a 已完成；Slice 1.2e/1.3k/1.4c 待开始；Phase 1 尚未完成） |
+| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a、1.3b、1.3c、1.3d、1.3e、1.3f、1.3g、1.3h、1.3i、1.3j、1.3k、1.4a、1.4b、1.5a 已完成；Slice 1.2e/1.3l/1.4c 待开始；Phase 1 尚未完成） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
 | 来源 | 用户指令「开始phase1」；目标来自 [重构总计划 Phase 1](<../../refactor/refactoring_master_plan.md#phase-1--后端领域大收敛与唯一契约落地>) |
-| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)、[Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)、[Slice 1.4b 计划](<plan-slice-1.4b-runtime-hardening.md>)、[Slice 1.3c 计划](<plan-slice-1.3c-idempotency-get-zero-writes.md>)、[Slice 1.3d 计划](<plan-slice-1.3d-goal-schedule-contracts.md>)、[Slice 1.3e 计划](<plan-slice-1.3e-memory-review-contracts.md>)、[Slice 1.3f 计划](<plan-slice-1.3f-proposal-contracts.md>)、[Slice 1.3g 计划](<plan-slice-1.3g-session-parse-contracts.md>)、[Slice 1.3h 计划](<plan-slice-1.3h-runtime-registry-contracts.md>)、[Slice 1.3i 计划](<plan-slice-1.3i-runtime-runs-contracts.md>)、[Slice 1.3j 计划](<plan-slice-1.3j-orchestrator-contracts.md>)、[Slice 1.5a 计划](<plan-slice-1.5a-main-loop-integration.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
+| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)、[Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)、[Slice 1.4b 计划](<plan-slice-1.4b-runtime-hardening.md>)、[Slice 1.3c 计划](<plan-slice-1.3c-idempotency-get-zero-writes.md>)、[Slice 1.3d 计划](<plan-slice-1.3d-goal-schedule-contracts.md>)、[Slice 1.3e 计划](<plan-slice-1.3e-memory-review-contracts.md>)、[Slice 1.3f 计划](<plan-slice-1.3f-proposal-contracts.md>)、[Slice 1.3g 计划](<plan-slice-1.3g-session-parse-contracts.md>)、[Slice 1.3h 计划](<plan-slice-1.3h-runtime-registry-contracts.md>)、[Slice 1.3i 计划](<plan-slice-1.3i-runtime-runs-contracts.md>)、[Slice 1.3j 计划](<plan-slice-1.3j-orchestrator-contracts.md>)、[Slice 1.3k 计划](<plan-slice-1.3k-core-misc-contracts.md>)、[Slice 1.5a 计划](<plan-slice-1.5a-main-loop-integration.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
 
 ### 1. 需求背景
 
@@ -63,7 +63,8 @@ Phase 1 拆为以下切片（逐片 `npm run verify` + commit）：
    - **1.3h（已完成）**：runtime registry Skill/Agent/Team/Tool/CustomTool 及 CRUD 请求响应 Schema；`/runtime/{skills,tools,agents,teams}` 16 个路由接入校验；测试环境新增 `RUNTIME_ROOT` 隔离；6 处 runtime CRUD `req.body as any` 清除，guardrails baseline 9→3；
    - **1.3i（已完成）**：AgentRun/Step/Control/Overview 与 runtime runs/internal 回调契约；`/runtime/overview`、`/runtime/runs*`、`/internal/runtime/runs/*` 接入校验；internal steps/status 的 `req.body as any` 清除，guardrails baseline 3→1；
    - **1.3j（已完成）**：Executor/RunTree/RunEvent/Start/Steer/Cancel/Reconcile/Sweep/TokenVerify 契约；9 个 orchestrator 路由接入校验；最后一处 `req.body as any` 清除，guardrails 的 reqBodyAsAny 白名单全部清空；
-   - **1.3k（后续）**：MCP/ToolGateway、plugins/mobile/health/events/approvals/auth 等剩余共享契约与 UTC/IANA 日期修复；
+   - **1.3k（已完成）**：Task 列表/详情/依赖、TaskDependency、Approval、Health、Auth 读/登出与 internal worker-event 契约；`/tasks` 读接口、`/dependencies`、`/approvals`、`/health`、`/auth/*`、`/internal/worker-event` 接入校验；
+   - **1.3l（后续）**：MCP/ToolGateway、plugins/mobile/dev-sandbox/sentinel/knowledge/assets/vault/ideas/session chat 等剩余共享契约与 UTC/IANA 日期修复；
    - 按领域重组路由，统一 Zod 请求校验、响应契约、全局 ErrorHandler、Idempotency-Key、UTC/IANA 日期、FTS5 正确性与 GET 零写入；
    - 删除对应旧页面耦合接口，目标约 50 个端点。
 4. **Slice 1.4 · AI 运行时与异步链路统一**
@@ -220,6 +221,13 @@ Slice 1.3j 实测（2026-12-19）：
 - guardrails：reqBodyAsAny 白名单全部清空（api.ts 1→0）；
 - `npm run verify` ALL GREEN，TS Vitest 58/58（19 个文件）、Python 19/19。
 
+Slice 1.3k 实测（2026-12-19）：
+
+- 扩展 shared `contracts/tasks.ts`（TaskDependency/TaskDetail/TaskList/依赖响应），新增 `contracts/approvals.ts`、`contracts/system.ts`；
+- `/tasks` 读接口、`/tasks/:id`、`/dependencies`、`/tasks/:id/dependencies`、`/approvals*`、`/health`、`/auth/*`、`/internal/worker-event` 接入 Schema；
+- 新测试 `phase1-core-misc-contracts.test.ts` 3 个用例：task 列表/详情/依赖、approval 列表/决策、health/users/me/logout/worker-event；
+- `npm run verify` ALL GREEN；TS Vitest 61/61（20 个文件）、Python 19/19。
+
 Slice 1.5a 实测（2026-12-19）：
 
 - 新增 `phase1-main-loop-integration.test.ts` 1 个端到端用例：闪念捕获 → session 临时空间上传附件 + parse-job（workspaceKind=session_temp）→ 模拟 worker job completed → confirm-idea → promote 到 `05_开发计划` → create goal + link task → schedule propose/commit → time-entry → typed closure（file）→ review/generate + confirm memory + scope 检索 → registerOnly runtime run + CapabilityToken ToolGateway（只读执行、R2 写 Proposal 审批后执行、R3 写 Proposal 拦截拒绝）；
@@ -358,7 +366,12 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
   - 新增 shared `contracts/orchestrator.ts`；9 个 orchestrator 路由接入校验；最后一处 `req.body as any` 清除，reqBodyAsAny 白名单清空；
   - 新测试 `phase1-orchestrator-contracts.test.ts` 2 个用例；`npm run verify` ALL GREEN，TS 58/58（19 个文件）、Python 19/19；
   - Slice 1.3j 提交：`refactor(phase1): add orchestrator contracts`。
-- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.3k（MCP/ToolGateway、plugins/mobile/health/events/approvals/auth 等剩余契约与日期修复），随后 Slice 1.4c 与最终 Exit Gate。
+- **Slice 1.3k 已完成**：
+  - 新增 TaskDetail/TaskDependency/Approval/System shared 契约；
+  - Task 读接口、依赖、Approval、health/auth 与 internal worker-event 接入 Schema；
+  - 新测试 `phase1-core-misc-contracts.test.ts` 3 个用例；`npm run verify` ALL GREEN，TS 61/61（20 个文件）、Python 19/19；
+  - Slice 1.3k 提交：`refactor(phase1): add task read and system contracts`。
+- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.3l（MCP/ToolGateway、plugins/mobile/dev-sandbox/sentinel/knowledge/assets/vault/chat 等剩余契约与日期修复），随后 Slice 1.4c 与最终 Exit Gate。
 
 ### 8. 风险与未决
 

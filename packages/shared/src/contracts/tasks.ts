@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CLOSURE_STATUSES, CLOSURE_TYPES, TASK_STATUSES } from '../enums.js';
 import { ApiDataSchema } from './common.js';
+import { JobSchema } from './parse-jobs.js';
 
 const TaskTypeSchema = z.enum(['one_off', 'recurring']);
 const EditableTaskStatusSchema = z.enum(['inbox', 'todo', 'doing', 'canceled']);
@@ -92,6 +93,20 @@ export const AcceptanceCriteriaSchema = z
   })
   .strict();
 
+export const AcceptanceCriterionWithEvidenceSchema = AcceptanceCriteriaSchema.extend({
+  evidence: z.array(AcceptanceEvidenceSchema),
+}).strict();
+
+export const TaskDependencySchema = z
+  .object({
+    id: z.string(),
+    taskId: z.string(),
+    dependsOnTaskId: z.string(),
+    depType: z.string(),
+    createdAt: z.string(),
+  })
+  .strict();
+
 export const ArtifactSchema = z
   .object({
     id: z.string(),
@@ -105,6 +120,17 @@ export const ArtifactSchema = z
     archivedAssetId: z.string().nullable(),
     createdBy: z.string(),
     createdAt: z.string(),
+  })
+  .strict();
+
+export const TaskDetailSchema = z
+  .object({
+    task: TaskSchema,
+    criteria: z.array(AcceptanceCriterionWithEvidenceSchema),
+    artifacts: z.array(ArtifactSchema),
+    studioState: z.unknown().nullable(),
+    devSandboxState: z.unknown().nullable(),
+    jobs: z.array(JobSchema),
   })
   .strict();
 
@@ -175,6 +201,11 @@ export const AddAcceptanceEvidenceInputSchema = z.object({
   summary: z.string().min(1),
 });
 
+export const AddTaskDependencyInputSchema = z.object({
+  dependsOnTaskId: z.string().min(1),
+  depType: z.enum(['finish_to_start', 'start_to_start', 'finish_to_finish']).optional(),
+});
+
 export const SaveTaskMarkdownArtifactInputSchema = z.object({
   relFileName: z.string().min(1),
   title: z.string().min(1),
@@ -229,3 +260,6 @@ export const PromoteIdeaTaskResponseSchema = ApiDataSchema(
 
 export const AcceptanceEvidenceResponseSchema = ApiDataSchema(AcceptanceEvidenceSchema);
 export const ArtifactResponseSchema = ApiDataSchema(ArtifactSchema);
+export const TaskListResponseSchema = ApiDataSchema(z.array(TaskSchema));
+export const TaskDetailResponseSchema = ApiDataSchema(TaskDetailSchema);
+export const TaskDependencyListResponseSchema = ApiDataSchema(z.array(TaskDependencySchema));

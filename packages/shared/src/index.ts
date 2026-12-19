@@ -13,4 +13,6 @@ export * from './contracts/sessions.js';
 export * from './contracts/runtime.js';
 export * from './contracts/runs.js';
 export * from './contracts/orchestrator.js';
+export * from './contracts/approvals.js';
+export * from './contracts/system.js';
 export * from './plugin-manifest.js';

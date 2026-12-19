@@ -6,11 +6,16 @@ import { ulid } from 'ulid';
 import {
   AcceptanceEvidenceResponseSchema,
   AddAcceptanceEvidenceInputSchema,
+  AddTaskDependencyInputSchema,
   AgentRunDetailResponseSchema,
   AgentRunListResponseSchema,
   AgentRunResponseSchema,
   AgentRunStepResponseSchema,
+  ApprovalDecisionInputSchema,
+  ApprovalListResponseSchema,
+  ApprovalResponseSchema,
   ArtifactResponseSchema,
+  CoreHealthResponseSchema,
   CalendarWindowResponseSchema,
   CancelRunInputSchema,
   CancelRunResponseSchema,
@@ -97,6 +102,9 @@ import {
   SessionPromoteResponseSchema,
   SessionResponseSchema,
   SessionSpaceResponseSchema,
+  TaskDependencyListResponseSchema,
+  TaskDetailResponseSchema,
+  TaskListResponseSchema,
   TaskResponseSchema,
   UploadSessionAttachmentInputSchema,
   TypedTaskClosureInputSchema,
@@ -107,6 +115,8 @@ import {
   UpdateRuntimeTeamInputSchema,
   UpdateTaskInputSchema,
   UpsertCustomToolInputSchema,
+  WorkerEventInputSchema,
+  WorkerEventResponseSchema,
 } from '@workplatform/shared';
 import {
   createIdeaTask,
@@ -308,7 +318,7 @@ export async function registerRoutes(app: FastifyInstance) {
       workerOk = false;
     }
     const webSpaBuilt = Boolean(getWebDistIndex());
-    return {
+    return CoreHealthResponseSchema.parse({
       ok: true,
       service: 'workplatform-v3-core',
       version: '3.6.0-runtime',
@@ -320,7 +330,7 @@ export async function registerRoutes(app: FastifyInstance) {
       workerOnline: workerOk,
       categories: CATEGORY_MAP,
       pluginsCount: listPlugins().length,
-    };
+    });
   });
 
   app.get('/api/v1/events/stream', async (req, reply) => {
@@ -368,13 +378,17 @@ export async function registerRoutes(app: FastifyInstance) {
     return LinkTaskToGoalResponseSchema.parse({ data: linkTaskToGoal({ goalId: id, ...body }) });
   });
 
-  app.get('/api/v1/dependencies', async () => ({ data: listAllDependencies() }));
+  app.get('/api/v1/dependencies', async () =>
+    TaskDependencyListResponseSchema.parse({ data: listAllDependencies() })
+  );
 
   app.post('/api/v1/tasks/:id/dependencies', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = req.body as { dependsOnTaskId: string; depType?: any };
+    const body = AddTaskDependencyInputSchema.parse(req.body ?? {});
     try {
-      return { data: addTaskDependency({ taskId: id, ...body }) };
+      return TaskDependencyListResponseSchema.parse({
+        data: addTaskDependency({ taskId: id, ...body }),
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -921,7 +935,7 @@ export async function registerRoutes(app: FastifyInstance) {
   // --- 任务与闭环 API ---
   app.get('/api/v1/tasks', async (req) => {
     const q = req.query as { categoryDir?: string; status?: string };
-    return { data: listTasks(q) };
+    return TaskListResponseSchema.parse({ data: listTasks(q) });
   });
 
   app.get('/api/v1/tasks/:id', async (req, reply) => {
@@ -931,14 +945,14 @@ export async function registerRoutes(app: FastifyInstance) {
     const studioRecord = getPluginRecord('video-studio', 'studio_state', id);
     const devRecord = getPluginRecord('dev-studio', 'sandbox_state', id);
     const taskJobs = listJobs(id);
-    return {
+    return TaskDetailResponseSchema.parse({
       data: {
         ...detail,
         studioState: studioRecord?.dataJson || null,
         devSandboxState: devRecord?.dataJson || null,
         jobs: taskJobs,
       },
-    };
+    });
   });
 
   app.post('/api/v1/tasks', async (req, reply) => {
@@ -1115,16 +1129,12 @@ export async function registerRoutes(app: FastifyInstance) {
   // --- 审批流 API ---
   app.get('/api/v1/approvals', async (req) => {
     const { status } = req.query as { status?: string };
-    return { data: listApprovals(status) };
+    return ApprovalListResponseSchema.parse({ data: listApprovals(status) });
   });
 
   app.post('/api/v1/approvals/:id/decide', async (req) => {
     const { id } = req.params as { id: string };
-    const body = req.body as {
-      decision: 'approved' | 'rejected';
-      selectedOption?: string;
-      comment?: string;
-    };
+    const body = ApprovalDecisionInputSchema.parse(req.body ?? {});
     const row = await decideApproval({
       approvalId: id,
       decision: body.decision,
@@ -1133,7 +1143,7 @@ export async function registerRoutes(app: FastifyInstance) {
         comment: body.comment || '',
       },
     });
-    return { data: row };
+    return ApprovalResponseSchema.parse({ data: row });
   });
 
   // --- 记忆库 API ---
@@ -1193,11 +1203,15 @@ export async function registerRoutes(app: FastifyInstance) {
     }
   });
 
-  app.post('/api/v1/internal/worker-event', async (req) => {
-    const body = req.body as { type: string; data: Record<string, unknown> };
-    broadcastSse(body.type || 'worker.progress', body.data || {});
-    return { ok: true };
-  });
+  app.post('/api/v1/internal/worker-event', async (req) =>
+    WorkerEventResponseSchema.parse(
+      (() => {
+        const body = WorkerEventInputSchema.parse(req.body ?? {});
+        broadcastSse(body.type || 'worker.progress', body.data || {});
+        return { ok: true };
+      })()
+    )
+  );
 
   // ==========================================
   // AI 运行时基础设施 API（Skills / Tools / Agents / Teams / Runs / Interrupts）
