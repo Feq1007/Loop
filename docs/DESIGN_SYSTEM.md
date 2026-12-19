@@ -159,7 +159,7 @@ flowchart LR
 
 ### 5.3 已有动效库目录（28 项基础目录；最新设计基线 32 项）
 
-> 实现入口：[motion.ts](../apps/web/src/design-system/motion.ts) · 样式支撑：[motion.css](../apps/web/src/design-system/motion.css) · [components.css](../apps/web/src/design-system/components.css) · [home.css](../apps/web/src/design-system/home.css)。Phase 2 已完成令牌层、三档降级与通用交互组件；最新 demo 已把目录扩至 32 项（新增首页氛围、时间记录、时间字段等实际落点）。本表保留 28 项基础目录；新增项以最新 demo 与 `home.css` / `motion.css` 中的已落地能力为准，完整 32 项图谱页仍待后续设计系统切片补齐。自定义光标继续停用。
+> 实现入口：[motion.ts](../apps/web/src/design-system/motion.ts) · 样式支撑：[motion.css](../apps/web/src/design-system/motion.css) · [components.css](../apps/web/src/design-system/components.css) · [home.css](../apps/web/src/design-system/home.css)。Phase 2 已完成令牌层、三档降级与通用交互组件；最新 demo 已把目录扩至 32 项（新增首页氛围、时间记录、时间字段等实际落点）。本表保留 28 项基础目录；新增项以最新 demo 与 `home.css` / `motion.css` 中的已落地能力为准。完整 32 项动效图谱已由 REQ-20261219-09 落地：`#/hub/motion`（侧栏「设计系统 → 动效图谱」直达），唯一清单为 `apps/web/src/design-system/motion-catalog.ts`；组件只能选择图谱中的动效，新增动效必须先在 `MotionAtlasPage` 增加演示并写入目录（`tests/motion-catalog.test.ts` 会校验 `@keyframes` 全部归属图谱）。自定义光标继续停用。
 
 #### 01 鼠标一碰（靠近即有回应）
 | # | 动效名 | 复用方式（HTML / CSS / JS） | 节奏与参数 | 推荐落点 |
@@ -243,6 +243,6 @@ flowchart LR
 - **动效降级**：`data-motion` 提供 full / reduced / off 三档；`@media (prefers-reduced-motion: reduce)` 强制停止装饰动画，JS 侧同样进入 off。移除了隐藏系统光标的 `cursor: none !important`。静止 2 秒后，AppShell 给根节点加 `loop-idle`，暂停 pulse / blink / twinkle 类高开销装饰动画；指针、键盘、滚轮或触摸活动后恢复。
 - **字体**：Bricolage Grotesque 与 JetBrains Mono 以本地 woff2 随包发布；中文基于本机 Noto Serif/Sans SC、Songti/PingFang 回退，不加载运行时字体 CDN。
 - **已落地通用组件**：Portal 顶层下拉、包含自定义内容的设置弹出层、居中 Dialog、QuickCaptureDialog、ClosureProofDialog、非阻断 CopilotPanel、Toast 撤销、Skeleton、FlipList、时间记录只读弹层与 Today 页首屏组件。
-- **最新 32 项基线**：最新 demo 已扩至 32 项；本轮纠偏落地了首页轨道、待决策 Deck、闪念流星弹幕、时间记录条等首页相关动效，并保留既有设计系统组件与三档降级。`home.css` 与 `motion.css` 只使用令牌，页面没有自造私有颜色。完整 32 项图谱页与其中尚未迁移的页面级动效仍待后续设计系统切片补齐。
+- **最新 32 项基线**：最新 demo 已扩至 32 项；本轮纠偏落地了首页轨道、待决策 Deck、闪念流星弹幕、时间记录条等首页相关动效，并保留既有设计系统组件与三档降级。`home.css` 与 `motion.css` 只使用令牌，页面没有自造私有颜色。完整 32 项图谱页已落地在 `#/hub/motion`（REQ-20261219-09，侧栏「设计系统 → 动效图谱」直达）；`motion-catalog.ts` 是唯一动效清单，`tests/motion-catalog.test.ts` 校验全部 `@keyframes` 均归属图谱中的动效。
 - **Canvas 与静止性能**：`app/PointerField.tsx` 与 `app/PointerTrail.tsx` 只在指针移动时绘制、粒子衰减后停帧；`PointerTrail` 的 rAF 在空闲时计数为 0。指针响应背景、拖尾和弹幕都受动效设置开关控制。
 - **验证证据**：最新基线的排查与交付见 [`REQ-20261219-05`](requirements/REQ-20261219-05-loop-latest-design-fidelity/README.md) 与 `artifacts/fidelity-*`；Phase 2 底座历史证据见 [`REQ-20261219-04`](requirements/REQ-20261219-04-phase2-react-shell/README.md)。
