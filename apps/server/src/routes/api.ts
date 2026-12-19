@@ -10,18 +10,28 @@ import {
   CalendarWindowResponseSchema,
   CommitScheduleInputSchema,
   CompleteTaskClosureInputSchema,
+  ConfirmMemoryInputSchema,
+  CorrectMemoryInputSchema,
   CreateGoalInputSchema,
   CreateIdeaTaskInputSchema,
   CreateScheduleProposalInputSchema,
   CreateTaskInputSchema,
+  DeleteMemoryResponseSchema,
   DeleteTaskResponseSchema,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
   LinkTaskToGoalInputSchema,
   LinkTaskToGoalResponseSchema,
+  MemoryListResponseSchema,
+  MemoryResponseSchema,
   PlanVersionListResponseSchema,
   PromoteIdeaTaskInputSchema,
   PromoteIdeaTaskResponseSchema,
+  ProposeCandidateMemoryInputSchema,
+  ProposeCandidateMemoryResponseSchema,
+  ReviewGenerateInputSchema,
+  ReviewGenerateResponseSchema,
+  ReviewMetricsResponseSchema,
   SaveTaskMarkdownArtifactInputSchema,
   ScheduleCommitResponseSchema,
   ScheduleProposalResponseSchema,
@@ -346,22 +356,19 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.get('/api/v1/review/metrics', async (req) => {
     const q = req.query as { startDate?: string; endDate?: string; categories?: string };
-    return {
+    return ReviewMetricsResponseSchema.parse({
       data: aggregateActionReview({
         startDate: q.startDate,
         endDate: q.endDate,
         categories: q.categories ? q.categories.split(',') : undefined,
       }),
-    };
+    });
   });
 
   app.post('/api/v1/review/generate', async (req, reply) => {
-    const body = (req.body || {}) as { startDate?: string; endDate?: string };
-    const cleanBody: { startDate?: string; endDate?: string } = {};
-    if (body.startDate) cleanBody.startDate = body.startDate;
-    if (body.endDate) cleanBody.endDate = body.endDate;
+    const body = ReviewGenerateInputSchema.parse(req.body ?? {});
     try {
-      return { data: generateActionReview(cleanBody) };
+      return ReviewGenerateResponseSchema.parse({ data: generateActionReview(body) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1087,7 +1094,7 @@ export async function registerRoutes(app: FastifyInstance) {
       confirmedOnly?: string;
       includeSuperseded?: string;
     };
-    return {
+    return MemoryListResponseSchema.parse({
       data: searchMemories({
         query: q.query,
         scope: q.scope,
@@ -1095,12 +1102,15 @@ export async function registerRoutes(app: FastifyInstance) {
         includeSuperseded: q.includeSuperseded === 'true',
         limit: 50,
       }),
-    };
+    });
   });
 
   app.post('/api/v1/memories/candidates', async (req, reply) => {
+    const body = ProposeCandidateMemoryInputSchema.parse(req.body ?? {});
     try {
-      return { data: proposeCandidateMemory(req.body as any) };
+      return ProposeCandidateMemoryResponseSchema.parse({
+        data: proposeCandidateMemory(body),
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1108,15 +1118,17 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/memories/:id/confirm', async (req) => {
     const { id } = req.params as { id: string };
-    const body = req.body as { action: 'confirm' | 'reject'; editedContent?: string };
-    return { data: confirmMemory({ memoryId: id, ...body }) };
+    const body = ConfirmMemoryInputSchema.parse(req.body ?? {});
+    return MemoryResponseSchema.parse({ data: confirmMemory({ memoryId: id, ...body }) });
   });
 
   app.post('/api/v1/memories/:id/correct', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = (req.body || {}) as { newContent?: string };
+    const body = CorrectMemoryInputSchema.parse(req.body ?? {});
     try {
-      return { data: correctMemory({ memoryId: id, newContent: body.newContent || '' }) };
+      return MemoryResponseSchema.parse({
+        data: correctMemory({ memoryId: id, newContent: body.newContent }),
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1125,7 +1137,7 @@ export async function registerRoutes(app: FastifyInstance) {
   app.delete('/api/v1/memories/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     try {
-      return { data: deleteMemory(id) };
+      return DeleteMemoryResponseSchema.parse({ data: deleteMemory(id) });
     } catch (err) {
       return reply.code(404).send({ error: (err as Error).message });
     }

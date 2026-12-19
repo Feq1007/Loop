@@ -22,7 +22,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LEGACY_ALLOWLIST = {
   reqBodyAsAny: {
     // Phase 1 统一 Zod 请求校验时清零；当前 baseline 只减不增。
-    'apps/server/src/routes/api.ts': 11,
+    'apps/server/src/routes/api.ts': 10,
   },
   corsReflection: {
     // 集中 CORS：只在 isOriginAllowed 白名单校验后回显允许的 Origin（唯一允许位置）。
