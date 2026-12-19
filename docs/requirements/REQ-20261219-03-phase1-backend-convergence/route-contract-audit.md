@@ -32,4 +32,5 @@
 
 - 本审计是“Schema 接入覆盖率”检查，不等于所有嵌套字段均为严格 schema；复杂控制面（如 snapshot/handle/runtime 内部结构、部分 MCP resource 数据）使用 `z.unknown()` 作为扩展位，稳定字段仍按 shared Schema 校验；
 - Slice 1.2e 已删除 4 张候选表，Slice 1.3p 已移除旧 `/api/v1/approvals` 兼容路由；
-- 主闭环与各领域的行为正确性由 Vitest/Python 测试覆盖；详见 [Phase 1 Exit Gate 报告](<phase1-exit-gate.md>)（该报告为 1.2e/1.3p 前的阶段性版本，收尾时更新）。
+- 端点分类口径（核心 50 / 控制面 47 / 后续阶段 20）见 [route-surface-audit.md](<route-surface-audit.md>)；
+- 主闭环与各领域的行为正确性由 Vitest/Python 测试覆盖；详见 [Phase 1 Exit Gate 报告](<phase1-exit-gate.md>)。

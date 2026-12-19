@@ -43,7 +43,7 @@
 | REQ-20261218-01 | [查看](REQ-20261218-01-phase0/README.md) | Phase 0：止血、清仓与建立 AI 防跑偏铁笼 | 已完成 | 2026-12-18 |
 | REQ-20261219-01 | [查看](REQ-20261219-01-phase0-plan-review/README.md) | 重构总计划与 Phase 0 规格入库及二次复核 | 已完成 | 2026-12-19 |
 | REQ-20261219-02 | [查看](REQ-20261219-02-requirement-folders/README.md) | 需求独立文件夹规范与 Phase 0 归档 | 已完成 | 2026-12-19 |
-| REQ-20261219-03 | [查看](REQ-20261219-03-phase1-backend-convergence/README.md) | Phase 1：后端领域大收敛与唯一契约落地 | 开发中（按总计划收尾：Slice 1.2e 表集完成；端点瘦身与最终 Exit Gate 复审进行中） | 2026-12-19 |
+| REQ-20261219-03 | [查看](REQ-20261219-03-phase1-backend-convergence/README.md) | Phase 1：后端领域大收敛与唯一契约落地 | 已完成（31 表 = 18 核心 + 13 基础设施；核心业务端点 50；Exit Gate 通过） | 2026-12-19 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

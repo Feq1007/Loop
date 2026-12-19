@@ -5,7 +5,7 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 开发中（按总计划收尾：Slice 1.2e 表集 31 张完成；端点瘦身与最终 Exit Gate 复审进行中） |
+| 状态 | 已完成（2026-12-19：表集 31 = 18 核心 + 13 运行/基础设施；核心业务端点 50；Exit Gate 通过） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
@@ -72,7 +72,7 @@ Phase 1 拆为以下切片（逐片 `npm run verify` + commit）：
    - **1.4c（已完成）**：Worker 共享 httpx 连接池与 lifespan 关闭、ffmpeg 抽帧线程化、ASR 临时 wav 清理、PDF/DOCX/XLSX 标准库文档提取；
    - **下一步（后续）**：表集口径裁决与最终 Exit Gate；
    - 按领域重组路由，统一 Zod 请求校验、响应契约、全局 ErrorHandler、Idempotency-Key、UTC/IANA 日期、FTS5 正确性与 GET 零写入；
-   - 删除对应旧页面耦合接口，目标约 50 个端点。
+   - 删除对应旧页面耦合接口；核心业务端点收敛到 50（runtime/控制面/插件/后续阶段端点单列保留，见 [route-surface-audit.md](<route-surface-audit.md>)）。
 4. **Slice 1.4 · AI 运行时与异步链路统一**
    - **1.4a（已完成）**：删除 Python `graphs/*` 与 `media_runner.py`；Worker 仅保留 health、content.parse job 与 `/runtime/*`；SenseVoice CLI helper 迁入 `parse/media_cli.py`；review generation 与 task completion memory 改为 TS 确定性实现；删除 legacy dev-agent/video-breakdown API、outbox 自动点火与 legacy approval resume，仅保留 runtime thread resume；详见 [Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)；
    - **1.4b（已完成）**：runtime 预算改持久 wall-clock `started_at`；RuntimeRegistry overview 增加 2s TTL 缓存；Outbox 增加 `next_retry_at` 指数退避、单事件超时、5 次后 dead_letter，处理函数可测试；content.parse 增加并发信号量（`PARSE_MAX_CONCURRENCY`，默认 2）；
@@ -319,8 +319,9 @@ Phase 1 整体 Exit Gate（来自重构总计划）：
 - **通过**：Vitest 后端集成测试覆盖全主闭环（闪念 → 探索+异步解析临时隔离 → 确认立项建 Goal/Task → 排期 → 计时 → 分级闭环证明 → 确定性复盘 → 记忆沉淀与按 Scope 检索 → 外部 MCP 读写与 R2 审批门控）；
 - **通过**：`GET` 请求零数据库写入（17 个 GET 端点，`phase1-idempotency-get.test.ts`）；
 - **通过**：API 响应 100% 契合 `packages/shared` Schema（117/117 JSON handler，见 [route-contract-audit.md](<route-contract-audit.md>)）；
-- **通过**：`npm run verify` 退出码 0（TS 71/71、Python 25/25、guardrails 通过）；
+- **通过**：`npm run verify` 退出码 0（TS 72/72、Python 25/25、guardrails 通过）；
 - **通过（按核心表口径）**：旧引擎/平行服务/旧表已去除，共享契约与迁移工具落盘；Slice 1.2e 后为 31 张表 = 18 张核心业务表 + 13 张运行/基础设施表，核心表目标达成（总计划字面「~18 张总量」按运行控制面保留口径处理）；
+- **通过（按用户确认的核心端点口径）**：核心业务端点 50；runtime/控制面/插件与后续阶段 67 个 JSON 端点单列；完整 JSON 117/117，见 [route-surface-audit.md](<route-surface-audit.md>)；
 - **通过**：所有切片独立提交，需求文档、计划、测试证据与风险回写完整。
 
 最终结论见 [Phase 1 Exit Gate 报告](<phase1-exit-gate.md>)。
@@ -462,18 +463,14 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
   - 新增 shared `date.ts` 与 `config.appTimezone`；排期日键/19:00 本地时段、账本/账单默认日期与 Sentinel 去重改用 IANA 时区；
   - 新测试 `phase1-timezone-date.test.ts` 2 个用例；`npm run verify` ALL GREEN，TS 71/71（24 个文件）、Python 25/25；
   - Slice 1.4d 提交：`refactor(phase1): fix iana local date handling`。
-- **Phase 1 Exit Gate 收口（2026-12-19）**：
-  - 硬性门控通过：全主闭环集成测试、GET 零写入（17 端点）、API 响应共享 Schema 覆盖（117/117 JSON handler）、`npm run verify` ALL GREEN（最新 TS 72/72，24 文件；Python 25/25；guardrails 通过）；
-  - 终态证据与偏差见 [phase1-exit-gate.md](<phase1-exit-gate.md>) 与 [route-contract-audit.md](<route-contract-audit.md>)；
-  - Slice 1.2e 已在按总计划收尾阶段完成：4 张候选表删除，Goal/Schedule API 契约保持，表集 31（18 核心 + 13 基础设施）。
-- **按总计划收尾（2026-12-19）**：
+- **Phase 1 最终收口（2026-12-19）**：
+  - 硬性门控通过：全主闭环集成测试、GET 零写入（17 端点）、API 响应共享 Schema 覆盖（117/117 JSON handler）、`npm run verify` ALL GREEN（TS 72/72，24 文件；Python 25/25；guardrails 通过）；
   - Slice 1.2e 完成：4 张候选表删除，表集 31 = 18 核心 + 13 基础设施；Goal stages/milestones 与排期计划版本迁移保留 API 行为；
-  - 验证：TS Vitest 72/72（24 个文件）、Python 25/25；迁移旧数据兼容测试通过；
-  - Slice 1.2e 提交：`refactor(phase1): remove schedule and goal stage tables`；
-  - **Slice 1.3o 已完成**：FTS5 检索去全表扫与 rejected 清理；TS 73/73；提交 `refactor(phase1): fix memory fts indexing`；
-  - **Slice 1.3p 已完成**：移除旧 approvals 兼容路由；TS 72/72；提交 `refactor(phase1): remove legacy approval routes`；
-  - 下一步：按总计划推进端点瘦身与最终 Exit Gate 复审。
-- 原始目标与 Phase 0 提交保持只读/不变。
+  - Slice 1.3o 完成：FTS5 检索去全表扫与 rejected 清理；Slice 1.3p 完成：移除旧 approvals 兼容路由；
+  - 端点口径经用户确认：核心业务 50；runtime/控制面/插件/后续阶段 67 个 JSON 端点单列；实际路由 121（117 JSON + 4 非 JSON），见 [route-surface-audit.md](<route-surface-audit.md>)；
+  - 终态证据见 [phase1-exit-gate.md](<phase1-exit-gate.md>)、[route-contract-audit.md](<route-contract-audit.md>) 与 [schema-inventory.md](<schema-inventory.md>)；
+  - Slice 1.2e / 1.3o / 1.3p 提交：`abce204` / `2ac70d6` / `165ae30`。
+- 原始目标与 Phase 0 提交保持只读/不变；Phase 1 任务关闭。
 
 ### 8. 风险与未决
 
