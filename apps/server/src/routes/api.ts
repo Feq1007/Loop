@@ -6,6 +6,10 @@ import { ulid } from 'ulid';
 import {
   AcceptanceEvidenceResponseSchema,
   AddAcceptanceEvidenceInputSchema,
+  AgentRunDetailResponseSchema,
+  AgentRunListResponseSchema,
+  AgentRunResponseSchema,
+  AgentRunStepResponseSchema,
   ArtifactResponseSchema,
   CalendarWindowResponseSchema,
   CommitScheduleInputSchema,
@@ -28,6 +32,7 @@ import {
   DeleteTaskResponseSchema,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
+  InterruptRunInputSchema,
   JobListResponseSchema,
   JobResponseSchema,
   LinkTaskToGoalInputSchema,
@@ -46,16 +51,20 @@ import {
   ProposalListResponseSchema,
   ProposalMutationResponseSchema,
   ProposalRejectResponseSchema,
+  RecordRunStepInputSchema,
   PromoteSessionInputSchema,
   ProposeCandidateMemoryInputSchema,
   ProposeCandidateMemoryResponseSchema,
   ReviewGenerateInputSchema,
   ReviewGenerateResponseSchema,
+  ResumeRunInputSchema,
   ReviewMetricsResponseSchema,
   RuntimeAgentListResponseSchema,
   RuntimeAgentResponseSchema,
   RuntimeCustomToolResponseSchema,
   RuntimeDeleteResponseSchema,
+  RuntimeOverviewResponseSchema,
+  RuntimeRunControlResponseSchema,
   RuntimeSkillListResponseSchema,
   RuntimeSkillResponseSchema,
   RuntimeTeamListResponseSchema,
@@ -63,6 +72,7 @@ import {
   RuntimeToolDeleteResponseSchema,
   RuntimeToolListResponseSchema,
   SaveTaskMarkdownArtifactInputSchema,
+  StartAgentRunInputSchema,
   ScheduleCommitResponseSchema,
   ScheduleProposalResponseSchema,
   SessionAttachmentResponseSchema,
@@ -76,6 +86,7 @@ import {
   UploadSessionAttachmentInputSchema,
   TypedTaskClosureInputSchema,
   TypedTaskClosureResponseSchema,
+  UpdateRunStatusInputSchema,
   UpdateRuntimeAgentInputSchema,
   UpdateRuntimeSkillInputSchema,
   UpdateRuntimeTeamInputSchema,
@@ -1177,15 +1188,17 @@ export async function registerRoutes(app: FastifyInstance) {
   // AI 运行时基础设施 API（Skills / Tools / Agents / Teams / Runs / Interrupts）
   // ==========================================
 
-  app.get('/api/v1/runtime/overview', async () => ({
-    data: {
-      skills: listRuntimeSkills(),
-      agents: listRuntimeAgents(),
-      teams: listRuntimeTeams(),
-      tools: listAllRuntimeTools(listMcpTools()),
-      recentRuns: listAgentRuns({ limit: 20 }),
-    },
-  }));
+  app.get('/api/v1/runtime/overview', async () =>
+    RuntimeOverviewResponseSchema.parse({
+      data: {
+        skills: listRuntimeSkills(),
+        agents: listRuntimeAgents(),
+        teams: listRuntimeTeams(),
+        tools: listAllRuntimeTools(listMcpTools()),
+        recentRuns: listAgentRuns({ limit: 20 }),
+      },
+    })
+  );
 
   // Skills CRUD
   app.get('/api/v1/runtime/skills', async () => RuntimeSkillListResponseSchema.parse({ data: listRuntimeSkills() }));
@@ -1298,42 +1311,28 @@ export async function registerRoutes(app: FastifyInstance) {
   // Agent Runs, Traces, Interrupt / Pause / Steer / Cancel / Resume
   app.get('/api/v1/runtime/runs', async (req) => {
     const q = req.query as { taskId?: string; sessionId?: string; status?: string; limit?: string };
-    return {
+    return AgentRunListResponseSchema.parse({
       data: listAgentRuns({
         taskId: q.taskId,
         sessionId: q.sessionId,
         status: q.status,
         limit: q.limit ? Number(q.limit) : 40,
       }),
-    };
+    });
   });
 
   app.get('/api/v1/runtime/runs/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     const detail = getAgentRunDetail(id);
     if (!detail) return reply.code(404).send({ error: 'RUN_NOT_FOUND' });
-    return { data: detail };
+    return AgentRunDetailResponseSchema.parse({ data: detail });
   });
 
   app.post('/api/v1/runtime/runs', async (req, reply) => {
-    const body = (req.body || {}) as {
-      taskId?: string;
-      sessionId?: string;
-      agentId?: string;
-      teamId?: string;
-      prompt: string;
-      parentRunId?: string;
-      maxSteps?: number;
-      metadata?: Record<string, unknown>;
-      workspacePath?: string;
-      registerOnly?: boolean;
-    };
-    if (!body.prompt || !body.prompt.trim()) {
-      return reply.code(400).send({ error: 'PROMPT_REQUIRED' });
-    }
+    const body = StartAgentRunInputSchema.parse(req.body ?? {});
     try {
       const run = await startAgentRun(body);
-      return { data: run };
+      return AgentRunResponseSchema.parse({ data: run });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1341,17 +1340,14 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/runtime/runs/:id/interrupt', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = (req.body || {}) as {
-      signal: 'pause' | 'cancel' | 'steer';
-      steeringNote?: string;
-    };
+    const body = InterruptRunInputSchema.parse(req.body ?? {});
     try {
       const updated = await interruptAgentRun({
         runId: id,
         signal: body.signal || 'pause',
         steeringNote: body.steeringNote,
       });
-      return { data: updated };
+      return AgentRunResponseSchema.parse({ data: updated });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1359,11 +1355,7 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/runtime/runs/:id/resume', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = (req.body || {}) as {
-      steeringNote?: string;
-      decision?: 'approved' | 'rejected';
-      userDecision?: Record<string, unknown>;
-    };
+    const body = ResumeRunInputSchema.parse(req.body ?? {});
     try {
       const updated = await resumeAgentRun({
         runId: id,
@@ -1371,7 +1363,7 @@ export async function registerRoutes(app: FastifyInstance) {
         decision: body.decision,
         userDecision: body.userDecision,
       });
-      return { data: updated };
+      return AgentRunResponseSchema.parse({ data: updated });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1380,8 +1372,11 @@ export async function registerRoutes(app: FastifyInstance) {
   // Internal Worker hooks for step logging, status transitions, and low-latency control signal polling
   app.post('/api/v1/internal/runtime/runs/:id/steps', async (req, reply) => {
     const { id } = req.params as { id: string };
+    const body = RecordRunStepInputSchema.parse(req.body ?? {});
     try {
-      return { data: recordAgentRunStep({ ...(req.body as any), runId: id }) };
+      return AgentRunStepResponseSchema.parse({
+        data: recordAgentRunStep({ ...body, runId: id }),
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1389,8 +1384,11 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/internal/runtime/runs/:id/status', async (req, reply) => {
     const { id } = req.params as { id: string };
+    const body = UpdateRunStatusInputSchema.parse(req.body ?? {});
     try {
-      return { data: updateAgentRunStatus({ ...(req.body as any), runId: id }) };
+      return AgentRunResponseSchema.parse({
+        data: updateAgentRunStatus({ ...body, runId: id }),
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1400,7 +1398,7 @@ export async function registerRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const state = getRunControlState(id);
     if (!state) return reply.code(404).send({ error: 'RUN_NOT_FOUND' });
-    return { data: state };
+    return RuntimeRunControlResponseSchema.parse({ data: state });
   });
 
   // ==========================================
