@@ -65,8 +65,24 @@ const ownOrigins = [
   `http://localhost:${serverPort}`,
   `http://[::1]:${serverPort}`,
 ];
+
+/**
+ * 本机 Vite 开发服务器的显式 origin（与 apps/web/vite.config.ts 的 host/port 对应）。
+ * 旧 .env 的 ALLOWED_ORIGINS 可能只含 http://localhost:5173，会漏掉 Vite 实际打印的
+ * http://127.0.0.1:5173，导致页面请求被 onRequest 的 Origin 校验 403 ORIGIN_NOT_ALLOWED。
+ * 这里只追加固定的回环开发源，不泛化 localhost:*，也不反射任意 Origin。
+ */
+const localDevOrigins = [
+  'http://127.0.0.1:5173',
+  'http://localhost:5173',
+  'http://[::1]:5173',
+];
 const allowedOrigins = Array.from(
-  new Set([...(parsedOrigins.length > 0 ? parsedOrigins : defaultOrigins), ...ownOrigins])
+  new Set([
+    ...(parsedOrigins.length > 0 ? parsedOrigins : defaultOrigins),
+    ...ownOrigins,
+    ...localDevOrigins,
+  ])
 );
 
 export const config = {
