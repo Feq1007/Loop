@@ -5,12 +5,12 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d 已完成；Slice 1.2e 待开始；Phase 1 尚未完成） |
+| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a 已完成；Slice 1.2e/1.3b 待开始；Phase 1 尚未完成） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
 | 来源 | 用户指令「开始phase1」；目标来自 [重构总计划 Phase 1](<../../refactor/refactoring_master_plan.md#phase-1--后端领域大收敛与唯一契约落地>) |
-| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
+| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
 
 ### 1. 需求背景
 
@@ -53,7 +53,8 @@ Phase 1 拆为以下切片（逐片 `npm run verify` + commit）：
    - **1.2d（已完成）**：删除 `delegations` 表、`/orchestrator/runs/:runId/delegate` 旁路与 orchestrator 的委派预算/结算逻辑；生成迁移 0004；完成 35 张表盘点与 18 核心 / 13 运行基础设施建议口径（待确认，见 [schema-inventory.md](<schema-inventory.md>)）；
    - **1.2e（后续）**：确认表集计数口径后，评估删除 goal_stages/milestones/plans/plan_versions（4 张），把核心业务表冻结到约 18 张，并生成后续迁移。
 3. **Slice 1.3 · REST 契约与路由收敛**
-   - 删除 `loop-api.ts`、`loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`（`workflow-engine.ts` 已在 1.2a 删除）；
+   - **1.3a（已完成）**：`packages/shared` 建立 API 契约底座（error/envelope + Task/AcceptanceCriteria/AcceptanceEvidence/Artifact 资源与输入/响应 Schema）；Fastify 接入统一 ZodError/WorkPlatformError handler；Tasks 的 create/update/idea/promote/closure/evidence/artifact 写接口改用共享 Schema 校验并校验响应；详见 [Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)；
+   - **1.3b（后续）**：删除 `loop-api.ts`、`loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`（`workflow-engine.ts` 已在 1.2a 删除），补齐核心 explore/time/review 等路由并扩大 contract 覆盖；
    - 按领域重组路由，统一 Zod 请求校验、响应契约、全局 ErrorHandler、Idempotency-Key、UTC/IANA 日期、FTS5 正确性与 GET 零写入；
    - 删除对应旧页面耦合接口，目标约 50 个端点。
 4. **Slice 1.4 · AI 运行时与异步链路统一**
@@ -116,6 +117,13 @@ Slice 1.2d 实测（2026-12-19）：
 - `npm run verify`：`ALL GREEN`；TS Vitest 27/27（6 个文件）、Python 14/14；
 - 当前 35 张 Drizzle 表（见 [schema-inventory.md](<schema-inventory.md>)；核心业务 18 张目标与运行/基础设施 13 张的口径待确认）。
 
+Slice 1.3a 实测（2026-12-19）：
+
+- 新增 `phase1-task-contracts.test.ts` 4 个用例：非法创建输入 400 + ValidationErrorSchema；创建/更新任务响应经 TaskResponseSchema；idea→promote→closure 响应经对应 Schema；evidence/artifact 写接口响应经对应 Schema；
+- `packages/shared` 新增 `contracts/common.ts`、`contracts/tasks.ts` 并从 index 导出；
+- `app.ts` 注册统一 error handler：ZodError → 400 `VALIDATION_ERROR` + issues 路径/消息；WorkPlatformError → 映射状态；其他保持 `{error: message}`；
+- `npm run verify`：`ALL GREEN`；TS Vitest 31/31（7 个文件）、Python 14/14；api.ts `req.body as any` baseline 仍为 12/12（PATCH 原形式为 `(req.body || {}) as any`，不计入该规则；无新增白名单）。
+
 Phase 1 其余验收用例（设计冻结，待后续切片实现）：
 
 | 用例 | 内容 | 证据 |
@@ -176,7 +184,13 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
   - 新增 [`schema-inventory.md`](<schema-inventory.md>)：列出 35 张表，提出 18 核心业务 + 13 运行/基础设施 = 31 张的建议口径（与「~18 总量」字面口径的差异待确认）；候选 1.2e 删除 goal_stages/milestones/plans/plan_versions；
   - 验证：`npm run verify` 退出码 0，TS Vitest 27/27（6 个文件）、Python 14/14；旧库副本执行 0000→0004 后 journal=5、`delegations` 表 0、`tasks=0`、`memories=1`；
   - Slice 1.2d 提交：`refactor(phase1): remove delegations`。
-- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.2e（确认表集口径并评估删除 4 张候选表），随后 Slice 1.3 REST 合同与路由收敛。
+- **Slice 1.3a 已完成**：
+  - 新增 [`packages/shared/src/contracts/common.ts`](<../../../packages/shared/src/contracts/common.ts>) 与 [`tasks.ts`](<../../../packages/shared/src/contracts/tasks.ts>)，定义 error/validation envelope、Task、AcceptanceCriteria、AcceptanceEvidence、Artifact 以及 7 个任务输入 Schema 与响应 Schema；
+  - [`app.ts`](<../../../apps/server/src/app.ts>) 加入统一 error handler（ZodError → VALIDATION_ERROR + details；WorkPlatformError → 对应 HTTP 状态）；
+  - [`api.ts`](<../../../apps/server/src/routes/api.ts>) 的 Tasks create/update/idea/promote/closure/evidence/artifact 写接口改用 shared Schema 校验请求并校验响应；
+  - 新增 [`phase1-task-contracts.test.ts`](<../../../apps/server/tests/phase1-task-contracts.test.ts>) 4 个用例；`npm run verify` 退出码 0，TS Vitest 31/31（7 个文件）、Python 14/14；api.ts `req.body as any` baseline 保持 12/12（无新增白名单）；
+  - Slice 1.3a 提交：`refactor(phase1): add shared task contracts and API validation`。
+- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.3b（删除 loop API/旧服务、补齐核心 explore/time/review 路由并扩大 contract 覆盖），表集候选 1.2e 暂缓待口径确认。
 
 ### 8. 风险与未决
 

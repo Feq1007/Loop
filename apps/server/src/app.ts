@@ -1,4 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { ZodError } from 'zod';
+import { ERROR_CODES, WorkPlatformError } from '@workplatform/shared';
 import { config, corsHeadersForOrigin, isOriginAllowed } from './config.js';
 import { initDatabase } from './db/index.js';
 import { registerRoutes } from './routes/api.js';
@@ -29,6 +31,32 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const app = Fastify({
     logger: options.logger ?? { level: 'info' },
     bodyLimit: 20 * 1024 * 1024,
+  });
+
+  app.setErrorHandler((error, req, reply) => {
+    const err = error as Error & { statusCode?: number };
+    if (err instanceof ZodError) {
+      return reply.code(400).send({
+        error: ERROR_CODES.VALIDATION_ERROR,
+        details: err.issues.map((issue) => ({
+          path: issue.path.join('.'),
+          message: issue.message,
+        })),
+      });
+    }
+
+    const statusCode =
+      err instanceof WorkPlatformError
+        ? err.httpStatus
+        : typeof err.statusCode === 'number'
+          ? err.statusCode
+          : 500;
+    if (statusCode >= 500) {
+      req.log.error({ err }, 'unhandled request error');
+    }
+    return reply.code(statusCode).send({
+      error: err instanceof WorkPlatformError ? err.code : err.message || 'INTERNAL_ERROR',
+    });
   });
 
   app.addHook('onRequest', async (req, reply) => {

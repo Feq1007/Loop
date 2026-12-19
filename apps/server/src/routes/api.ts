@@ -4,6 +4,19 @@ import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { ulid } from 'ulid';
 import {
+  AcceptanceEvidenceResponseSchema,
+  AddAcceptanceEvidenceInputSchema,
+  ArtifactResponseSchema,
+  CompleteTaskClosureInputSchema,
+  CreateIdeaTaskInputSchema,
+  CreateTaskInputSchema,
+  PromoteIdeaTaskInputSchema,
+  PromoteIdeaTaskResponseSchema,
+  SaveTaskMarkdownArtifactInputSchema,
+  TaskResponseSchema,
+  UpdateTaskInputSchema,
+} from '@workplatform/shared';
+import {
   createIdeaTask,
   createCategoryTask,
   promoteIdeaTask,
@@ -915,31 +928,29 @@ export async function registerRoutes(app: FastifyInstance) {
   });
 
   app.post('/api/v1/tasks', async (req, reply) => {
-    const body = (req.body || {}) as {
-      categoryDir: string;
-      title: string;
-      goalNote?: string;
-      tags?: string[];
-      taskType?: 'one_off' | 'recurring';
-      recurrenceRule?: string;
-      plannedStartAt?: string;
-      recommendedCategoryDir?: string;
-      customCriteria?: string[];
-      priority?: number;
-      estimatedMinutes?: number;
-      energyCost?: number;
-      dueAt?: string;
-      referenceUrl?: string;
-    };
+    const body = CreateTaskInputSchema.parse(req.body);
     try {
       const refs = body.referenceUrl ? [{ url: body.referenceUrl, title: '参考链接' }] : [];
       const task = createCategoryTask({
-        ...body,
+        categoryDir: body.categoryDir,
+        title: body.title,
+        goalNote: body.goalNote,
+        tags: body.tags,
+        taskType: body.taskType,
+        recurrenceRule: body.recurrenceRule,
+        plannedStartAt: body.plannedStartAt,
+        recommendedCategoryDir: body.recommendedCategoryDir,
+        customCriteria: body.customCriteria,
+        closureType: body.closureType,
+        priority: body.priority,
+        estimatedMinutes: body.estimatedMinutes,
+        energyCost: body.energyCost,
+        dueAt: body.dueAt,
         references: refs,
         actorType: 'user',
         idempotencyKey: (req.headers['idempotency-key'] as string) || `tsk_${ulid()}`,
       });
-      return { data: task };
+      return TaskResponseSchema.parse({ data: task });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -947,7 +958,7 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.patch('/api/v1/tasks/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = (req.body || {}) as any;
+    const body = UpdateTaskInputSchema.parse(req.body);
     try {
       const updated = updateTaskFields({
         taskId: id,
@@ -955,7 +966,7 @@ export async function registerRoutes(app: FastifyInstance) {
         actorType: 'user',
         idempotencyKey: (req.headers['idempotency-key'] as string) || `upd_${ulid()}`,
       });
-      return { data: updated };
+      return TaskResponseSchema.parse({ data: updated });
     } catch (err) {
       const msg = (err as Error).message;
       return reply.code(msg.includes('VERSION_CONFLICT') ? 409 : 400).send({ error: msg });
@@ -964,12 +975,7 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/tasks/:id/evidence', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = (req.body || {}) as {
-      criteriaId?: string;
-      evidenceType?: string;
-      evidenceRef?: string;
-      summary: string;
-    };
+    const body = AddAcceptanceEvidenceInputSchema.parse(req.body);
     try {
       const ev = addAcceptanceEvidence({
         taskId: id,
@@ -980,7 +986,7 @@ export async function registerRoutes(app: FastifyInstance) {
         source: 'user',
         idempotencyKey: (req.headers['idempotency-key'] as string) || `evd_${ulid()}`,
       });
-      return { data: ev };
+      return AcceptanceEvidenceResponseSchema.parse({ data: ev });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -988,12 +994,7 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/tasks/:id/artifacts/markdown', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = (req.body || {}) as {
-      relFileName: string;
-      title: string;
-      content: string;
-      artifactType?: string;
-    };
+    const body = SaveTaskMarkdownArtifactInputSchema.parse(req.body);
     try {
       const art = saveTaskMarkdownArtifact({
         taskId: id,
@@ -1002,42 +1003,30 @@ export async function registerRoutes(app: FastifyInstance) {
         content: body.content,
         artifactType: body.artifactType,
       });
-      return { data: art };
+      return ArtifactResponseSchema.parse({ data: art });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
   });
 
   app.post('/api/v1/tasks/idea', async (req) => {
-    const body = req.body as {
-      title: string;
-      goalNote?: string;
-      tags?: string[];
-      referenceUrl?: string;
-    };
+    const body = CreateIdeaTaskInputSchema.parse(req.body);
     const refs = body.referenceUrl ? [{ url: body.referenceUrl, title: '参考链接' }] : [];
     const task = createIdeaTask({
       title: body.title,
       goalNote: body.goalNote,
       tags: body.tags,
       references: refs,
+      closureType: body.closureType,
       actorType: 'user',
       idempotencyKey: (req.headers['idempotency-key'] as string) || `ui_${ulid()}`,
     });
-    return { data: task };
+    return TaskResponseSchema.parse({ data: task });
   });
 
   app.post('/api/v1/tasks/:id/promote', async (req) => {
     const { id } = req.params as { id: string };
-    const body = req.body as {
-      targetCategoryDir: string;
-      title?: string;
-      taskType?: 'one_off' | 'recurring';
-      recurrenceRule?: string;
-      plannedStartAt?: string;
-      customCriteria?: string[];
-      expectedVersion?: number;
-    };
+    const body = PromoteIdeaTaskInputSchema.parse(req.body);
     const result = promoteIdeaTask({
       ideaTaskId: id,
       targetCategoryDir: body.targetCategoryDir,
@@ -1046,20 +1035,17 @@ export async function registerRoutes(app: FastifyInstance) {
       recurrenceRule: body.recurrenceRule,
       plannedStartAt: body.plannedStartAt,
       customCriteria: body.customCriteria,
+      closureType: body.closureType,
       expectedVersion: body.expectedVersion,
       actorType: 'user',
       idempotencyKey: (req.headers['idempotency-key'] as string) || `prm_${ulid()}`,
     });
-    return { data: result };
+    return PromoteIdeaTaskResponseSchema.parse({ data: result });
   });
 
   app.post('/api/v1/tasks/:id/closure', async (req) => {
     const { id } = req.params as { id: string };
-    const body = req.body as {
-      closureSummary: string;
-      autoAcceptPendingCriteria?: boolean;
-      expectedVersion?: number;
-    };
+    const body = CompleteTaskClosureInputSchema.parse(req.body);
     const task = completeTaskClosure({
       taskId: id,
       closureSummary: body.closureSummary,
@@ -1068,7 +1054,7 @@ export async function registerRoutes(app: FastifyInstance) {
       actorType: 'user',
       idempotencyKey: (req.headers['idempotency-key'] as string) || `cls_${ulid()}`,
     });
-    return { data: task };
+    return TaskResponseSchema.parse({ data: task });
   });
 
   app.get('/api/v1/vault/file', async (req, reply) => {
