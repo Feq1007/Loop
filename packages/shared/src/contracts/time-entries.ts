@@ -36,3 +36,5 @@ export const CreateTimeEntryInputSchema = z.object({
 
 export const TimeEntryResponseSchema = ApiDataSchema(TimeEntryViewSchema);
 export const TimeEntryListResponseSchema = ApiDataSchema(z.array(TimeEntryViewSchema));
+
+export type CreateTimeEntryInput = z.infer<typeof CreateTimeEntryInputSchema>;

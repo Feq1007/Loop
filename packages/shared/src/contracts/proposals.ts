@@ -101,3 +101,5 @@ export const ProposalRejectResponseSchema = ApiDataSchema(
     })
     .strict()
 );
+
+export type ProposalDecisionInput = z.infer<typeof ProposalDecisionInputSchema>;

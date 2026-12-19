@@ -58,6 +58,10 @@
   --c-review: #e64980;
   --c-memory: #15aabf;
 
+  /* 彩色底上的文字与遮罩使用的中性色（Phase 3 从 demo 页面样式迁入） */
+  --on-color: #ffffff;
+  --mask-ink: #000000;
+
   --sidebar-w: 248px;
   --topbar-h: 64px;
   --danmaku-h: 72px;

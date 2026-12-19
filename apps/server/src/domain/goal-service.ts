@@ -187,6 +187,64 @@ export function createGoal(input: {
   return getGoalDetail(goalId)!;
 }
 
+export function updateGoal(input: {
+  goalId: string;
+  title?: string;
+  description?: string | null;
+  priority?: number;
+  startDate?: string | null;
+  targetDate?: string | null;
+  expectedVersion?: number;
+}) {
+  const goal = db.select().from(goals).where(eq(goals.id, input.goalId)).get();
+  if (!goal) throw new Error(`GOAL_NOT_FOUND: ${input.goalId}`);
+  if (
+    input.expectedVersion !== undefined &&
+    input.expectedVersion !== null &&
+    goal.version !== input.expectedVersion
+  ) {
+    throw new Error(`GOAL_STALE_VERSION: expected ${input.expectedVersion}, actual ${goal.version}`);
+  }
+
+  const ts = nowIso();
+  const nextVersion = goal.version + 1;
+  const updated = db.transaction((tx) => {
+    tx.update(goals)
+      .set({
+        title: input.title ?? goal.title,
+        description: input.description !== undefined ? input.description : goal.description,
+        priority: input.priority ?? goal.priority,
+        startDate: input.startDate !== undefined ? input.startDate : goal.startDate,
+        targetDate: input.targetDate !== undefined ? input.targetDate : goal.targetDate,
+        version: nextVersion,
+        updatedAt: ts,
+      })
+      .where(eq(goals.id, goal.id))
+      .run();
+
+    appendDomainEventTx(tx, {
+      aggregateType: 'goal',
+      aggregateId: goal.id,
+      aggregateVersion: nextVersion,
+      eventType: 'goal.updated',
+      actorType: 'user',
+      actorId: 'user',
+      payload: {
+        goalId: goal.id,
+        title: input.title ?? goal.title,
+        changedFields: Object.keys(input).filter(
+          (key) => !['goalId', 'expectedVersion'].includes(key) && input[key as keyof typeof input] !== undefined
+        ),
+      },
+    });
+
+    return tx.select().from(goals).where(eq(goals.id, goal.id)).get()!;
+  });
+
+  broadcastSse('goal.updated', { goal: updated });
+  return getGoalDetail(goal.id)!;
+}
+
 export function linkTaskToGoal(input: {
   goalId: string;
   taskId: string;

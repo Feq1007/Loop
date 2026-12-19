@@ -1,19 +1,88 @@
 import {
+  AddTaskDependencyInputSchema,
   CalendarWindowResponseSchema,
+  CommitScheduleInputSchema,
+  CompleteTaskClosureInputSchema,
+  ConfirmIdeaInputSchema,
+  ConfirmIdeaResponseSchema,
+  ConfirmMemoryInputSchema,
   CoreHealthSchema,
+  CorrectMemoryInputSchema,
+  CreateGoalInputSchema,
   CreateIdeaTaskInputSchema,
+  CreateScheduleProposalInputSchema,
+  CreateSessionInputSchema,
+  CreateTaskInputSchema,
+  CreateTimeEntryInputSchema,
+  DeleteMemoryResponseSchema,
+  GoalDetailResponseSchema,
   GoalListResponseSchema,
   KnowledgeSearchResponseSchema,
+  LinkTaskToGoalInputSchema,
+  LinkTaskToGoalResponseSchema,
   MemoryListResponseSchema,
+  MemoryResponseSchema,
+  ParseJobDetailResponseSchema,
+  ParseJobListResponseSchema,
+  PlanVersionListResponseSchema,
   PluginListResponseSchema,
+  ProposalApproveResponseSchema,
+  ProposalDecisionInputSchema,
+  ProposalDetailResponseSchema,
   ProposalListResponseSchema,
+  ProposalRejectResponseSchema,
+  ProposeCandidateMemoryInputSchema,
+  ProposeCandidateMemoryResponseSchema,
+  PromoteSessionInputSchema,
+  ReviewGenerateInputSchema,
+  ReviewGenerateResponseSchema,
   ReviewMetricsResponseSchema,
+  ScheduleCommitResponseSchema,
+  ScheduleProposalResponseSchema,
+  SendMessageInputSchema,
+  SessionAttachmentResponseSchema,
+  SessionChatResponseSchema,
+  SessionDetailResponseSchema,
   SessionHistoryListResponseSchema,
+  SessionListResponseSchema,
+  SessionPromoteResponseSchema,
+  SessionResponseSchema,
+  SessionSpaceResponseSchema,
+  TaskDetailResponseSchema,
+  TaskDependencyListResponseSchema,
   TaskListResponseSchema,
   TaskResponseSchema,
   TimeEntryListResponseSchema,
+  TimeEntryResponseSchema,
+  TypedTaskClosureInputSchema,
+  TypedTaskClosureResponseSchema,
+  UpdateGoalInputSchema,
+  UpdateTaskInputSchema,
+  UploadSessionAttachmentInputSchema,
 } from '@workplatform/shared';
-import type { CreateIdeaTaskInput } from '@workplatform/shared';
+import type {
+  AddTaskDependencyInput,
+  CommitScheduleInput,
+  CompleteTaskClosureInput,
+  ConfirmIdeaInput,
+  ConfirmMemoryInput,
+  CorrectMemoryInput,
+  CreateGoalInput,
+  CreateIdeaTaskInput,
+  CreateScheduleProposalInput,
+  CreateSessionInput,
+  CreateTaskInput,
+  CreateTimeEntryInput,
+  LinkTaskToGoalInput,
+  PromoteSessionInput,
+  ProposalDecisionInput,
+  ProposeCandidateMemoryInput,
+  SendMessageInput,
+  TypedTaskClosureInput,
+  UpdateGoalInput,
+  UpdateTaskInput,
+  UploadSessionAttachmentInput,
+} from '@workplatform/shared';
 import { useUiStore } from '../stores/ui-store';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -25,7 +94,7 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
-function createIdempotencyKey(prefix = 'web'): string {
+export function createIdempotencyKey(prefix = 'web'): string {
   const random =
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID()
@@ -123,18 +192,149 @@ export const api = {
     );
   },
 
+  getProposal: (id: string) =>
+    requestData(`/api/v1/proposals/${encodeURIComponent(id)}`, (raw) =>
+      ProposalDetailResponseSchema.parse(raw)
+    ),
+
+  approveProposal: (id: string, input: ProposalDecisionInput = {}) =>
+    requestData(
+      `/api/v1/proposals/${encodeURIComponent(id)}/approve`,
+      (raw) => ProposalApproveResponseSchema.parse(raw),
+      { method: 'POST', body: ProposalDecisionInputSchema.parse(input) }
+    ),
+
+  rejectProposal: (id: string, input: ProposalDecisionInput = {}) =>
+    requestData(
+      `/api/v1/proposals/${encodeURIComponent(id)}/reject`,
+      (raw) => ProposalRejectResponseSchema.parse(raw),
+      { method: 'POST', body: ProposalDecisionInputSchema.parse(input) }
+    ),
+
   listTasks: () =>
     requestData('/api/v1/tasks', (raw) => TaskListResponseSchema.parse(raw)),
+
+  getTask: (id: string) =>
+    requestData(`/api/v1/tasks/${encodeURIComponent(id)}`, (raw) =>
+      TaskDetailResponseSchema.parse(raw)
+    ),
+
+  createTask: (input: CreateTaskInput) =>
+    requestData('/api/v1/tasks', (raw) => TaskResponseSchema.parse(raw), {
+      method: 'POST',
+      body: CreateTaskInputSchema.parse(input),
+    }),
+
+  updateTask: (id: string, input: UpdateTaskInput) =>
+    requestData(`/api/v1/tasks/${encodeURIComponent(id)}`, (raw) => TaskResponseSchema.parse(raw), {
+      method: 'PATCH',
+      body: UpdateTaskInputSchema.parse(input),
+    }),
+
+  submitClosureProof: (id: string, input: TypedTaskClosureInput) =>
+    requestData(
+      `/api/v1/tasks/${encodeURIComponent(id)}/closure-proof`,
+      (raw) => TypedTaskClosureResponseSchema.parse(raw),
+      { method: 'POST', body: TypedTaskClosureInputSchema.parse(input) }
+    ),
+
+  completeTaskClosure: (id: string, input: CompleteTaskClosureInput) =>
+    requestData(
+      `/api/v1/tasks/${encodeURIComponent(id)}/closure`,
+      (raw) => TaskResponseSchema.parse(raw),
+      { method: 'POST', body: CompleteTaskClosureInputSchema.parse(input) }
+    ),
+
+  listDependencies: () =>
+    requestData('/api/v1/dependencies', (raw) => TaskDependencyListResponseSchema.parse(raw)),
+
+  addTaskDependency: (id: string, input: AddTaskDependencyInput) =>
+    requestData(
+      `/api/v1/tasks/${encodeURIComponent(id)}/dependencies`,
+      (raw) => TaskDependencyListResponseSchema.parse(raw),
+      { method: 'POST', body: AddTaskDependencyInputSchema.parse(input) }
+    ),
 
   listGoals: () =>
     requestData('/api/v1/goals', (raw) => GoalListResponseSchema.parse(raw)),
 
-  listMemories: (query: string) => {
+  getGoal: (id: string) =>
+    requestData(`/api/v1/goals/${encodeURIComponent(id)}`, (raw) =>
+      GoalDetailResponseSchema.parse(raw)
+    ),
+
+  createGoal: (input: CreateGoalInput) =>
+    requestData('/api/v1/goals', (raw) => GoalDetailResponseSchema.parse(raw), {
+      method: 'POST',
+      body: CreateGoalInputSchema.parse(input),
+    }),
+
+  updateGoal: (id: string, input: UpdateGoalInput) =>
+    requestData(`/api/v1/goals/${encodeURIComponent(id)}`, (raw) => GoalDetailResponseSchema.parse(raw), {
+      method: 'PATCH',
+      body: UpdateGoalInputSchema.parse(input),
+    }),
+
+  linkTaskToGoal: (goalId: string, input: LinkTaskToGoalInput) =>
+    requestData(
+      `/api/v1/goals/${encodeURIComponent(goalId)}/tasks`,
+      (raw) => LinkTaskToGoalResponseSchema.parse(raw),
+      { method: 'POST', body: LinkTaskToGoalInputSchema.parse(input) }
+    ),
+
+  proposeSchedule: (input: CreateScheduleProposalInput = {}) =>
+    requestData('/api/v1/schedule/propose', (raw) => ScheduleProposalResponseSchema.parse(raw), {
+      method: 'POST',
+      body: CreateScheduleProposalInputSchema.parse(input),
+    }),
+
+  commitSchedule: (input: CommitScheduleInput) =>
+    requestData('/api/v1/schedule/commit', (raw) => ScheduleCommitResponseSchema.parse(raw), {
+      method: 'POST',
+      body: CommitScheduleInputSchema.parse(input),
+    }),
+
+  listPlanVersions: () =>
+    requestData('/api/v1/plans/versions', (raw) => PlanVersionListResponseSchema.parse(raw)),
+
+  listMemories: (
+    query: string,
+    options: { scope?: string; confirmedOnly?: boolean; includeSuperseded?: boolean } = {}
+  ) => {
     const params = new URLSearchParams({ query });
+    if (options.scope) params.set('scope', options.scope);
+    if (options.confirmedOnly) params.set('confirmedOnly', 'true');
+    if (options.includeSuperseded) params.set('includeSuperseded', 'true');
     return requestData(`/api/v1/memories?${params.toString()}`, (raw) =>
       MemoryListResponseSchema.parse(raw)
     );
   },
+
+  proposeMemoryCandidate: (input: ProposeCandidateMemoryInput) =>
+    requestData('/api/v1/memories/candidates', (raw) => ProposeCandidateMemoryResponseSchema.parse(raw), {
+      method: 'POST',
+      body: ProposeCandidateMemoryInputSchema.parse(input),
+    }),
+
+  confirmMemory: (id: string, input: ConfirmMemoryInput) =>
+    requestData(
+      `/api/v1/memories/${encodeURIComponent(id)}/confirm`,
+      (raw) => MemoryResponseSchema.parse(raw),
+      { method: 'POST', body: ConfirmMemoryInputSchema.parse(input) }
+    ),
+
+  correctMemory: (id: string, input: CorrectMemoryInput) =>
+    requestData(
+      `/api/v1/memories/${encodeURIComponent(id)}/correct`,
+      (raw) => MemoryResponseSchema.parse(raw),
+      { method: 'POST', body: CorrectMemoryInputSchema.parse(input) }
+    ),
+
+  deleteMemory: (id: string) =>
+    requestData(`/api/v1/memories/${encodeURIComponent(id)}`, (raw) =>
+      DeleteMemoryResponseSchema.parse(raw),
+      { method: 'DELETE' }
+    ),
 
   searchSessions: (query: string, limit = 10) => {
     const params = new URLSearchParams({ q: query, limit: String(limit) });
@@ -142,6 +342,75 @@ export const api = {
       SessionHistoryListResponseSchema.parse(raw)
     );
   },
+
+  listSessions: () =>
+    requestData('/api/v1/sessions', (raw) => SessionListResponseSchema.parse(raw)),
+
+  listSessionHistory: (limit = 50) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    return requestData(`/api/v1/sessions/history?${params.toString()}`, (raw) =>
+      SessionHistoryListResponseSchema.parse(raw)
+    );
+  },
+
+  createSession: (input: CreateSessionInput = {}) =>
+    requestData('/api/v1/sessions', (raw) => SessionResponseSchema.parse(raw), {
+      method: 'POST',
+      body: CreateSessionInputSchema.parse(input),
+    }),
+
+  getSession: (id: string) =>
+    requestData(`/api/v1/sessions/${encodeURIComponent(id)}`, (raw) =>
+      SessionDetailResponseSchema.parse(raw)
+    ),
+
+  sendMessage: (id: string, input: SendMessageInput) =>
+    requestData(
+      `/api/v1/sessions/${encodeURIComponent(id)}/messages`,
+      (raw) => SessionChatResponseSchema.parse(raw),
+      { method: 'POST', body: SendMessageInputSchema.parse(input) }
+    ),
+
+  uploadSessionAttachment: (id: string, input: UploadSessionAttachmentInput) =>
+    requestData(
+      `/api/v1/sessions/${encodeURIComponent(id)}/attachments`,
+      (raw) => SessionAttachmentResponseSchema.parse(raw),
+      { method: 'POST', body: UploadSessionAttachmentInputSchema.parse(input) }
+    ),
+
+  getSessionSpace: (id: string) =>
+    requestData(`/api/v1/sessions/${encodeURIComponent(id)}/space`, (raw) =>
+      SessionSpaceResponseSchema.parse(raw)
+    ),
+
+  confirmSessionIdea: (id: string, input: ConfirmIdeaInput = {}) =>
+    requestData(
+      `/api/v1/sessions/${encodeURIComponent(id)}/confirm-idea`,
+      (raw) => ConfirmIdeaResponseSchema.parse(raw),
+      { method: 'POST', body: ConfirmIdeaInputSchema.parse(input) }
+    ),
+
+  promoteSession: (id: string, input: PromoteSessionInput) =>
+    requestData(
+      `/api/v1/sessions/${encodeURIComponent(id)}/promote`,
+      (raw) => SessionPromoteResponseSchema.parse(raw),
+      { method: 'POST', body: PromoteSessionInputSchema.parse(input) }
+    ),
+
+  listParseJobs: (options: { sessionId?: string; taskId?: string; status?: string; limit?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (options.sessionId) params.set('sessionId', options.sessionId);
+    if (options.taskId) params.set('taskId', options.taskId);
+    if (options.status) params.set('status', options.status);
+    if (options.limit) params.set('limit', String(options.limit));
+    const suffix = params.size > 0 ? `?${params.toString()}` : '';
+    return requestData(`/api/v1/parse-jobs${suffix}`, (raw) => ParseJobListResponseSchema.parse(raw));
+  },
+
+  getParseJob: (id: string) =>
+    requestData(`/api/v1/parse-jobs/${encodeURIComponent(id)}`, (raw) =>
+      ParseJobDetailResponseSchema.parse(raw)
+    ),
 
   searchKnowledge: (query: string) => {
     const params = new URLSearchParams({ q: query });
@@ -156,6 +425,12 @@ export const api = {
       TimeEntryListResponseSchema.parse(raw)
     );
   },
+
+  createTimeEntry: (input: CreateTimeEntryInput) =>
+    requestData('/api/v1/time-entries', (raw) => TimeEntryResponseSchema.parse(raw), {
+      method: 'POST',
+      body: CreateTimeEntryInputSchema.parse(input),
+    }),
 
   getCalendarWindow: (start?: string, end?: string) => {
     const params = new URLSearchParams();
@@ -176,6 +451,12 @@ export const api = {
       ReviewMetricsResponseSchema.parse(raw)
     );
   },
+
+  generateReview: (window: { startDate?: string; endDate?: string } = {}) =>
+    requestData('/api/v1/review/generate', (raw) => ReviewGenerateResponseSchema.parse(raw), {
+      method: 'POST',
+      body: ReviewGenerateInputSchema.parse(window),
+    }),
 
   createIdeaTask: (input: CreateIdeaTaskInput) => {
     const body = CreateIdeaTaskInputSchema.parse(input);

@@ -87,11 +87,15 @@ export async function startAgentRun(input: StartAgentRunInput) {
 
   if (!input.registerOnly) {
     void dispatchRunToWorker(created).catch((err) => {
-      updateAgentRunStatus({
-        runId: created.id,
-        status: 'failed',
-        errorMessage: `Python AI Worker 派发失败: ${(err as Error).message}`,
-      });
+      try {
+        updateAgentRunStatus({
+          runId: created.id,
+          status: 'failed',
+          errorMessage: `Python AI Worker 派发失败: ${(err as Error).message}`,
+        });
+      } catch {
+        // 数据库/进程已关闭时忽略派发失败的异步回写，避免未处理拒绝。
+      }
     });
   }
 

@@ -1,0 +1,46 @@
+/* Phase 3 Hub 页面通用补充：demo 里由 JS 驱动的激活态样式，用纯 CSS 近似还原。 */
+.seg button.is-active {
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.hub-page .tab.is-active::after,
+.page[data-page="review"] .tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.hub-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--surface-3);
+  color: var(--ink-2);
+}
+
+.hub-inline-note {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+}
+
+.hub-error-line {
+  margin: 0 0 var(--s-3);
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--err-soft);
+  color: var(--err);
+  font-size: var(--t-xs);
+}

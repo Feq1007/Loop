@@ -118,3 +118,16 @@ export const LinkTaskToGoalResponseSchema = ApiDataSchema(
     })
     .strict()
 );
+
+export const UpdateGoalInputSchema = z.object({
+  title: z.string().trim().min(1).optional(),
+  description: z.string().nullable().optional(),
+  priority: z.number().int().min(1).max(5).optional(),
+  startDate: z.string().nullable().optional(),
+  targetDate: z.string().nullable().optional(),
+  expectedVersion: z.number().int().min(1).optional(),
+});
+
+export type UpdateGoalInput = z.infer<typeof UpdateGoalInputSchema>;
+export type CreateGoalInput = z.infer<typeof CreateGoalInputSchema>;
+export type LinkTaskToGoalInput = z.infer<typeof LinkTaskToGoalInputSchema>;

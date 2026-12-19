@@ -64,7 +64,7 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
           type="button"
           className="loop-action loop-action--primary loop-action--quick"
           onClick={() => setQuickCaptureOpen(true)}
-          title="快速记录（N）"
+          title="快速记录（Alt+N）"
         >
           <Plus size={16} aria-hidden="true" />
           <span className="loop-action__label">快速记录</span>

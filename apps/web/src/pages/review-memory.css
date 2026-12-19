@@ -1,0 +1,231 @@
+/* Review & Memory 页补充样式：只用 design tokens，不写硬编码色值。 */
+
+.review-empty {
+  padding: var(--s-5);
+  text-align: center;
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+}
+
+.review-empty .btn {
+  margin-left: 8px;
+}
+
+.review-error-block {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-lg);
+  border: 1px solid color-mix(in srgb, var(--err) 35%, transparent);
+  background: color-mix(in srgb, var(--err) 6%, var(--surface));
+}
+
+.review-error-block > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.review-error-block > svg {
+  flex: none;
+  color: var(--err);
+}
+
+.review-error-block b {
+  display: block;
+  font-size: var(--t-sm);
+  color: var(--err);
+}
+
+.review-error-block p {
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+
+.review-error {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 10px 14px;
+  margin-bottom: var(--s-4);
+  border-radius: var(--r-md);
+  border: 1px solid color-mix(in srgb, var(--err) 32%, transparent);
+  background: var(--err-soft);
+  color: var(--err);
+  font-size: var(--t-sm);
+}
+
+.review-error > svg {
+  flex: none;
+}
+
+.review-error > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.review-chart-meta {
+  margin-top: var(--s-3);
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.review-generated {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.review-narrative {
+  padding: var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.review-memory-candidate {
+  padding: var(--s-4);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--c-memory) 7%, var(--surface));
+  border: 1px dashed color-mix(in srgb, var(--c-memory) 35%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review-memory-candidate__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.review-memory-candidate__head b {
+  font-size: var(--t-sm);
+}
+
+.review-memory-candidate p {
+  font-size: var(--t-sm);
+  color: var(--ink);
+  line-height: 1.55;
+}
+
+.review-memory-candidate small {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+
+.review-memory-candidate .btn {
+  align-self: flex-start;
+}
+
+.review-closure-summary,
+.review-closure-meta {
+  display: block;
+}
+
+.review-closure-meta {
+  margin-top: 2px;
+}
+
+.mem-inbox-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.mem-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mem-edit textarea {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--t-sm);
+  line-height: 1.55;
+  outline: 0;
+}
+
+.mem-edit textarea:focus {
+  border-color: var(--c-memory);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-memory) 14%, transparent);
+}
+
+.mem-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mem-card-actions,
+.mem-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mem-card-actions .btn,
+.mem-row-actions .btn {
+  --h: 28px;
+  padding: 0 10px;
+}
+
+.mem-row.is-editing {
+  grid-template-columns: 54px minmax(0, 1fr);
+  align-items: start;
+}
+
+.mem-row.is-editing .mem-edit {
+  grid-column: 2;
+}
+
+/* 触屏没有 hover：直接把卡片来源 / 操作区常显，保证纠正与删除可达。 */
+@media (hover: none) {
+  .mem-card-reveal {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 780px) {
+  .review-error-block {
+    flex-wrap: wrap;
+  }
+
+  .mem-inbox-tools {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+
+  .mem-row {
+    grid-template-columns: 54px minmax(0, 1fr);
+  }
+
+  .mem-row .mem-row-src,
+  .mem-row .mem-row-ts,
+  .mem-row .mem-row-actions {
+    grid-column: 2;
+  }
+}

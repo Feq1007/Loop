@@ -265,3 +265,9 @@ export const ArtifactResponseSchema = ApiDataSchema(ArtifactSchema);
 export const TaskListResponseSchema = ApiDataSchema(z.array(TaskSchema));
 export const TaskDetailResponseSchema = ApiDataSchema(TaskDetailSchema);
 export const TaskDependencyListResponseSchema = ApiDataSchema(z.array(TaskDependencySchema));
+
+export type CreateTaskInput = z.infer<typeof CreateTaskInputSchema>;
+export type UpdateTaskInput = z.infer<typeof UpdateTaskInputSchema>;
+export type CompleteTaskClosureInput = z.infer<typeof CompleteTaskClosureInputSchema>;
+export type TypedTaskClosureInput = z.infer<typeof TypedTaskClosureInputSchema>;
+export type AddTaskDependencyInput = z.infer<typeof AddTaskDependencyInputSchema>;

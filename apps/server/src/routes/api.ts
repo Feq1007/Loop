@@ -58,6 +58,7 @@ import {
   KnowledgeSearchResponseSchema,
   KnowledgeSourceResponseSchema,
   LinkTaskToGoalInputSchema,
+  UpdateGoalInputSchema,
   LinkTaskToGoalResponseSchema,
   MemoryListResponseSchema,
   McpResourceResponseSchema,
@@ -212,6 +213,7 @@ import {
   getGoalDetail,
   createGoal,
   linkTaskToGoal,
+  updateGoal,
   addTaskDependency,
   listAllDependencies,
 } from '../domain/goal-service.js';
@@ -285,6 +287,7 @@ import {
   rejectProposal,
 } from '../ai-control/proposals/proposal-service.js';
 import { sseBus, broadcastSse } from '../domain/events.js';
+import { streamSessionChatTurn, wantsEventStream } from './session-chat-stream.js';
 import { CATEGORY_MAP, config, isInsideDir, workerRequestHeaders } from '../config.js';
 import { resolveMcpAuth } from '../http-auth.js';
 
@@ -409,6 +412,26 @@ export async function registerRoutes(app: FastifyInstance) {
       idempotencyKey: (req.headers['idempotency-key'] as string) || `gol_${ulid()}`,
     });
     return GoalDetailResponseSchema.parse({ data: detail });
+  });
+
+  app.patch('/api/v1/goals/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = UpdateGoalInputSchema.parse(req.body ?? {});
+    try {
+      return GoalDetailResponseSchema.parse({
+        data: updateGoal({
+          goalId: id,
+          title: body.title,
+          description: body.description,
+          priority: body.priority,
+          startDate: body.startDate,
+          targetDate: body.targetDate,
+          expectedVersion: body.expectedVersion,
+        }),
+      });
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
   });
 
   app.post('/api/v1/goals/:id/tasks', async (req) => {
@@ -800,8 +823,8 @@ export async function registerRoutes(app: FastifyInstance) {
   app.post('/api/v1/sessions/:id/messages', async (req, reply) => {
     const { id } = req.params as { id: string };
     const body = SendMessageInputSchema.parse(req.body ?? {});
-    try {
-      const out = await handleUserChatTurn({
+    const turn = () =>
+      handleUserChatTurn({
         sessionId: id,
         content: body.content,
         forceDeep: body.forceDeep,
@@ -809,6 +832,12 @@ export async function registerRoutes(app: FastifyInstance) {
         teamId: body.teamId,
         attachments: body.attachments,
       });
+    if (wantsEventStream(req.headers.accept)) {
+      await streamSessionChatTurn(reply, { sessionId: id, turn });
+      return;
+    }
+    try {
+      const out = await turn();
       return SessionChatResponseSchema.parse({ data: out });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });

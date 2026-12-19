@@ -149,6 +149,15 @@ function uniqueTasks(tasks: Task[]): Task[] {
   return [...map.values()];
 }
 
+function formatTimerClock(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainder = seconds % 60;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return hours > 0 ? `${pad(hours)}:${pad(minutes)}:${pad(remainder)}` : `${pad(minutes)}:${pad(remainder)}`;
+}
+
 function minutesDuration(minutes: number | null | undefined): string {
   return minutes && minutes > 0 ? formatDuration(minutes * 60) : '未估时';
 }
@@ -632,6 +641,10 @@ export function TodayPage() {
   const [submitting, setSubmitting] = useState(false);
   const [taskFilter, setTaskFilter] = useState<'all' | 'todo' | 'doing'>('all');
   const [previewProposal, setPreviewProposal] = useState<Proposal | null>(null);
+  const [timerTaskId, setTimerTaskId] = useState<string | null>(null);
+  const [timerStartedAt, setTimerStartedAt] = useState<number | null>(null);
+  const [timerNow, setTimerNow] = useState(() => Date.now());
+  const [timerBusy, setTimerBusy] = useState(false);
   const [systemReduced, setSystemReduced] = useState(() => prefersReducedMotion());
   const todayStart = useMemo(() => startOfLocalDay(), []);
   const todayEnd = useMemo(() => endOfLocalDay(), []);
@@ -818,6 +831,73 @@ export function TodayPage() {
             ? `今天没有排定的待办，有 ${proposals.length} 条提案等待你决策。`
             : '今天还没有排定的工作。可以先记下一个闪念，或从「探索与设计」开始。';
 
+  const timerTask = timerTaskId ? tasks.find((task) => task.id === timerTaskId) ?? null : null;
+  const timerElapsedSecs = timerStartedAt ? Math.max(0, Math.floor((timerNow - timerStartedAt) / 1000)) : 0;
+
+  useEffect(() => {
+    if (!timerStartedAt) return;
+    setTimerNow(Date.now());
+    const interval = window.setInterval(() => setTimerNow(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [timerStartedAt]);
+
+  const startTimer = async (task: Task) => {
+    if (timerTaskId) return;
+    setTimerTaskId(task.id);
+    setTimerStartedAt(Date.now());
+    setTimerNow(Date.now());
+    if (task.status === 'todo' || task.status === 'inbox') {
+      try {
+        await api.updateTask(task.id, { status: 'doing' });
+        await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      } catch (error) {
+        pushToast({
+          title: '计时已开始，但任务状态未更新',
+          body: readErrorMessage(error),
+          tone: 'err',
+        });
+      }
+    }
+  };
+
+  const stopTimer = async (save: boolean) => {
+    if (!timerTaskId || !timerStartedAt || timerBusy) return;
+    const endedAt = new Date();
+    const durationSecs = Math.max(1, Math.round((endedAt.getTime() - timerStartedAt) / 1000));
+    setTimerBusy(true);
+    try {
+      if (save) {
+        await api.createTimeEntry({
+          taskId: timerTaskId,
+          title: timerTask?.title,
+          source: 'timer',
+          startedAt: new Date(timerStartedAt).toISOString(),
+          endedAt: endedAt.toISOString(),
+          durationSecs,
+          note: '今日页专注计时',
+        });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['time-entries'] }),
+          queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+          queryClient.invalidateQueries({ queryKey: ['review-metrics'] }),
+          queryClient.invalidateQueries({ queryKey: ['global-search'] }),
+        ]);
+        pushToast({
+          title: '专注时长已记录',
+          body: `${timerTask?.title ?? '专注任务'} · ${formatDuration(durationSecs)}`,
+          tone: 'ok',
+        });
+      }
+    } catch (error) {
+      pushToast({ title: '保存专注时长失败', body: readErrorMessage(error), tone: 'err' });
+      setTimerBusy(false);
+      return;
+    }
+    setTimerBusy(false);
+    setTimerTaskId(null);
+    setTimerStartedAt(null);
+  };
+
   const submitComposer = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = composer.trim();
@@ -986,6 +1066,35 @@ export function TodayPage() {
         onPreview={setPreviewProposal}
       />
 
+      {timerTaskId && timerStartedAt ? (
+        <div className="focus-timer-bar" role="status" aria-live="polite">
+          <span className="ft-live">
+            <span className="pulse-dot" aria-hidden="true" />
+            正在专注计时
+          </span>
+          <span className="ft-title">{timerTask?.title ?? '专注任务'}</span>
+          <span className="ft-clock">{formatTimerClock(timerElapsedSecs)}</span>
+          <div className="ft-acts">
+            <button
+              type="button"
+              className="btn btn-primary sm"
+              disabled={timerBusy}
+              onClick={() => void stopTimer(true)}
+            >
+              <span className="btn-label">{timerBusy ? '记录中…' : '暂停并记录时长'}</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost sm"
+              disabled={timerBusy}
+              onClick={() => void stopTimer(false)}
+            >
+              <span className="btn-label">取消计时</span>
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="loop-home-today-grid">
         <section className="loop-block loop-today-tasks" aria-labelledby="today-tasks-title">
           <header className="loop-block__head loop-today-tasks__head">
@@ -1110,6 +1219,21 @@ export function TodayPage() {
                       <span className="loop-today-priority">P{task.priority}</span>
                     </div>
                   </div>
+                  {timerTaskId === task.id ? <span className="pill warn">专注中</span> : null}
+                  {isOpenTask(task) ? (
+                    <button
+                      type="button"
+                      className="timer-btn"
+                      disabled={timerBusy || (Boolean(timerTaskId) && timerTaskId !== task.id)}
+                      onClick={() => {
+                        if (timerTaskId === task.id) void stopTimer(true);
+                        else void startTimer(task);
+                      }}
+                      title={timerTaskId ? '已有正在进行的专注计时' : '开始专注计时'}
+                    >
+                      {timerTaskId === task.id ? '停止并记录' : '开始专注'}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="loop-today-go"

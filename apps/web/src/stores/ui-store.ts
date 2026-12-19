@@ -88,6 +88,8 @@ export interface UiState {
   authToken: string;
   sseConnected: boolean;
   location: AppLocation;
+  /** 快收集/搜索跳转到「探索与设计」时要选中的会话/课题 */
+  activeSessionId: string | null;
   paletteOpen: boolean;
   authDialogOpen: boolean;
   quickCaptureOpen: boolean;
@@ -103,6 +105,7 @@ export interface UiState {
   setSseConnected: (connected: boolean) => void;
   navigateHub: (route: HubRoute) => void;
   navigateSpace: (spaceId: string) => void;
+  setActiveSessionId: (sessionId: string | null) => void;
   syncLocation: () => void;
   setPaletteOpen: (open: boolean) => void;
   togglePalette: () => void;
@@ -125,6 +128,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   authToken: loadToken(),
   sseConnected: false,
   location: initialLocation(),
+  activeSessionId: null,
   paletteOpen: false,
   authDialogOpen: false,
   quickCaptureOpen: false,
@@ -180,6 +184,8 @@ export const useUiStore = create<UiState>((set, get) => ({
     }
     set({ location: next, paletteOpen: false });
   },
+
+  setActiveSessionId: (sessionId) => set({ activeSessionId: sessionId }),
 
   syncLocation: () => {
     if (typeof window === 'undefined') return;

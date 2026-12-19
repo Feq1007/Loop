@@ -1282,3 +1282,188 @@ html.loop-idle .loop-side-cycle__steps i.is-now {
     animation: none;
   }
 }
+
+/* Phase 3 Hub 业务页使用 demo 的外层 .page 自带内边距与最大宽度，AppShell 包装层不再叠加 */
+.loop-page.loop-page--full {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Phase 3 副驾驶：真实统一 Runtime 流式会话 + 待决策提案审批 */
+.loop-copilot__body:has(.copilot-chat) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.copilot-chat {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.copilot-chat__scroll {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--s-3);
+  overflow-y: auto;
+  padding: var(--s-4);
+}
+
+.copilot-chat__hint {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  line-height: 1.55;
+}
+
+.copilot-chat__empty {
+  margin: 0;
+  padding: var(--s-3);
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+
+.copilot-chat__proposals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.copilot-chat__section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+
+.copilot-chat__proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.copilot-chat__proposal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  font-size: var(--t-sm);
+}
+
+.copilot-chat__proposal p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+}
+
+.copilot-chat__proposal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+.copilot-chat__msg {
+  display: flex;
+  gap: var(--s-2);
+  max-width: 96%;
+}
+
+.copilot-chat__msg.is-user {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+
+.copilot-chat__av {
+  display: grid;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--c-explore), var(--c-research));
+  color: var(--on-color);
+}
+
+.copilot-chat__bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px 16px 16px 16px;
+  background: var(--surface-2);
+}
+
+.copilot-chat__msg.is-user .copilot-chat__bubble {
+  border-radius: 16px 16px 6px 16px;
+  border-color: transparent;
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.copilot-chat__bubble p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--t-sm);
+  line-height: 1.55;
+}
+
+.copilot-chat__bubble small {
+  color: var(--ink-3);
+  font-size: 10px;
+}
+
+.copilot-chat__msg.is-user .copilot-chat__bubble small {
+  color: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+
+.copilot-chat__step,
+.copilot-chat__typing {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  line-height: 1.45;
+}
+
+.copilot-chat__form {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border-top: 1px solid var(--line);
+}
+
+.copilot-chat__form input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  outline: 0;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--t-sm);
+}
+
+.copilot-chat__form input:focus {
+  border-color: var(--accent);
+}

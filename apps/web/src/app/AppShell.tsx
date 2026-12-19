@@ -11,9 +11,10 @@ import {
 } from '../design-system';
 import { TimeRecordsDialog } from '../components/TimeRecordsDialog';
 import { errorMessage, formatTodayFull } from '../lib/format';
+import { fileToBase64, MAX_ATTACHMENT_BYTES } from '../lib/files';
 import { AuthTokenDialog } from './AuthTokenDialog';
 import { CommandPalette } from './CommandPalette';
-import { CopilotBrief } from './CopilotBrief';
+import { CopilotChat } from './CopilotChat';
 import { PointerField } from './PointerField';
 import { PointerTrail } from './PointerTrail';
 import { Sidebar } from './Sidebar';
@@ -24,7 +25,12 @@ import {
   parseHash,
   type AppLocation,
 } from './routes';
-import { ModulePlaceholder } from '../pages/ModulePlaceholder';
+import { ExplorePage } from '../pages/ExplorePage';
+import { ExecutePage } from '../pages/ExecutePage';
+import { GoalsPage } from '../pages/GoalsPage';
+import { MemoryPage } from '../pages/MemoryPage';
+import { ReviewPage } from '../pages/ReviewPage';
+import { SchedulePage } from '../pages/SchedulePage';
 import { TodayPage } from '../pages/TodayPage';
 import { SpokePlaceholder } from '../pages/SpokePlaceholder';
 import { SystemStatusPage } from '../pages/SystemStatusPage';
@@ -35,6 +41,8 @@ import '../pages/shell-pages.css';
 const DIALOG_SELECTOR =
   '[role="dialog"], .loop-copilot, .loop-menu, .loop-toast-region, .loop-dialog-overlay';
 
+const FULL_PAGE_ROUTES = new Set(['explore', 'goals', 'schedule', 'execute', 'review', 'memory']);
+
 function renderPage(location: AppLocation) {
   if (location.kind !== 'hub') {
     return <SpokePlaceholder pluginId={location.spaceId} />;
@@ -43,12 +51,17 @@ function renderPage(location: AppLocation) {
     case 'today':
       return <TodayPage />;
     case 'explore':
+      return <ExplorePage />;
     case 'goals':
+      return <GoalsPage />;
     case 'schedule':
+      return <SchedulePage />;
     case 'execute':
+      return <ExecutePage />;
     case 'review':
+      return <ReviewPage />;
     case 'memory':
-      return <ModulePlaceholder route={location.route} />;
+      return <MemoryPage />;
     case 'system':
       return <SystemStatusPage />;
     default:
@@ -173,13 +186,6 @@ export function AppShell() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      const editable = Boolean(
-        target &&
-          (target.tagName === 'INPUT' ||
-            target.tagName === 'TEXTAREA' ||
-            target.tagName === 'SELECT' ||
-            target.isContentEditable)
-      );
       const modifier = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
 
@@ -198,13 +204,7 @@ export function AppShell() {
         return;
       }
       if (event.key === 'Escape') return;
-      if (
-        key === 'n' &&
-        !modifier &&
-        !event.altKey &&
-        !editable &&
-        !target?.closest(DIALOG_SELECTOR)
-      ) {
+      if (key === 'n' && event.altKey && !modifier && !target?.closest(DIALOG_SELECTOR)) {
         event.preventDefault();
         setQuickCaptureOpen(true);
       }
@@ -219,18 +219,50 @@ export function AppShell() {
 
   const submitQuickCapture = async (draft: QuickCaptureDraft) => {
     try {
-      await api.createIdeaTask({
-        title: draft.title,
-        goalNote: draft.note || undefined,
-        tags: draft.tags.length > 0 ? draft.tags : undefined,
+      const session = await api.createSession({ agentProfile: 'quick_capture' });
+      const attachments: Array<{
+        vaultPath: string;
+        fileName: string;
+        mimeType?: string;
+        sizeBytes?: number;
+      }> = [];
+      for (const file of draft.files) {
+        if (file.size > MAX_ATTACHMENT_BYTES) {
+          throw new Error(`附件过大（上限 20MB）：${file.name}`);
+        }
+        const base64Data = await fileToBase64(file);
+        const uploaded = await api.uploadSessionAttachment(session.id, {
+          fileName: file.name,
+          mimeType: file.type || undefined,
+          base64Data,
+        });
+        attachments.push({
+          vaultPath: uploaded.vaultPath,
+          fileName: uploaded.fileName,
+          mimeType: uploaded.mimeType,
+          sizeBytes: uploaded.sizeBytes,
+        });
+      }
+      const content = [draft.title, draft.note].filter(Boolean).join('\n');
+      const result = await api.sendMessage(session.id, {
+        content: content || '上传了新的资料，请解析并帮我梳理。',
+        attachments: attachments.length > 0 ? attachments : undefined,
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+        queryClient.invalidateQueries({ queryKey: ['sessions'] }),
+        queryClient.invalidateQueries({ queryKey: ['session-history'] }),
+        queryClient.invalidateQueries({ queryKey: ['parse-jobs'] }),
         queryClient.invalidateQueries({ queryKey: ['global-search'] }),
       ]);
+      useUiStore.getState().setActiveSessionId(session.id);
+      useUiStore.getState().navigateHub('explore');
       pushToast({
-        title: '闪念已记录',
-        body: '已进入「探索与设计」，稍后可以继续澄清或立项。',
+        title: '已记入探索与设计',
+        body:
+          result.mode === 'parse_task'
+            ? '已创建真实解析任务，解析完成后会在会话里通知你。'
+            : '已创建课题会话，可以继续流式对话或确认立项。',
         tone: 'ok',
       });
     } catch (error) {
@@ -263,7 +295,7 @@ export function AppShell() {
             key={`${location.spaceId}:${location.route}`}
             className={`loop-page loop-page-transition ${
               location.kind === 'hub' ? `route-${location.route}` : 'route-spoke'
-            }`}
+            } ${location.kind === 'hub' && FULL_PAGE_ROUTES.has(location.route) ? 'loop-page--full' : ''}`}
           >
             {renderPage(location)}
           </div>
@@ -282,7 +314,7 @@ export function AppShell() {
         onClose={() => setTimeRecordsOpen(false)}
       />
       <CopilotPanel open={copilotOpen} onClose={() => setCopilotOpen(false)}>
-        <CopilotBrief />
+        <CopilotChat />
       </CopilotPanel>
       <ToastRegion toasts={toasts} onDismiss={dismissToast} />
     </div>

@@ -1,0 +1,133 @@
+/* Phase 3 探索与设计页的少量补充样式（结构/配色沿用 demo 的 hub-pages.css + hub-intent.css） */
+.explore .tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.explore .bubble-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+
+.explore .bubble-meta {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.explore .explore-error {
+  margin: 0 var(--s-4) var(--s-2);
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--err-soft);
+  color: var(--err);
+  font-size: var(--t-xs);
+}
+
+.explore .explore-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 240px;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  font-size: var(--t-xs);
+}
+
+.explore .explore-attachment span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explore .explore-job {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.explore .explore-job__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: var(--t-xs);
+}
+
+.explore .explore-job__head b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.explore .explore-progress {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.explore .explore-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--c-explore);
+}
+
+.explore .explore-archive-form {
+  display: grid;
+  gap: 8px;
+}
+
+.explore .explore-archive-form input,
+.explore .explore-archive-form select,
+.explore .explore-archive-form textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--t-sm);
+}
+
+.explore .explore-archive-form textarea {
+  resize: vertical;
+  min-height: 64px;
+}
+
+.explore .explore-archive-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.explore .explore-parse-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid color-mix(in srgb, var(--c-explore) 28%, var(--line));
+  background: color-mix(in srgb, var(--c-explore) 8%, var(--surface));
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+
+.explore .explore-spacer {
+  flex: 1;
+}

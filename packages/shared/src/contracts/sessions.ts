@@ -83,6 +83,8 @@ export const CreateSessionInputSchema = z.object({
   agentProfile: z.string().optional(),
 });
 
+export type CreateSessionInput = z.infer<typeof CreateSessionInputSchema>;
+
 export const UploadSessionAttachmentInputSchema = z.object({
   fileName: z.string().min(1),
   mimeType: z.string().optional(),
@@ -139,6 +141,12 @@ export const SendMessageInputSchema = z.object({
   attachments: z.array(ChatAttachmentInputSchema).optional(),
 });
 
+export type SendMessageInput = z.infer<typeof SendMessageInputSchema>;
+export type ChatAttachmentInput = z.infer<typeof ChatAttachmentInputSchema>;
+export type UploadSessionAttachmentInput = z.infer<typeof UploadSessionAttachmentInputSchema>;
+export type ConfirmIdeaInput = z.infer<typeof ConfirmIdeaInputSchema>;
+export type PromoteSessionInput = z.infer<typeof PromoteSessionInputSchema>;
+
 export const SessionChatResultSchema = z
   .object({
     mode: z.enum(['fast_lane', 'deep_worker', 'parse_task', 'parse_task_status']),
@@ -157,3 +165,23 @@ export const SessionChatResultSchema = z
   .passthrough();
 
 export const SessionChatResponseSchema = ApiDataSchema(SessionChatResultSchema);
+
+/**
+ * `POST /api/v1/sessions/:id/messages` 在 `Accept: text/event-stream` 下的事件契约。
+ * - result：本轮会话结果（含 userMessage / mode / runId 等）；
+ * - delta：assistant 文本分片（拼接后等于最终 assistantMessage.content）；
+ * - step：统一 Runtime 运行步骤事件（deep_worker 模式）；
+ * - message：Runtime 异步写回的 assistant 消息；
+ * - done / error：流结束或失败。
+ */
+export const SessionChatStreamEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('result'), result: SessionChatResultSchema }).strict(),
+  z.object({ type: z.literal('delta'), text: z.string() }).strict(),
+  z.object({ type: z.literal('message'), message: MessageSchema }).strict(),
+  z.object({ type: z.literal('step'), event: z.record(z.string(), z.unknown()) }).strict(),
+  z.object({ type: z.literal('done') }).strict(),
+  z.object({ type: z.literal('error'), error: z.string() }).strict(),
+]);
+
+export type SessionChatStreamEvent = z.infer<typeof SessionChatStreamEventSchema>;
+export type SessionChatResult = z.infer<typeof SessionChatResultSchema>;

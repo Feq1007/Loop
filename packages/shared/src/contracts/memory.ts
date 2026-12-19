@@ -60,3 +60,7 @@ export const DeleteMemoryResponseSchema = ApiDataSchema(
     })
     .strict()
 );
+
+export type ProposeCandidateMemoryInput = z.infer<typeof ProposeCandidateMemoryInputSchema>;
+export type ConfirmMemoryInput = z.infer<typeof ConfirmMemoryInputSchema>;
+export type CorrectMemoryInput = z.infer<typeof CorrectMemoryInputSchema>;

@@ -11,6 +11,13 @@ import './design-system/base.css';
 import './design-system/motion.css';
 import './design-system/components.css';
 import './design-system/home.css';
+// Phase 3 Hub 页面设计基线：与最新 Loop demo 对齐的页面/组件样式（已清洗硬编码色值）。
+import './pages/hub-base.css';
+import './pages/hub-components.css';
+import './pages/hub-pages.css';
+import './pages/hub-intent.css';
+import './pages/hub-responsive.css';
+import './pages/hub-extra.css';
 import { applyAppearance, initialMotion, initialTheme } from './design-system';
 import { App } from './App';
 

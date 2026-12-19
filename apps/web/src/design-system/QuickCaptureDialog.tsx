@@ -5,6 +5,7 @@ export interface QuickCaptureDraft {
   title: string;
   note: string;
   tags: string[];
+  files: File[];
 }
 
 interface QuickCaptureDialogProps {
@@ -27,6 +28,7 @@ export function QuickCaptureDialog({ open, onClose, onSubmit }: QuickCaptureDial
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
   const [tags, setTags] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -35,6 +37,7 @@ export function QuickCaptureDialog({ open, onClose, onSubmit }: QuickCaptureDial
     setTitle('');
     setNote('');
     setTags('');
+    setFiles([]);
     setError(null);
     setSubmitting(false);
   }, [open]);
@@ -50,7 +53,7 @@ export function QuickCaptureDialog({ open, onClose, onSubmit }: QuickCaptureDial
     setSubmitting(true);
     setError(null);
     try {
-      await onSubmit({ title: trimmed, note: note.trim(), tags: parseTags(tags) });
+      await onSubmit({ title: trimmed, note: note.trim(), tags: parseTags(tags), files });
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '提交失败，请稍后重试');
@@ -64,7 +67,7 @@ export function QuickCaptureDialog({ open, onClose, onSubmit }: QuickCaptureDial
       open={open}
       onClose={onClose}
       title="快速记录"
-      description="先记下闪念，稍后在「探索与设计」里澄清、立项或转为任务。"
+      description="Alt+N 随时唤起的居中快收集：闪念、链接与文件都会进入「探索与设计」继续澄清、解析或立项。"
       size="md"
       dismissible={!submitting}
     >
@@ -78,7 +81,7 @@ export function QuickCaptureDialog({ open, onClose, onSubmit }: QuickCaptureDial
               setTitle(event.target.value);
               setError(null);
             }}
-            placeholder="一句话说清楚你要记什么"
+            placeholder="一句话说清楚你要记什么，也可以直接粘贴链接"
             maxLength={160}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
@@ -107,6 +110,27 @@ export function QuickCaptureDialog({ open, onClose, onSubmit }: QuickCaptureDial
             placeholder="用逗号或空格分隔"
           />
           <span className="loop-field__hint">例如：灵感 视频 待验证</span>
+        </label>
+
+        <label className="loop-field">
+          <span className="loop-field__label">附件（可选）</span>
+          <input
+            className="loop-input"
+            type="file"
+            multiple
+            onChange={(event) => {
+              setFiles(Array.from(event.target.files ?? []));
+              setError(null);
+            }}
+          />
+          <span className="loop-field__hint">
+            图片 / 文档 / 视频 / 音频会写入会话临时空间并创建真实解析任务。
+          </span>
+          {files.length > 0 ? (
+            <span className="loop-field__hint" aria-live="polite">
+              已选择：{files.map((file) => file.name).join('、')}
+            </span>
+          ) : null}
         </label>
 
         {error ? (

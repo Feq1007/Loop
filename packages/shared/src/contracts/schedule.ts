@@ -104,3 +104,6 @@ export const ScheduleCommitResponseSchema = ApiDataSchema(
 );
 export const PlanVersionListResponseSchema = ApiDataSchema(z.array(PlanVersionSchema));
 export const CalendarWindowResponseSchema = ApiDataSchema(z.array(ScheduleAllocationSchema));
+
+export type CreateScheduleProposalInput = z.infer<typeof CreateScheduleProposalInputSchema>;
+export type CommitScheduleInput = z.infer<typeof CommitScheduleInputSchema>;

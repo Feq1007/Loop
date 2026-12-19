@@ -784,9 +784,12 @@ export async function handleUserChatTurn(input: {
   }
 
   // 3) 无来源、无解析任务：保持原有 Fast Lane / 自动建 Idea / 升维行为
+  // Runtime 模式（forceDeep/agentId/teamId）不在对话开始时自动建 Idea：
+  // 立项必须通过显式 confirm-idea，避免每次 Agent 对话都污染收件箱。
   let taskId = detail.session.taskId;
   let createdIdea = null;
-  if (!taskId) {
+  const runtimeMode = Boolean(input.forceDeep || input.agentId || input.teamId);
+  if (!taskId && !runtimeMode) {
     const url = extractUrl(input.content);
     const title = input.content.replace(/https?:\/\/[^\s)]+/g, '').trim().slice(0, 32) || 'App 闪念灵感';
     createdIdea = createIdeaTask({
@@ -818,7 +821,7 @@ export async function handleUserChatTurn(input: {
     });
     const run = await startAgentRun({
       sessionId: input.sessionId,
-      taskId,
+      taskId: taskId || undefined,
       agentId: input.teamId ? undefined : chosenAgentId,
       teamId: input.teamId,
       prompt: input.content,
