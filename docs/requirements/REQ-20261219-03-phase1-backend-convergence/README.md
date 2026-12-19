@@ -5,12 +5,12 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 开发中（Slice 1.1 已完成；Slice 1.2 待开始；Phase 1 尚未完成） |
+| 状态 | 开发中（Slice 1.1、1.2a 已完成；Slice 1.2b 待开始；Phase 1 尚未完成） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
 | 来源 | 用户指令「开始phase1」；目标来自 [重构总计划 Phase 1](<../../refactor/refactoring_master_plan.md#phase-1--后端领域大收敛与唯一契约落地>) |
-| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)（后续切片计划随切片创建） |
+| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)（后续切片计划随切片创建） |
 
 ### 1. 需求背景
 
@@ -46,13 +46,11 @@ Phase 1 拆为以下切片（逐片 `npm run verify` + commit）：
    - 基线迁移的 CREATE 语句采用幂等形式（兼容已存在同名表但无迁移日志的本地库）；
    - 新增 Vitest 迁移测试与守卫（禁止启动期 raw schema SQL）；
    - 详见 [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)。
-2. **Slice 1.2 · 领域表收敛**
-   - 目标核心表集（在切片计划中逐表确定并评审）约 18 张：保留任务/目标/排期/计时/探索/消息/记忆/资产/知识/Proposal/能力令牌等核心实体；
-   - 统一 `approvals → proposals`，补齐 `closure_type`、`time_entries`、`explore_topics` 与外键链路；
-   - 删除 growth/ workflow/ delegations 等旧表及对应服务/路由引用；
-   - 生成第二个正式迁移；提供一次性迁移/重建方案；更新服务与测试。
+2. **Slice 1.2 · 领域表收敛（拆为 1.2a/1.2b）**
+   - **1.2a（已完成）**：删除已确认下线的 workflow-engine 与 growth-assessment-service 及其 REST 入口，生成迁移删除 `workflow_*` 3 表与 `growth_*` 4 表；详见 [Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)；
+   - **1.2b（后续）**：统一 `approvals → proposals`，处理 `delegations`，补齐 `closure_type`、`time_entries`/`explore_topics` 与外键链路，确定目标核心表集（约 18 张）并生成后续迁移；提供一次性迁移/重建方案；更新服务与测试。
 3. **Slice 1.3 · REST 契约与路由收敛**
-   - 删除 `loop-api.ts`、`loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`、`workflow-engine.ts`；
+   - 删除 `loop-api.ts`、`loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`（`workflow-engine.ts` 已在 1.2a 删除）；
    - 按领域重组路由，统一 Zod 请求校验、响应契约、全局 ErrorHandler、Idempotency-Key、UTC/IANA 日期、FTS5 正确性与 GET 零写入；
    - 删除对应旧页面耦合接口，目标约 50 个端点。
 4. **Slice 1.4 · AI 运行时与异步链路统一**
@@ -84,6 +82,14 @@ Slice 1.1 实测（2026-12-19）：
 - TC-P1-05：旧库副本迁移手工验证通过，`__drizzle_migrations=1`、`tasks=0`、`memories=1`、`memories_fts=1`（使用副本，不动真实 `data/`）；
 - TC-P1-06：`npm run verify` 退出码 0，`ALL GREEN`；TS Vitest 17/17（3 个文件）、Python unittest 14/14。
 
+Slice 1.2a 实测（2026-12-19）：
+
+- 迁移测试新增断言：`workflow_definitions`、`workflow_runs`、`workflow_node_runs`、`growth_dimensions`、`growth_indicators`、`growth_evidence`、`growth_assessments` 在初始化后均不存在；迁移日志 >=2；
+- 新增 `phase1-legacy-routes.test.ts`：`GET /api/v1/workflows` 与 `GET /api/v1/growth/dimensions` 返回 404，`GET /api/v1/proposals` 返回 200；
+- 旧库副本（迁移前复制）执行 0000+0001：`__drizzle_migrations=2`、剩余旧表 0、`tasks=0`、`memories=1`；真实 `data/` 未修改；
+- guardrails：api.ts 的 `req.body as any` baseline 从 15 收紧到 13；`workflow-engine.ts` 的 `verdictAccept` 白名单已删除；无新增白名单项；
+- `npm run verify`：`ALL GREEN`；TS Vitest 18/18（4 个文件）、Python 14/14。
+
 Phase 1 其余验收用例（设计冻结，待后续切片实现）：
 
 | 用例 | 内容 | 证据 |
@@ -92,7 +98,7 @@ Phase 1 其余验收用例（设计冻结，待后续切片实现）：
 | TC-P1-11 | GET 零写入 | 集成测试对比请求前后 SQLite `total_changes()` / 事件表增量 |
 | TC-P1-12 | 响应契约 100% | 所有保留端点响应经 `packages/shared` Zod 校验 |
 | TC-P1-13 | MCP R2/R3 闸门 | 外部 Token 写操作产生 Proposal；批准后原子执行；未批准不写业务表 |
-| TC-P1-14 | 旧引擎删除 | 仓库不再存在 loop-api/loop-workbench/explore-flow/fast-lane/workflow-engine/graphs/media_runner 引用 |
+| TC-P1-14 | 旧引擎删除 | 1.2a 已删除 workflow-engine、growth-assessment-service 与对应 7 表；loop-api/loop-workbench/explore-flow/fast-lane/graphs/media_runner 待后续切片 |
 
 ### 6. 验收标准
 
@@ -116,11 +122,17 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
   - [`apps/server/src/db/index.ts`](<../../../apps/server/src/db/index.ts>) 删除启动期手写 DDL/24 条 ALTER，改为 `migrate(db, ...)` + 现有记忆种子；新增 `phase1-migrations.test.ts` 与启动期 DDL guardrail；
   - 验证：`npm run verify` 退出码 0，TS Vitest 17/17（3 个文件）、Python 14/14；旧库副本迁移验证通过；真实 `data/` 未写，迁移前数据备份在 `10_工具目录/phase1-backups/data-20261219-082649.zip`（gitignored）；
   - Slice 1.1 提交：`feat(phase1): add drizzle migration baseline`（本次提交）。
-- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.2 领域表收敛。
+- **Slice 1.2a 已完成**：
+  - 删除 `ai-control/workflow/workflow-engine.ts`（含旧假审批/工作流引擎）与 `domain/growth-assessment-service.ts`，并移除 `api.ts` 的 workflow/growth 路由引用；
+  - 从 `schema.ts` 删除 `workflow_*` 3 表、`growth_*` 4 表（44→37 张 Drizzle 表）；生成 [`0001_drop_workflow_growth.sql`](<../../../apps/server/drizzle/0001_drop_workflow_growth.sql>)，按子表→父表顺序 `DROP TABLE IF EXISTS`；
+  - guardrails 白名单缩减（api.ts `req.body as any` 15→13，删除 workflow-engine 的 `verdictAccept` 白名单）；新增 `phase1-legacy-routes.test.ts`；
+  - 验证：`npm run verify` 退出码 0，TS Vitest 18/18（4 个文件）、Python 14/14；旧库副本执行 0000+0001 后 `__drizzle_migrations=2`、无 workflow/growth 表、`tasks=0`、`memories=1`；真实 `data/` 未修改；
+  - Slice 1.2a 提交：`refactor(phase1): remove workflow and growth engines`。
+- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.2b（approvals→proposals、delegations、closure_type/核心外键与目标表集收敛）。
 
 ### 8. 风险与未决
 
-- **表集规模**：`~18 张` 是架构目标，不是精确表名清单；Slice 1.2 必须先固定逐表去留并更新本需求 README 与计划，不可边写边猜。
+- **表集规模**：`~18 张` 是架构目标，不是精确表名清单；1.2a 删除 7 张后当前为 37 张 Drizzle 表，Slice 1.2b 必须先固定剩余逐表去留并更新本需求 README 与计划，不可边写边猜。
 - **旧库兼容**：基线迁移采用幂等 CREATE 以兼容现有开发库，但旧库若存在列/约束差异，仍需在 Slice 1.2 的正式收敛迁移中处理；旧库复核结果要记录。
 - **过渡期前端**：删除 loop API/loop-workbench 后，当前 Loop 静态前端在 Phase 2 完成前会缺接口；这是总计划安排的过渡状态，不作为 Phase 1 阻断项保留平行后端。
 - **数据安全**：任何 `data/` 重建/清理必须先备份到仓库外并记录；测试只使用临时库。

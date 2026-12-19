@@ -728,7 +728,7 @@ export const capabilityTokens = sqliteTable(
 );
 
 // ==========================================
-// 7. Agent OS v2.0 Phase 1: Proposal / Domain Command & Workflow Engine
+// 7. Agent OS v2.0 Phase 1: Proposal / Domain Command
 // ==========================================
 
 export const proposals = sqliteTable(
@@ -784,154 +784,8 @@ export const executionRecords = sqliteTable(
   })
 );
 
-export const workflowDefinitions = sqliteTable('workflow_definitions', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  version: text('version').notNull().default('1.0.0'),
-  trigger: text('trigger').notNull(),
-  description: text('description').notNull(),
-  nodesJson: text('nodes_json', { mode: 'json' }).$type<Array<Record<string, unknown>>>().notNull(),
-  edgesJson: text('edges_json', { mode: 'json' }).$type<Array<Record<string, unknown>>>().notNull(),
-  completionPolicyJson: text('completion_policy_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
-  status: text('status').notNull().default('active'), // draft | active | deprecated
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-});
-
-export const workflowRuns = sqliteTable(
-  'workflow_runs',
-  {
-    id: text('id').primaryKey(),
-    workflowId: text('workflow_id')
-      .notNull()
-      .references(() => workflowDefinitions.id, { onDelete: 'restrict' }),
-    workflowVersion: text('workflow_version').notNull().default('1.0.0'),
-    ownerId: text('owner_id').notNull().default('default'),
-    status: text('status').notNull().default('queued'), // queued | running | waiting_for_user | waiting_for_approval | succeeded | failed | cancelled
-    currentNodeId: text('current_node_id'),
-    inputJson: text('input_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
-    contextJson: text('context_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
-    outputJson: text('output_json', { mode: 'json' }).$type<Record<string, unknown> | null>(),
-    errorMessage: text('error_message'),
-    idempotencyKey: text('idempotency_key'),
-    startedAt: text('started_at').notNull(),
-    finishedAt: text('finished_at'),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (t) => ({
-    wfStatusIdx: index('idx_wf_runs_status').on(t.status, t.updatedAt),
-  })
-);
-
-export const workflowNodeRuns = sqliteTable(
-  'workflow_node_runs',
-  {
-    id: text('id').primaryKey(),
-    workflowRunId: text('workflow_run_id')
-      .notNull()
-      .references(() => workflowRuns.id, { onDelete: 'cascade' }),
-    nodeId: text('node_id').notNull(),
-    nodeType: text('node_type').notNull(), // agent | tool | function | approval | wait | parallel | review
-    attempt: integer('attempt').notNull().default(1),
-    status: text('status').notNull().default('pending'), // pending | running | waiting_for_user | waiting_for_approval | succeeded | failed | skipped
-    inputJson: text('input_json', { mode: 'json' }).$type<Record<string, unknown>>(),
-    outputJson: text('output_json', { mode: 'json' }).$type<Record<string, unknown> | null>(),
-    agentRunId: text('agent_run_id'),
-    proposalId: text('proposal_id'),
-    errorMessage: text('error_message'),
-    startedAt: text('started_at').notNull(),
-    finishedAt: text('finished_at'),
-  },
-  (t) => ({
-    wfNodeIdx: index('idx_wf_node_runs_wf').on(t.workflowRunId, t.startedAt),
-  })
-);
-
 // ==========================================
-// 8. Agent OS v2.0 Phase 3: 个人成长证据评估模型
-// Dimension -> Indicator -> Evidence -> Assessment -> Trend
-// ==========================================
-
-export const growthDimensions = sqliteTable('growth_dimensions', {
-  id: text('id').primaryKey(),
-  ownerId: text('owner_id').notNull().default('default'),
-  name: text('name').notNull(),
-  description: text('description').notNull(),
-  sensitivity: text('sensitivity').notNull().default('normal'), // normal | sensitive
-  status: text('status').notNull().default('active'),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-});
-
-export const growthIndicators = sqliteTable(
-  'growth_indicators',
-  {
-    id: text('id').primaryKey(),
-    dimensionId: text('dimension_id')
-      .notNull()
-      .references(() => growthDimensions.id, { onDelete: 'cascade' }),
-    name: text('name').notNull(),
-    unit: text('unit').notNull().default('次'),
-    targetValue: real('target_value').notNull().default(4),
-    weight: real('weight').notNull().default(1),
-    scoringRuleJson: text('scoring_rule_json', { mode: 'json' }).$type<{
-      type: 'ratio' | 'count';
-      windowDays: number;
-    }>().notNull(),
-    createdAt: text('created_at').notNull(),
-  },
-  (t) => ({
-    dimIdx: index('idx_growth_ind_dim').on(t.dimensionId),
-  })
-);
-
-export const growthEvidence = sqliteTable(
-  'growth_evidence',
-  {
-    id: text('id').primaryKey(),
-    dimensionId: text('dimension_id')
-      .notNull()
-      .references(() => growthDimensions.id, { onDelete: 'cascade' }),
-    indicatorId: text('indicator_id')
-      .notNull()
-      .references(() => growthIndicators.id, { onDelete: 'cascade' }),
-    sourceType: text('source_type').notNull().default('manual'), // task_closure | artifact | manual | workflow | bill_sync
-    sourceRefId: text('source_ref_id'),
-    value: real('value').notNull().default(1),
-    summary: text('summary').notNull(),
-    observedAt: text('observed_at').notNull(),
-    createdAt: text('created_at').notNull(),
-  },
-  (t) => ({
-    indObsIdx: index('idx_growth_ev_ind_obs').on(t.indicatorId, t.observedAt),
-    dimObsIdx: index('idx_growth_ev_dim_obs').on(t.dimensionId, t.observedAt),
-  })
-);
-
-export const growthAssessments = sqliteTable(
-  'growth_assessments',
-  {
-    id: text('id').primaryKey(),
-    dimensionId: text('dimension_id')
-      .notNull()
-      .references(() => growthDimensions.id, { onDelete: 'cascade' }),
-    windowStart: text('window_start').notNull(),
-    windowEnd: text('window_end').notNull(),
-    score: real('score'), // 数据缺失时为 null，严禁无证据伪造分数
-    confidence: real('confidence').notNull().default(0),
-    dataCompleteness: text('data_completeness').notNull().default('insufficient'), // sufficient | partial | insufficient
-    breakdownJson: text('breakdown_json', { mode: 'json' }).$type<Array<Record<string, unknown>>>().notNull(),
-    narrative: text('narrative').notNull(),
-    suggestedProposalId: text('suggested_proposal_id'),
-    createdAt: text('created_at').notNull(),
-  },
-  (t) => ({
-    dimCreatedIdx: index('idx_growth_assess_dim').on(t.dimensionId, t.createdAt),
-  })
-);
-
-// ==========================================
-// 9. Loop 正式工作台补齐实体：时间记录事实 & 探索与设计课题空间
+// 8. Loop 正式工作台补齐实体：时间记录事实 & 探索与设计课题空间
 // ==========================================
 
 export const timeEntries = sqliteTable(

@@ -36,10 +36,22 @@ describe('Phase 1 Drizzle migration baseline', () => {
         '__drizzle_migrations',
       ])
     );
+    for (const removed of [
+      'workflow_definitions',
+      'workflow_runs',
+      'workflow_node_runs',
+      'growth_dimensions',
+      'growth_indicators',
+      'growth_evidence',
+      'growth_assessments',
+    ]) {
+      expect(tables).not.toContain(removed);
+    }
+
     const journal = dbModule!.sqlite
       .prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations')
       .get() as { c: number };
-    expect(journal.c).toBeGreaterThanOrEqual(1);
+    expect(journal.c).toBeGreaterThanOrEqual(2);
   });
 
   it('re-runs startup safely without duplicating the seed memory', () => {

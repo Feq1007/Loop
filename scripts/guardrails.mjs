@@ -6,7 +6,7 @@
  * LEGACY_ALLOWLIST 只减不增；新增白名单项视为违规。
  * 说明：
  * - req.body as any 的存量路由在 Phase 1 统一 Zod 迁移时清除；
- * - verdict: 'accept' 属于 Phase 1 将删除的旧工作流引擎；
+ * - verdict: 'accept' 规则持续扫描；旧工作流引擎已删除，当前白名单为空；
  * - Access-Control-Allow-Origin 的唯一例外是 config.ts 的集中 CORS 白名单实现。
  */
 import fs from 'node:fs';
@@ -22,12 +22,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LEGACY_ALLOWLIST = {
   reqBodyAsAny: {
     // Phase 1 统一 Zod 请求校验时清零；当前 baseline 只减不增。
-    'apps/server/src/routes/api.ts': 15,
+    'apps/server/src/routes/api.ts': 13,
     'apps/server/src/routes/loop-api.ts': 2,
-  },
-  verdictAccept: {
-    // Phase 1 将删除该假审批工作流引擎。
-    'apps/server/src/ai-control/workflow/workflow-engine.ts': 1,
   },
   corsReflection: {
     // 集中 CORS：只在 isOriginAllowed 白名单校验后回显允许的 Origin（唯一允许位置）。

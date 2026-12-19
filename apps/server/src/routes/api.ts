@@ -128,22 +128,6 @@ import {
   approveProposal,
   rejectProposal,
 } from '../ai-control/proposals/proposal-service.js';
-import {
-  ensureWorkflowEngineInitialized,
-  listWorkflowDefinitions,
-  listWorkflowRuns,
-  getWorkflowRunDetail,
-  startWorkflowRun,
-  resumeWorkflowRun,
-} from '../ai-control/workflow/workflow-engine.js';
-import {
-  ensureGrowthDimensionsSeeded,
-  listGrowthDimensions,
-  createGrowthDimension,
-  recordGrowthEvidence,
-  evaluateGrowthDimension,
-  getGrowthDimensionTrend,
-} from '../domain/growth-assessment-service.js';
 import { sseBus, broadcastSse } from '../domain/events.js';
 import { CATEGORY_MAP, config, isInsideDir, workerRequestHeaders } from '../config.js';
 import { resolveMcpAuth } from '../http-auth.js';
@@ -1553,9 +1537,8 @@ export async function registerRoutes(app: FastifyInstance) {
   });
 
   // ==========================================
-  // Agent OS v2.0 Phase 1: Proposals & Workflow Engine API
+  // Agent OS v2.0 Phase 1: Proposals API
   // ==========================================
-  ensureWorkflowEngineInitialized();
 
   app.get('/api/v1/proposals', async (req) => {
     const q = req.query as { status?: string; workflowRunId?: string; sourceRunId?: string; limit?: string };
@@ -1603,95 +1586,6 @@ export async function registerRoutes(app: FastifyInstance) {
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
-  });
-
-  app.get('/api/v1/workflows', async () => ({ data: listWorkflowDefinitions() }));
-
-  app.post('/api/v1/workflows/:id/runs', async (req, reply) => {
-    const { id } = req.params as { id: string };
-    const body = (req.body || {}) as { input?: Record<string, unknown>; idempotencyKey?: string };
-    try {
-      return {
-        data: await startWorkflowRun({
-          workflowId: id,
-          input: body.input || {},
-          idempotencyKey: body.idempotencyKey,
-        }),
-      };
-    } catch (err) {
-      return reply.code(400).send({ error: (err as Error).message });
-    }
-  });
-
-  app.get('/api/v1/workflow-runs', async (req) => {
-    const q = req.query as { limit?: string };
-    return { data: listWorkflowRuns(q.limit ? Number(q.limit) : 30) };
-  });
-
-  app.get('/api/v1/workflow-runs/:id', async (req, reply) => {
-    const { id } = req.params as { id: string };
-    const detail = getWorkflowRunDetail(id);
-    if (!detail) return reply.code(404).send({ error: 'WORKFLOW_RUN_NOT_FOUND' });
-    return { data: detail };
-  });
-
-  app.post('/api/v1/workflow-runs/:id/resume', async (req, reply) => {
-    const { id } = req.params as { id: string };
-    const body = (req.body || {}) as { input?: Record<string, unknown> };
-    try {
-      return { data: await resumeWorkflowRun(id, body.input || {}) };
-    } catch (err) {
-      return reply.code(400).send({ error: (err as Error).message });
-    }
-  });
-
-  // ==========================================
-  // Agent OS v2.0 Phase 3: 个人成长证据评估 API
-  // ==========================================
-  ensureGrowthDimensionsSeeded();
-
-  app.get('/api/v1/growth/dimensions', async () => ({
-    data: listGrowthDimensions(),
-  }));
-
-  app.post('/api/v1/growth/dimensions', async (req, reply) => {
-    try {
-      return { data: createGrowthDimension(req.body as any) };
-    } catch (err) {
-      return reply.code(400).send({ error: (err as Error).message });
-    }
-  });
-
-  app.post('/api/v1/growth/evidence', async (req, reply) => {
-    try {
-      return { data: recordGrowthEvidence(req.body as any) };
-    } catch (err) {
-      return reply.code(400).send({ error: (err as Error).message });
-    }
-  });
-
-  app.post('/api/v1/growth/dimensions/:id/evaluate', async (req, reply) => {
-    const { id } = req.params as { id: string };
-    const body = (req.body || {}) as { windowDays?: number; generateAdjustmentProposal?: boolean };
-    try {
-      return {
-        data: evaluateGrowthDimension({
-          dimensionId: id,
-          windowDays: body.windowDays,
-          generateAdjustmentProposal: Boolean(body.generateAdjustmentProposal),
-        }),
-      };
-    } catch (err) {
-      return reply.code(400).send({ error: (err as Error).message });
-    }
-  });
-
-  app.get('/api/v1/growth/dimensions/:id/trend', async (req, reply) => {
-    const { id } = req.params as { id: string };
-    const q = req.query as { limit?: string };
-    const data = getGrowthDimensionTrend(id, q.limit ? Number(q.limit) : 12);
-    if (!data) return reply.code(404).send({ error: 'DIMENSION_NOT_FOUND' });
-    return { data };
   });
 
   // --- Workbench MCP Server（必须携带内部密钥或合法 CapabilityToken） ---
