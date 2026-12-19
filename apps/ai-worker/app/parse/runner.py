@@ -53,6 +53,16 @@ AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 SUBTITLE_EXTENSIONS = {".vtt", ".srt"}
 
+PARSE_MAX_CONCURRENCY = max(1, int(os.getenv("PARSE_MAX_CONCURRENCY", "2")))
+_PARSE_SEMAPHORE: Optional[asyncio.Semaphore] = None
+
+
+def _get_parse_semaphore() -> asyncio.Semaphore:
+    global _PARSE_SEMAPHORE
+    if _PARSE_SEMAPHORE is None:
+        _PARSE_SEMAPHORE = asyncio.Semaphore(PARSE_MAX_CONCURRENCY)
+    return _PARSE_SEMAPHORE
+
 
 class ParseJobError(Exception):
     def __init__(self, code: str, message: str, retryable: bool = False):
@@ -948,7 +958,7 @@ async def _parse_audio(
     }
 
 
-async def execute_content_parse_job(job_id: str, task_id: str, params: Dict[str, Any]) -> Dict[str, Any]:
+async def _execute_content_parse_job_impl(job_id: str, task_id: str, params: Dict[str, Any]) -> Dict[str, Any]:
     started = time.monotonic()
     workspace_path = str(params.get("workspacePath") or params.get("workspace_path") or "").strip()
     source = params.get("source") or {}
@@ -1079,3 +1089,9 @@ async def execute_content_parse_job(job_id: str, task_id: str, params: Dict[str,
             error_message=f"{type(exc).__name__}: {str(exc)[:500]}",
         )
         return {"ok": False, "jobId": job_id, "errorCode": "PARSE_FAILED", "errorMessage": str(exc)}
+
+
+async def execute_content_parse_job(job_id: str, task_id: str, params: Dict[str, Any]) -> Dict[str, Any]:
+    """content.parse 入口：用全局信号量限制同时在跑的解析任务数。"""
+    async with _get_parse_semaphore():
+        return await _execute_content_parse_job_impl(job_id, task_id, params)

@@ -1,4 +1,5 @@
 from pathlib import Path
+import time
 from typing import Any, Dict, List, Optional
 import yaml
 
@@ -15,11 +16,23 @@ class RuntimeRegistry:
 
     def __init__(self, mcp: WorkbenchMcpClient) -> None:
         self.mcp = mcp
+        self._overview_cache: Optional[Dict[str, Any]] = None
+        self._overview_cache_at = 0.0
+        self._overview_ttl_seconds = 2.0
 
-    async def fetch_overview(self) -> Dict[str, Any]:
+    async def fetch_overview(self, force_refresh: bool = False) -> Dict[str, Any]:
+        now = time.monotonic()
+        if (
+            not force_refresh
+            and self._overview_cache is not None
+            and now - self._overview_cache_at < self._overview_ttl_seconds
+        ):
+            return self._overview_cache
         try:
             data = await self.mcp.api_get("/api/v1/runtime/overview")
             if isinstance(data, dict):
+                self._overview_cache = data
+                self._overview_cache_at = now
                 return data
         except Exception:
             pass

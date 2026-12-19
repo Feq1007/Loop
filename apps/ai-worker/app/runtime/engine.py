@@ -28,7 +28,7 @@ class RuntimeGraphState(TypedDict, total=False):
     depth: int
     max_steps: int
     max_runtime_seconds: int
-    started_monotonic: float
+    started_at: float
     metadata: Dict[str, Any]
 
     task_vault_path: str
@@ -329,16 +329,29 @@ async def node_prepare_context(state: RuntimeGraphState) -> RuntimeGraphState:
     )
 
     budget = agent.get("budget") or {}
-    return {
+    prepared = {
         "task_vault_path": ctx["task_vault_path"],
         "messages": messages,
         "step_count": 0,
         "tool_calls_used": [],
         "max_steps": int(state.get("max_steps") or budget.get("maxSteps", 12)),
         "max_runtime_seconds": int(budget.get("maxRuntimeSeconds", 240)),
-        "started_monotonic": time.monotonic(),
         "status": "running",
     }
+    # 墙钟 epoch 可被 checkpointer 持久化，跨进程恢复仍可计算真实预算耗时。
+    if not state.get("started_at"):
+        prepared["started_at"] = time.time()
+    return prepared
+
+
+def _elapsed_seconds(state: RuntimeGraphState) -> float:
+    started = state.get("started_at")
+    if not started:
+        return 0.0
+    try:
+        return max(0.0, time.time() - float(started))
+    except (TypeError, ValueError):
+        return 0.0
 
 
 async def node_reason(state: RuntimeGraphState) -> RuntimeGraphState:
@@ -346,7 +359,7 @@ async def node_reason(state: RuntimeGraphState) -> RuntimeGraphState:
     step_count = int(state.get("step_count") or 0)
     max_steps = int(state.get("max_steps") or 12)
     max_runtime = int(state.get("max_runtime_seconds") or 240)
-    elapsed = time.monotonic() - float(state.get("started_monotonic") or time.monotonic())
+    elapsed = _elapsed_seconds(state)
 
     # 1. 硬熔断保护（步数 / 时长）
     if step_count >= max_steps or elapsed > max_runtime:

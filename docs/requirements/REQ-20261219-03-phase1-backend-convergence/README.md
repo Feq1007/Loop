@@ -5,12 +5,12 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a、1.3b、1.4a 已完成；Slice 1.2e/1.3c/1.4b 待开始；Phase 1 尚未完成） |
+| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a、1.3b、1.4a、1.4b 已完成；Slice 1.2e/1.3c/1.4c 待开始；Phase 1 尚未完成） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
 | 来源 | 用户指令「开始phase1」；目标来自 [重构总计划 Phase 1](<../../refactor/refactoring_master_plan.md#phase-1--后端领域大收敛与唯一契约落地>) |
-| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)、[Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
+| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)、[Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)、[Slice 1.4b 计划](<plan-slice-1.4b-runtime-hardening.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
 
 ### 1. 需求背景
 
@@ -60,7 +60,8 @@ Phase 1 拆为以下切片（逐片 `npm run verify` + commit）：
    - 删除对应旧页面耦合接口，目标约 50 个端点。
 4. **Slice 1.4 · AI 运行时与异步链路统一**
    - **1.4a（已完成）**：删除 Python `graphs/*` 与 `media_runner.py`；Worker 仅保留 health、content.parse job 与 `/runtime/*`；SenseVoice CLI helper 迁入 `parse/media_cli.py`；review generation 与 task completion memory 改为 TS 确定性实现；删除 legacy dev-agent/video-breakdown API、outbox 自动点火与 legacy approval resume，仅保留 runtime thread resume；详见 [Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)；
-   - **1.4b（后续）**：修复 `time.monotonic()` 持久化、httpx 连接池、配置版本缓存、异步解析并行/信号量/临时空间清理、PDF/DOCX/Excel 解析；Outbox 退避超时与 Workbench MCP R2/R3 闸门加固。
+   - **1.4b（已完成）**：runtime 预算改持久 wall-clock `started_at`；RuntimeRegistry overview 增加 2s TTL 缓存；Outbox 增加 `next_retry_at` 指数退避、单事件超时、5 次后 dead_letter，处理函数可测试；content.parse 增加并发信号量（`PARSE_MAX_CONCURRENCY`，默认 2）；
+   - **1.4c（后续）**：httpx 连接池、parse 临时空间清理、PDF/DOCX/Excel 解析完善；Outbox 与 MCP 的进一步加固。
 5. **Slice 1.5 · Phase 1 集成验收**
    - Vitest 全主闭环集成测试（捕获→解析→立项→排期→计时→闭环证明→复盘→记忆→MCP R2 审批）；
    - 响应 100% 符合 shared Schema；GET 零 DB 写入；
@@ -139,6 +140,15 @@ Slice 1.4a 实测（2026-12-19）：
 - TS 确定性替代：`review-service.generateActionReview`（aggregate review + narrative + inferred memory candidate）与 `memory-service.proposeTaskClosureMemory`；outbox 改为调用它们；
 - API 移除 `dev-sandbox/:taskId/trigger-agent`、`video-studio/:taskId/breakdown`；outbox 移除 video/dev 自动点火、video.breakdown_ready 与 legacy approval resume；
 - 新增 Python `test_runtime_legacy_removed.py` 2 个用例、TS `phase1-deterministic-review-memory.test.ts` 2 个用例；`npm run verify` ALL GREEN，TS 38/38（9 个文件）、Python 16/16；guardrails 12/12 无新增白名单。
+
+Slice 1.4b 实测（2026-12-19）：
+
+- `engine.py` 预算字段从 `started_monotonic` 改为 checkpoint 可持久化的 `started_at`，`node_prepare_context` 仅首次写入，`node_reason` 使用 `_elapsed_seconds`；跨进程恢复可按 wall clock 计算预算；
+- `registry.py` overview 增加 2s TTL 缓存，重复 fetch 命中缓存，`force_refresh` 可刷新；
+- `outbox/worker.ts` 抽出 `processPendingOutboxEvents` 与 `outboxBackoffMs`；按 `nextRetryAt` 只取到期事件，失败 1s/5s/30s/120s 退避，5 次后 dead_letter；单事件超时 + fetch `AbortSignal.timeout`；
+- `parse/runner.py` 通过 `PARSE_MAX_CONCURRENCY`（默认 2）信号量限制并发解析；
+- 新测试：Python `test_runtime_hardening.py` 3 个用例、TS `phase1-outbox-retry.test.ts` 2 个用例；`npm run verify` ALL GREEN，TS 40/40（10 个文件）、Python 19/19；guardrails 不变；
+- 配置缓存目前是 TTL 而非按版本号失效；httpx 连接池与 parse 临时空间清理留待 1.4c。
 
 Phase 1 其余验收用例（设计冻结，待后续切片实现）：
 
@@ -220,7 +230,14 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
   - `api.ts` 删除 dev-agent trigger 与 video breakdown 路由；`/review/generate` 改本地确定性实现；
   - 新测试 `phase1-deterministic-review-memory.test.ts`（2）与 Python `test_runtime_legacy_removed.py`（2）；验证：`npm run verify` 退出码 0，TS 38/38（9 个文件）、Python 16/16，guardrails 12/12；
   - Slice 1.4a 提交：`refactor(phase1): remove worker legacy graphs`。
-- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.4b（monotonic 持久化、httpx 池化、配置缓存、parse 加固），随后 Slice 1.3c 的 contract 覆盖与 GET 零写入。
+- **Slice 1.4b 已完成**：
+  - runtime 预算改为 checkpoint 可持久化的 `started_at` wall clock，恢复后仍可计算真实耗时；
+  - RuntimeRegistry 增加 2s TTL overview 缓存（非按版本号失效）；
+  - Outbox 重构为可测试的 `processPendingOutboxEvents`：只处理到期事件、1s/5s/30s/120s 退避、5 次 dead_letter、单事件超时与 fetch 超时；
+  - content.parse 增加并发信号量（`PARSE_MAX_CONCURRENCY` 默认 2）；
+  - 新增 `test_runtime_hardening.py`（Python 3）与 `phase1-outbox-retry.test.ts`（TS 2）；验证 TS 40/40（10 个文件）、Python 19/19，`npm run verify` ALL GREEN；
+  - Slice 1.4b 提交：`refactor(phase1): harden runtime budgets and outbox retries`。
+- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.4c（httpx 池化、parse 临时空间/格式补齐），随后 Slice 1.3c 的 contract 覆盖与 GET 零写入。
 
 ### 8. 风险与未决
 
