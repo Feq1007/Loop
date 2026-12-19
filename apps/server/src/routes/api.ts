@@ -10,21 +10,30 @@ import {
   CalendarWindowResponseSchema,
   CommitScheduleInputSchema,
   CompleteTaskClosureInputSchema,
+  ConfirmIdeaInputSchema,
+  ConfirmIdeaResponseSchema,
   ConfirmMemoryInputSchema,
   CorrectMemoryInputSchema,
   CreateGoalInputSchema,
   CreateIdeaTaskInputSchema,
+  CreateParseJobInputSchema,
   CreateProposalInputSchema,
   CreateScheduleProposalInputSchema,
+  CreateSessionInputSchema,
   CreateTaskInputSchema,
   DeleteMemoryResponseSchema,
   DeleteTaskResponseSchema,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
+  JobListResponseSchema,
+  JobResponseSchema,
   LinkTaskToGoalInputSchema,
   LinkTaskToGoalResponseSchema,
   MemoryListResponseSchema,
   MemoryResponseSchema,
+  ParseJobCreateResponseSchema,
+  ParseJobDetailResponseSchema,
+  ParseJobListResponseSchema,
   PlanVersionListResponseSchema,
   PromoteIdeaTaskInputSchema,
   PromoteIdeaTaskResponseSchema,
@@ -34,6 +43,7 @@ import {
   ProposalListResponseSchema,
   ProposalMutationResponseSchema,
   ProposalRejectResponseSchema,
+  PromoteSessionInputSchema,
   ProposeCandidateMemoryInputSchema,
   ProposeCandidateMemoryResponseSchema,
   ReviewGenerateInputSchema,
@@ -42,7 +52,15 @@ import {
   SaveTaskMarkdownArtifactInputSchema,
   ScheduleCommitResponseSchema,
   ScheduleProposalResponseSchema,
+  SessionAttachmentResponseSchema,
+  SessionDetailResponseSchema,
+  SessionHistoryListResponseSchema,
+  SessionListResponseSchema,
+  SessionPromoteResponseSchema,
+  SessionResponseSchema,
+  SessionSpaceResponseSchema,
   TaskResponseSchema,
+  UploadSessionAttachmentInputSchema,
   TypedTaskClosureInputSchema,
   TypedTaskClosureResponseSchema,
   UpdateTaskInputSchema,
@@ -679,7 +697,7 @@ export async function registerRoutes(app: FastifyInstance) {
   });
 
   // --- 弹性会话 API ---
-  app.get('/api/v1/sessions', async () => ({ data: listSessions(20) }));
+  app.get('/api/v1/sessions', async () => SessionListResponseSchema.parse({ data: listSessions(20) }));
 
   app.get('/api/v1/sessions/history', async (req) => {
     const q = req.query as {
@@ -689,7 +707,7 @@ export async function registerRoutes(app: FastifyInstance) {
       binding?: string;
       limit?: string;
     };
-    return {
+    return SessionHistoryListResponseSchema.parse({
       data: querySessionHistory({
         q: q.q,
         status: q.status,
@@ -697,19 +715,19 @@ export async function registerRoutes(app: FastifyInstance) {
         binding: q.binding,
         limit: q.limit ? Number(q.limit) : 60,
       }),
-    };
+    });
   });
 
   app.post('/api/v1/sessions', async (req) => {
-    const body = (req.body || {}) as { taskId?: string; agentProfile?: string };
-    return { data: createSession(body) };
+    const body = CreateSessionInputSchema.parse(req.body ?? {});
+    return SessionResponseSchema.parse({ data: createSession(body) });
   });
 
   app.get('/api/v1/sessions/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     const detail = getSessionDetail(id);
     if (!detail) return reply.code(404).send({ error: 'SESSION_NOT_FOUND' });
-    return { data: detail };
+    return SessionDetailResponseSchema.parse({ data: detail });
   });
 
   app.post('/api/v1/sessions/:id/messages', async (req, reply) => {
@@ -745,23 +763,16 @@ export async function registerRoutes(app: FastifyInstance) {
   // --- 会话临时空间 / 附件 / 确认生成 Idea ---
   app.post('/api/v1/sessions/:id/attachments', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = req.body as {
-      fileName?: string;
-      mimeType?: string;
-      base64Data?: string;
-    };
+    const body = UploadSessionAttachmentInputSchema.parse(req.body ?? {});
     try {
-      if (!body.fileName || !body.base64Data) {
-        return reply.code(400).send({ error: 'fileName and base64Data are required' });
-      }
-      return {
+      return SessionAttachmentResponseSchema.parse({
         data: uploadSessionAttachment({
           sessionId: id,
           fileName: body.fileName,
           mimeType: body.mimeType,
           base64Data: body.base64Data,
         }),
-      };
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -770,7 +781,7 @@ export async function registerRoutes(app: FastifyInstance) {
   app.get('/api/v1/sessions/:id/space', async (req, reply) => {
     const { id } = req.params as { id: string };
     try {
-      return { data: getSessionSpaceInfo(id) };
+      return SessionSpaceResponseSchema.parse({ data: getSessionSpaceInfo(id) });
     } catch (err) {
       return reply.code(404).send({ error: (err as Error).message });
     }
@@ -778,14 +789,9 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/sessions/:id/confirm-idea', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = (req.body || {}) as {
-      title?: string;
-      goalNote?: string;
-      categoryDir?: string;
-      idempotencyKey?: string;
-    };
+    const body = ConfirmIdeaInputSchema.parse(req.body ?? {});
     try {
-      return {
+      return ConfirmIdeaResponseSchema.parse({
         data: confirmIdeaFromSession({
           sessionId: id,
           title: body.title,
@@ -794,7 +800,7 @@ export async function registerRoutes(app: FastifyInstance) {
           idempotencyKey:
             body.idempotencyKey || (req.headers['idempotency-key'] as string) || undefined,
         }),
-      };
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -802,27 +808,19 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/sessions/:id/promote', async (req) => {
     const { id } = req.params as { id: string };
-    const body = req.body as { targetCategoryDir: string; title?: string };
+    const body = PromoteSessionInputSchema.parse(req.body ?? {});
     const out = promoteSessionToCategory({
       sessionId: id,
       targetCategoryDir: body.targetCategoryDir,
       title: body.title,
     });
-    return { data: out };
+    return SessionPromoteResponseSchema.parse({ data: out });
   });
 
   // --- 解析任务门面（底层为 jobs，jobType=content.parse） ---
   app.post('/api/v1/parse-jobs', async (req, reply) => {
-    const body = (req.body || {}) as {
-      sessionId?: string;
-      taskId?: string;
-      source?: any;
-      instruction?: string;
-      requestedAction?: string[];
-      idempotencyKey?: string;
-    };
+    const body = CreateParseJobInputSchema.parse(req.body ?? {});
     try {
-      if (!body.source) return reply.code(400).send({ error: 'source is required' });
       const out = createParseJobsFromRequest({
         sessionId: body.sessionId,
         taskId: body.taskId,
@@ -832,7 +830,9 @@ export async function registerRoutes(app: FastifyInstance) {
         idempotencyKey:
           body.idempotencyKey || (req.headers['idempotency-key'] as string) || undefined,
       });
-      return { data: { ...out, summary: parseJobSummary(out.job) } };
+      return ParseJobCreateResponseSchema.parse({
+        data: { ...out, summary: parseJobSummary(out.job) },
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -845,34 +845,34 @@ export async function registerRoutes(app: FastifyInstance) {
       status?: string;
       limit?: string;
     };
-    return {
+    return ParseJobListResponseSchema.parse({
       data: listParseJobs({
         sessionId: q.sessionId,
         taskId: q.taskId,
         status: q.status,
         limit: q.limit ? Number(q.limit) : 50,
       }),
-    };
+    });
   });
 
   app.get('/api/v1/parse-jobs/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     const job = getParseJob(id);
     if (!job) return reply.code(404).send({ error: 'PARSE_JOB_NOT_FOUND' });
-    return { data: { ...job, summary: parseJobSummary(job) } };
+    return ParseJobDetailResponseSchema.parse({ data: { ...job, summary: parseJobSummary(job) } });
   });
 
   // --- 异步 Jobs 查询 ---
   app.get('/api/v1/jobs', async (req) => {
     const { taskId, sessionId } = req.query as { taskId?: string; sessionId?: string };
-    return { data: listJobs(taskId, sessionId) };
+    return JobListResponseSchema.parse({ data: listJobs(taskId, sessionId) });
   });
 
   app.get('/api/v1/jobs/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     const j = getJob(id);
     if (!j) return reply.code(404).send({ error: 'JOB_NOT_FOUND' });
-    return { data: j };
+    return JobResponseSchema.parse({ data: j });
   });
 
   // --- 任务与闭环 API ---
