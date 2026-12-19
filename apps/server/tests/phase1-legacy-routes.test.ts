@@ -27,5 +27,12 @@ describe('Phase 1 removed legacy routes', () => {
     }
     const proposals = await app!.inject({ method: 'GET', url: '/api/v1/proposals' });
     expect(proposals.statusCode).toBe(200);
+
+    const delegate = await app!.inject({
+      method: 'POST',
+      url: '/api/v1/orchestrator/runs/run_test/delegate',
+      payload: {},
+    });
+    expect(delegate.statusCode).toBe(404);
   });
 });

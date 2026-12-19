@@ -9,7 +9,7 @@
 - 主线分支：`refactor/v3.5-unified`
 - 重构前快照：`backup/pre-phase0-20261218`（只读回溯）
 - 当前里程碑：`Phase 0`（止血、清仓与工程铁笼）已完成并通过二次复核；重构长期目标见 [重构总计划](<docs/refactor/refactoring_master_plan.md>)，第一阶段执行规格见 [Phase 0 执行规格](<docs/refactor/phase0_spec.md>)
-- 当前阶段：`Phase 1`（后端领域大收敛与唯一契约落地）进行中，Slice 1.1（Drizzle 迁移底座）、Slice 1.2a（旧工作流/成长引擎与 7 表清理）、Slice 1.2b（审批统一到 proposals）、Slice 1.2c（closure_type 与核心索引）已完成，需求记录见 [REQ-20261219-03](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/README.md>)
+- 当前阶段：`Phase 1`（后端领域大收敛与唯一契约落地）进行中，Slice 1.1（Drizzle 迁移底座）、Slice 1.2a（旧工作流/成长引擎与 7 表清理）、Slice 1.2b（审批统一到 proposals）、Slice 1.2c（closure_type 与核心索引）、Slice 1.2d（删除 delegations）已完成，需求记录见 [REQ-20261219-03](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/README.md>)
 - 现行技术底座：TypeScript Core（Fastify + Drizzle + SQLite WAL）+ Python AI Worker（FastAPI + LangGraph）+ 当前 Loop 静态前端（目标 Phase 2 迁入 React 19 Web SPA）
 
 > 设计规范与需求规则的唯一入口见文末「文档」；禁止从 `docs/archive/` 或 `legacy/` 读取旧实现作为现行依据。

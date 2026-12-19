@@ -4,7 +4,6 @@ import { db } from '../../db/index.js';
 import {
   agentRuns,
   agentRunSnapshots,
-  delegations,
   executorHandles,
   runEvents,
 } from '../../db/schema.js';
@@ -32,7 +31,6 @@ import { selectExecutorForTask } from './execution-router.js';
 import { markProposalsStaleByRunIds } from '../proposals/proposal-service.js';
 import { markApprovalsStaleByWorkerThreads } from '../../domain/approval-service.js';
 
-export const MAX_DELEGATION_DEPTH = 2;
 export const MAX_GLOBAL_ACTIVE_RUNS = 8;
 
 export interface StartOrchestratedRunCommand {
@@ -63,27 +61,6 @@ export interface StartOrchestratedRunCommand {
   };
   deadlineAt?: string;
   idempotencyKey?: string;
-  metadata?: Record<string, unknown>;
-}
-
-export interface DelegateRunCommand {
-  parentRunId: string;
-  idempotencyKey: string;
-  mode: 'worker' | 'reviewer' | 'parallel_branch';
-  agentId: string;
-  objective: string;
-  allowedTools?: string[];
-  skillRefs?: string[];
-  memoryScope?: string[];
-  artifactRefs?: string[];
-  preferredExecutor?: 'builtin' | 'external' | 'auto';
-  requiredIsolation?: ExecutorIsolationLevel;
-  budgetReservation: {
-    maxTokens?: number;
-    maxCost?: number;
-    maxSteps?: number;
-  };
-  joinGroupId?: string;
   metadata?: Record<string, unknown>;
 }
 
@@ -182,87 +159,6 @@ function finalizeOrchestratedRun(runId: string, res: ExecutionResult) {
     },
   });
 
-  settleDelegationForChild(runId, res);
-}
-
-function settleDelegationForChild(childRunId: string, res: ExecutionResult) {
-  const del = db.select().from(delegations).where(eq(delegations.childRunId, childRunId)).get();
-  if (!del || del.status === 'completed' || del.status === 'cancelled') return;
-
-  const ts = nowIso();
-  const actualTokens = res.usage.promptTokens + res.usage.completionTokens;
-  const actualCost = res.usage.estimatedCost;
-  const reservedTokens = del.reservedBudgetJson?.maxTokens || 0;
-  const reservedCost = del.reservedBudgetJson?.maxCost || 0;
-
-  db.transaction((tx) => {
-    tx.update(delegations)
-      .set({
-        status: res.status === 'succeeded' ? 'completed' : res.status === 'cancelled' ? 'cancelled' : 'failed',
-        resultJson: {
-          status: res.status,
-          summary: res.summary,
-          structuredOutput: res.structuredOutput || null,
-          artifacts: res.artifacts,
-          evidence: res.evidence,
-          usage: res.usage,
-        },
-        settledBudgetJson: {
-          promptTokens: res.usage.promptTokens,
-          completionTokens: res.usage.completionTokens,
-          estimatedCost: actualCost,
-          stepsUsed: res.usage.stepsUsed,
-        },
-        updatedAt: ts,
-      })
-      .where(eq(delegations.id, del.id))
-      .run();
-
-    // 预算双阶段账本 Settle：扣除预留，核销真实消耗，差额自动返还父 Run 可用池
-    const parent = tx.select().from(agentRuns).where(eq(agentRuns.id, del.parentRunId)).get();
-    if (parent) {
-      const prevRes = parent.budgetReservedJson || { tokens: 0, cost: 0 };
-      const prevUsed = parent.budgetUsedJson || {
-        promptTokens: 0,
-        completionTokens: 0,
-        estimatedCost: 0,
-        stepsUsed: 0,
-      };
-      tx.update(agentRuns)
-        .set({
-          budgetReservedJson: {
-            tokens: Math.max(0, prevRes.tokens - reservedTokens),
-            cost: Number(Math.max(0, prevRes.cost - reservedCost).toFixed(6)),
-          },
-          budgetUsedJson: {
-            promptTokens: prevUsed.promptTokens + res.usage.promptTokens,
-            completionTokens: prevUsed.completionTokens + res.usage.completionTokens,
-            estimatedCost: Number((prevUsed.estimatedCost + actualCost).toFixed(6)),
-            stepsUsed: prevUsed.stepsUsed + res.usage.stepsUsed,
-          },
-          updatedAt: ts,
-        })
-        .where(eq(agentRuns.id, parent.id))
-        .run();
-    }
-  });
-
-  const parent = db.select().from(agentRuns).where(eq(agentRuns.id, del.parentRunId)).get();
-  if (parent) {
-    appendRunEvent({
-      runId: parent.id,
-      rootRunId: parent.rootRunId || parent.id,
-      type: 'child_run.completed',
-      payload: {
-        delegationId: del.id,
-        childRunId,
-        status: res.status,
-        reservedTokens,
-        actualTokens,
-        refundedTokens: Math.max(0, reservedTokens - actualTokens),
-      },
-    });
-  }
 }
 
 export async function startOrchestratedRun(cmd: StartOrchestratedRunCommand) {
@@ -506,188 +402,6 @@ export async function startOrchestratedRun(cmd: StartOrchestratedRunCommand) {
   };
 }
 
-/**
- * 委派协议：严格执行 4 项安全与治理不变量
- * 1) 深度硬熔断 (MAX_DELEGATION_DEPTH = 2)
- * 2) 权限单调递减 (requested ∩ childAllowlist ∩ parentEffectiveTools)
- * 3) Reviewer 强制上下文隔离
- * 4) 预算双阶段账本 (Reserve -> Settle)
- */
-export async function delegateOrchestratedRun(cmd: DelegateRunCommand) {
-  ensureAdapterHooks();
-
-  const parent = db.select().from(agentRuns).where(eq(agentRuns.id, cmd.parentRunId)).get();
-  if (!parent) throw new Error(`PARENT_RUN_NOT_FOUND: ${cmd.parentRunId}`);
-  if (TERMINAL_RUN_STATUSES.has(parent.status)) {
-    throw new Error(`PARENT_RUN_TERMINAL: ${parent.status}`);
-  }
-
-  // 幂等检查
-  const existingDel = db
-    .select()
-    .from(delegations)
-    .where(
-      and(
-        eq(delegations.parentRunId, cmd.parentRunId),
-        eq(delegations.idempotencyKey, cmd.idempotencyKey)
-      )
-    )
-    .get();
-  if (existingDel) {
-    return { delegation: existingDel, deduplicated: true };
-  }
-
-  // 不变量 1：深度硬熔断
-  const nextDepth = (parent.depth || 0) + 1;
-  if (nextDepth > MAX_DELEGATION_DEPTH) {
-    throw new Error(
-      `DELEGATION_DEPTH_EXCEEDED: depth ${nextDepth} exceeds limit ${MAX_DELEGATION_DEPTH}`
-    );
-  }
-
-  // 不变量 2：权限单调递减
-  const parentSnapshot = db
-    .select()
-    .from(agentRunSnapshots)
-    .where(eq(agentRunSnapshots.runId, parent.id))
-    .get();
-  const parentTools = parentSnapshot?.toolsJson || [];
-  const requestedTools = cmd.allowedTools && cmd.allowedTools.length > 0 ? cmd.allowedTools : parentTools;
-  const attenuatedTools =
-    parentTools.length > 0
-      ? requestedTools.filter((t) => parentTools.includes(t))
-      : requestedTools;
-
-  // 不变量 3：预算 Reserve 检查与原子预扣
-  const reserveTokens = cmd.budgetReservation.maxTokens ?? 10_000;
-  const reserveCost = cmd.budgetReservation.maxCost ?? 0.1;
-  const parentLimitTokens = parent.budgetLimitJson?.maxTokens ?? 60_000;
-  const parentLimitCost = parent.budgetLimitJson?.maxCost ?? 0.5;
-  const usedTokens =
-    (parent.budgetUsedJson?.promptTokens || 0) + (parent.budgetUsedJson?.completionTokens || 0);
-  const usedCost = parent.budgetUsedJson?.estimatedCost || 0;
-  const reservedTokens = parent.budgetReservedJson?.tokens || 0;
-  const reservedCost = parent.budgetReservedJson?.cost || 0;
-
-  const remainingTokens = parentLimitTokens - usedTokens - reservedTokens;
-  const remainingCost = Number((parentLimitCost - usedCost - reservedCost).toFixed(6));
-
-  if (reserveTokens > remainingTokens || reserveCost > remainingCost) {
-    throw new Error(
-      `BUDGET_INSUFFICIENT: requested (${reserveTokens} tokens / $${reserveCost}) exceeds remaining (${remainingTokens} tokens / $${remainingCost})`
-    );
-  }
-
-  const delId = `del_${ulid()}`;
-  const ts = nowIso();
-
-  // 事务内预扣父预算 + 写入 delegations(admitted)
-  db.transaction((tx) => {
-    tx.update(agentRuns)
-      .set({
-        budgetReservedJson: {
-          tokens: reservedTokens + reserveTokens,
-          cost: Number((reservedCost + reserveCost).toFixed(6)),
-        },
-        updatedAt: ts,
-      })
-      .where(eq(agentRuns.id, parent.id))
-      .run();
-
-    tx.insert(delegations)
-      .values({
-        id: delId,
-        parentRunId: parent.id,
-        childRunId: null,
-        idempotencyKey: cmd.idempotencyKey,
-        mode: cmd.mode,
-        status: 'admitted',
-        joinGroupId: cmd.joinGroupId || null,
-        requestJson: {
-          agentId: cmd.agentId,
-          objective: cmd.objective,
-          requestedTools,
-          attenuatedTools,
-          reviewerIsolated: cmd.mode === 'reviewer',
-        },
-        resultJson: null,
-        reservedBudgetJson: {
-          maxTokens: reserveTokens,
-          maxCost: reserveCost,
-          maxSteps: cmd.budgetReservation.maxSteps ?? 6,
-        },
-        settledBudgetJson: null,
-        createdAt: ts,
-        updatedAt: ts,
-      })
-      .run();
-  });
-
-  // 不变量 4：Reviewer 强制上下文隔离（只给 artifactRefs，不继承主对话 session）
-  const isReviewer = cmd.mode === 'reviewer';
-  const childResult = await startOrchestratedRun({
-    prompt: cmd.objective,
-    agentId: cmd.agentId,
-    taskId: parent.taskId || undefined,
-    sessionId: isReviewer ? undefined : parent.sessionId || undefined,
-    workflowRunId: parent.workflowRunId || undefined,
-    parentRunId: parent.id,
-    rootRunId: parent.rootRunId || parent.id,
-    depth: nextDepth,
-    mode: cmd.mode,
-    priority: 60,
-    preferredExecutor: cmd.preferredExecutor || 'external',
-    requiredIsolation: cmd.requiredIsolation,
-    allowedToolsOverride: attenuatedTools,
-    skillRefsOverride: cmd.skillRefs,
-    memoryScope: isReviewer ? ['review-isolated'] : cmd.memoryScope || ['global'],
-    artifactRefs: cmd.artifactRefs || [],
-    reviewerIsolated: isReviewer,
-    budget: {
-      maxTokens: reserveTokens,
-      maxCost: reserveCost,
-      maxSteps: cmd.budgetReservation.maxSteps ?? 6,
-    },
-    metadata: {
-      ...(cmd.metadata || {}),
-      delegationId: delId,
-      delegationMode: cmd.mode,
-    },
-  });
-
-  db.update(delegations)
-    .set({
-      childRunId: childResult.run.id,
-      status: 'running',
-      updatedAt: nowIso(),
-    })
-    .where(eq(delegations.id, delId))
-    .run();
-
-  appendRunEvent({
-    runId: parent.id,
-    rootRunId: parent.rootRunId || parent.id,
-    type: 'agent.delegated',
-    payload: {
-      delegationId: delId,
-      childRunId: childResult.run.id,
-      mode: cmd.mode,
-      attenuatedTools,
-      reservedTokens: reserveTokens,
-      reviewerIsolated: isReviewer,
-    },
-  });
-
-  const updatedDel = db.select().from(delegations).where(eq(delegations.id, delId)).get()!;
-  return {
-    delegation: updatedDel,
-    childRun: childResult.run,
-    childSnapshot: childResult.snapshot,
-    attenuatedTools,
-    deduplicated: false,
-  };
-}
-
 export async function steerOrchestratedRun(runId: string, message: string) {
   const run = db.select().from(agentRuns).where(eq(agentRuns.id, runId)).get();
   if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
@@ -802,13 +516,8 @@ export async function cancelOrchestratedRun(runId: string, reason = 'Cancelled b
     cancelledIds.push(r.id);
   }
 
-  // 4) 清理未结算的 delegations 并归还预留预算
+  // 4) 归还未使用的预算预留（delegation 旁路已移除，正常流程预留在取消时兜底清理）
   if (affectedIds.length > 0) {
-    db.update(delegations)
-      .set({ status: 'cancelled', updatedAt: ts })
-      .where(inArray(delegations.childRunId, affectedIds))
-      .run();
-
     db.update(agentRuns)
       .set({ budgetReservedJson: { tokens: 0, cost: 0 }, updatedAt: ts })
       .where(inArray(agentRuns.id, affectedIds))
@@ -964,12 +673,6 @@ export function getOrchestratedRunTree(runId: string) {
     .where(eq(agentRuns.parentRunId, run.id))
     .orderBy(asc(agentRuns.startedAt))
     .all();
-  const delList = db
-    .select()
-    .from(delegations)
-    .where(eq(delegations.parentRunId, run.id))
-    .orderBy(asc(delegations.createdAt))
-    .all();
   const events = db
     .select()
     .from(runEvents)
@@ -981,7 +684,6 @@ export function getOrchestratedRunTree(runId: string) {
     run,
     snapshot: snapshot || null,
     executorHandle: handle || null,
-    delegations: delList,
     childRuns,
     eventsCount: events.length,
     lastSeq: events.length > 0 ? events[events.length - 1].seq : 0,

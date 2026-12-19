@@ -111,7 +111,6 @@ import {
 import { executorRegistry } from '../ai-runtime/adapters/executor-registry.js';
 import {
   startOrchestratedRun,
-  delegateOrchestratedRun,
   steerOrchestratedRun,
   cancelOrchestratedRun,
   reconcileOrchestratedRun,
@@ -1455,16 +1454,6 @@ export async function registerRoutes(app: FastifyInstance) {
     }
 
     return { data: events, nextCursor };
-  });
-
-  app.post('/api/v1/orchestrator/runs/:runId/delegate', async (req, reply) => {
-    const { runId } = req.params as { runId: string };
-    try {
-      const res = await delegateOrchestratedRun({ ...(req.body as any), parentRunId: runId });
-      return { data: res };
-    } catch (err) {
-      return reply.code(400).send({ error: (err as Error).message });
-    }
   });
 
   app.post('/api/v1/orchestrator/runs/:runId/steer', async (req, reply) => {

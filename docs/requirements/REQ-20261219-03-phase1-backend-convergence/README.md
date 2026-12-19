@@ -5,12 +5,12 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c 已完成；Slice 1.2d 待开始；Phase 1 尚未完成） |
+| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d 已完成；Slice 1.2e 待开始；Phase 1 尚未完成） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
 | 来源 | 用户指令「开始phase1」；目标来自 [重构总计划 Phase 1](<../../refactor/refactoring_master_plan.md#phase-1--后端领域大收敛与唯一契约落地>) |
-| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)（后续切片计划随切片创建） |
+| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
 
 ### 1. 需求背景
 
@@ -50,7 +50,8 @@ Phase 1 拆为以下切片（逐片 `npm run verify` + commit）：
    - **1.2a（已完成）**：删除已确认下线的 workflow-engine 与 growth-assessment-service 及其 REST 入口，生成迁移删除 `workflow_*` 3 表与 `growth_*` 4 表；详见 [Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)；
    - **1.2b（已完成）**：删除 `approvals` 表，审批卡片统一存为 `proposals`（`operation='approval.request'`）；`approval-service` 改为 proposals 兼容门面，dev-sandbox / outbox / orchestrator / sentinel 改用门面；详见 [Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)。旧 `/api/v1/approvals` 入口暂留兼容，待 Slice 1.3 路由收敛；
    - **1.2c（已完成）**：`packages/shared` 新增 `CLOSURE_TYPES`/`ClosureType`；`tasks` 正式增加 `closure_type` 列并经 task-service 创建/转化/更新与 loop/proposal 透传；迁移 0003 回填历史任务；补齐 tasks deleted/status/updated 索引、agent_runs idempotency 唯一索引与 proposals.operation 索引；详见 [Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)；
-   - **1.2d（后续）**：处理 `delegations`，固定剩余目标核心表集（约 18 张）并生成后续迁移；提供一次性迁移/重建方案；更新服务与测试。
+   - **1.2d（已完成）**：删除 `delegations` 表、`/orchestrator/runs/:runId/delegate` 旁路与 orchestrator 的委派预算/结算逻辑；生成迁移 0004；完成 35 张表盘点与 18 核心 / 13 运行基础设施建议口径（待确认，见 [schema-inventory.md](<schema-inventory.md>)）；
+   - **1.2e（后续）**：确认表集计数口径后，评估删除 goal_stages/milestones/plans/plan_versions（4 张），把核心业务表冻结到约 18 张，并生成后续迁移。
 3. **Slice 1.3 · REST 契约与路由收敛**
    - 删除 `loop-api.ts`、`loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`（`workflow-engine.ts` 已在 1.2a 删除）；
    - 按领域重组路由，统一 Zod 请求校验、响应契约、全局 ErrorHandler、Idempotency-Key、UTC/IANA 日期、FTS5 正确性与 GET 零写入；
@@ -107,6 +108,14 @@ Slice 1.2c 实测（2026-12-19）：
 - 旧库副本执行 0000→0003：`__drizzle_migrations=4`、`tasks.closure_type` 存在、5 个索引存在、`tasks=0`、`memories=1`；
 - `npm run verify`：`ALL GREEN`；TS Vitest 27/27（6 个文件）、Python 14/14。
 
+Slice 1.2d 实测（2026-12-19）：
+
+- 迁移测试断言 `delegations` 表不存在，日志 >=5；legacy-routes 测试断言 delegate 路由 404，proposals 路由仍 200；
+- 旧库副本执行 0000→0004：`__drizzle_migrations=5`、`delegations` 表不存在、`tasks=0`、`memories=1`；真实 `data/` 未改动；
+- guardrails：api.ts `req.body as any` baseline 13→12，实际命中 12/12；无新增白名单；
+- `npm run verify`：`ALL GREEN`；TS Vitest 27/27（6 个文件）、Python 14/14；
+- 当前 35 张 Drizzle 表（见 [schema-inventory.md](<schema-inventory.md>)；核心业务 18 张目标与运行/基础设施 13 张的口径待确认）。
+
 Phase 1 其余验收用例（设计冻结，待后续切片实现）：
 
 | 用例 | 内容 | 证据 |
@@ -160,11 +169,18 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
   - 新增 `phase1-task-closure-type.test.ts`（5 个用例）与迁移回填用例；
   - 验证：`npm run verify` 退出码 0，TS Vitest 27/27（6 个文件）、Python 14/14；旧库副本执行 0000→0003 后 `journal=4`、`tasks.closure_type` 存在、5 个索引存在；
   - Slice 1.2c 提交：`refactor(phase1): add closure type and core indexes`。
-- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.2d（delegations 与剩余目标表集收敛）。
+- **Slice 1.2d 已完成**：
+  - 删除 `orchestrator-service.ts` 中的 `DelegateRunCommand`、`MAX_DELEGATION_DEPTH`、`settleDelegationForChild`、`delegateOrchestratedRun` 与取消/run tree 中的 delegations 逻辑；
+  - 删除 `/api/v1/orchestrator/runs/:runId/delegate` 路由与 `delegateOrchestratedRun` 导入；api.ts `req.body as any` baseline 13→12；
+  - 从 schema 移除 `delegations` 表（36→35 张 Drizzle 表），生成 [`0004_remove_delegations.sql`](<../../../apps/server/drizzle/0004_remove_delegations.sql>)（`DROP TABLE IF EXISTS delegations`）；
+  - 新增 [`schema-inventory.md`](<schema-inventory.md>)：列出 35 张表，提出 18 核心业务 + 13 运行/基础设施 = 31 张的建议口径（与「~18 总量」字面口径的差异待确认）；候选 1.2e 删除 goal_stages/milestones/plans/plan_versions；
+  - 验证：`npm run verify` 退出码 0，TS Vitest 27/27（6 个文件）、Python 14/14；旧库副本执行 0000→0004 后 journal=5、`delegations` 表 0、`tasks=0`、`memories=1`；
+  - Slice 1.2d 提交：`refactor(phase1): remove delegations`。
+- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.2e（确认表集口径并评估删除 4 张候选表），随后 Slice 1.3 REST 合同与路由收敛。
 
 ### 8. 风险与未决
 
-- **表集规模**：`~18 张` 是架构目标，不是精确表名清单；1.2c 未删除表，当前仍为 36 张 Drizzle 表；Slice 1.2d 必须先固定剩余逐表去留并更新本需求 README 与计划，不可边写边猜。
+- **表集规模与口径**：1.2d 后当前 35 张 Drizzle 表；按 [schema-inventory.md](<schema-inventory.md>) 建议口径为 18 张核心业务 + 13 张运行/基础设施（总量 31），与重构总计划字面「~18 张总量」不一致，**该计数口径待确认**。1.2e 将先裁决 goal_stages/milestones/plans/plan_versions 四张候选表，再决定是否调整口径。
 - **旧库兼容**：基线迁移采用幂等 CREATE 以兼容现有开发库，但旧库若存在列/约束差异，仍需在 Slice 1.2 的正式收敛迁移中处理；旧库复核结果要记录。
 - **过渡期前端**：删除 loop API/loop-workbench 后，当前 Loop 静态前端在 Phase 2 完成前会缺接口；这是总计划安排的过渡状态，不作为 Phase 1 阻断项保留平行后端。
 - **数据安全**：任何 `data/` 重建/清理必须先备份到仓库外并记录；测试只使用临时库。

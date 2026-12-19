@@ -648,40 +648,6 @@ export const executorHandles = sqliteTable(
   })
 );
 
-export const delegations = sqliteTable(
-  'delegations',
-  {
-    id: text('id').primaryKey(),
-    parentRunId: text('parent_run_id')
-      .notNull()
-      .references(() => agentRuns.id, { onDelete: 'cascade' }),
-    childRunId: text('child_run_id').references(() => agentRuns.id, { onDelete: 'set null' }),
-    idempotencyKey: text('idempotency_key').notNull(),
-    mode: text('mode').notNull().default('worker'), // worker | reviewer | parallel_branch
-    status: text('status').notNull().default('requested'), // requested | admitted | running | collecting | validated | completed | failed | cancelled | timed_out
-    joinGroupId: text('join_group_id'),
-    requestJson: text('request_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
-    resultJson: text('result_json', { mode: 'json' }).$type<Record<string, unknown> | null>(),
-    reservedBudgetJson: text('reserved_budget_json', { mode: 'json' }).$type<{
-      maxTokens?: number;
-      maxCost?: number;
-      maxSteps?: number;
-    }>(),
-    settledBudgetJson: text('settled_budget_json', { mode: 'json' }).$type<{
-      promptTokens: number;
-      completionTokens: number;
-      estimatedCost: number;
-      stepsUsed: number;
-    } | null>(),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (t) => ({
-    idemIdx: uniqueIndex('uniq_delegation_idem').on(t.parentRunId, t.idempotencyKey),
-    parentStatusIdx: index('idx_delegation_parent_status').on(t.parentRunId, t.status),
-  })
-);
-
 export const capabilityTokens = sqliteTable(
   'capability_tokens',
   {
