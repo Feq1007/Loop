@@ -159,7 +159,7 @@ flowchart LR
 
 ### 5.3 已有动效库目录（28 项基础目录；最新设计基线 32 项）
 
-> 实现入口：[motion.ts](../apps/web/src/design-system/motion.ts) · 样式支撑：[motion.css](../apps/web/src/design-system/motion.css) · [components.css](../apps/web/src/design-system/components.css) · [home.css](../apps/web/src/design-system/home.css)。Phase 2 已完成令牌层、三档降级与通用交互组件；最新 demo 已把目录扩至 32 项（新增首页氛围、时间记录、时间字段等实际落点）。本表保留 28 项基础目录；新增项以最新 demo 与 `home.css` / `motion.css` 中的已落地能力为准。完整 32 项动效图谱已由 REQ-20261219-09 落地：`#/hub/motion`（侧栏「设计系统 → 动效图谱」直达），唯一清单为 `apps/web/src/design-system/motion-catalog.ts`；组件只能选择图谱中的动效，新增动效必须先在 `MotionAtlasPage` 增加演示并写入目录（`tests/motion-catalog.test.ts` 会校验 `@keyframes` 全部归属图谱）。自定义光标继续停用。
+> 实现入口：[motion.ts](../apps/web/src/design-system/motion.ts) · 样式支撑：[motion.css](../apps/web/src/design-system/motion.css) · [components.css](../apps/web/src/design-system/components.css) · [home.css](../apps/web/src/design-system/home.css)。Phase 2 已完成令牌层、三档降级与通用交互组件；最新 demo 已把目录扩至 32 项（新增首页氛围、时间记录、时间字段等实际落点）。本表保留 28 项基础目录；新增项以最新 demo 与 `home.css` / `motion.css` 中的已落地能力为准。完整 32 项动效图谱已由 REQ-20261219-09 落地：`#/hub/motion`（侧栏「设计系统 → 动效图谱」直达），唯一清单为 `apps/web/src/design-system/motion-catalog.ts`；组件只能选择图谱中的动效，新增动效必须先在 `MotionAtlasPage` 增加演示并写入目录（`tests/motion-catalog.test.ts` 会校验 `@keyframes` 全部归属图谱）。REQ-20261219-10 已按最新 demo 对齐交互细节（自定义光标恢复为可开关的 demo 同款，新增 `CustomCursor.tsx` 与全局 `TooltipLayer.tsx`；修复拖尾 resize、聚光灯一拖二、共享元素 FLIP、轮播进度条与拖拽）。
 
 #### 01 鼠标一碰（靠近即有回应）
 | # | 动效名 | 复用方式（HTML / CSS / JS） | 节奏与参数 | 推荐落点 |
@@ -172,7 +172,7 @@ flowchart LR
 #### 02 指针（光标是用户在界面里的身体）
 | # | 动效名 | 复用方式（HTML / CSS / JS） | 节奏与参数 | 推荐落点 |
 | :-: | :--- | :--- | :--- | :--- |
-| 05 | **自定义光标（Phase 2 停用）** | 不再隐藏或替换系统光标；如需增强只能作为明确可选、默认关闭的扩展 | 系统光标始终可见 | 不适用（无障碍与可控性优先） |
+| 05 | **自定义光标** | 全局 `CustomCursor`（`.cursor` 点 + 环 + 标签）；按目标加 `.is-link` / `.is-text` / `.is-label`；外观菜单「自定义光标」可关 | 点立即跟手、环 0.18 缓动滞后；环/点形变 `--d-1`/`--d-2`；`off` 档与触摸设备恢复系统光标 | 桌面精细指针全局；输入框为光标条，带 `[data-cursor-label]` 的区域显示动作标签 |
 | 06 | **指针响应背景** | 全局 `#fx-bg` Canvas；局部容器加 `[data-pointer-glow]` | 点阵半径 `175px` 放大着色；支持开关 | 全局画布背景、特色展示区 |
 | 07 | **光标拖尾** | 全局 `#fx-trail` Canvas（开关 `[data-setting="trail"]`） | 速度越快拖尾越长；`reduced` 减弱、`off` 关闭 | 桌面端「完整」动效档位 |
 

@@ -28,3 +28,4 @@
 - Phase 3：已完成（REQ-20261219-07）——六个 Hub 页面已替换占位并接入真实 API；会话消息支持 `Accept: text/event-stream` 流式（统一 Runtime 步骤 + assistant 消息），全局快收集改为 `Alt+N`，专注计时、分级闭环、目标就地编辑、无冲突排期、复盘/记忆、副驾驶与 Proposal 审批均落地；尚未整体展开 Phase 4。
 - Phase 3 运维修复：`ORIGIN_NOT_ALLOWED`（Vite 实际地址 `http://127.0.0.1:5173` 被旧 `.env` 白名单漏掉）已由 [`REQ-20261219-08`](../requirements/REQ-20261219-08-vite-dev-origin-allowlist/README.md) 修复：`config.ts` 显式兜底放行本机 5173 开发源，未知 Origin 仍 403。
 - 动效图谱：Phase 2 遗留的 32 项动效图谱页已由 [`REQ-20261219-09`](../requirements/REQ-20261219-09-motion-atlas/README.md) 落地在 `#/hub/motion`，侧栏「设计系统 → 动效图谱」直达；`motion-catalog.ts` 成为全站唯一动效清单，`tests/motion-catalog.test.ts` 保证所有 `@keyframes` 归属图谱。
+- 动效图谱交互对齐：用户复核指出自定义光标缺失、拖尾 resize 错位、Tooltip 无延迟热切换、聚光灯一拖二、共享元素未 FLIP 展开、轮播无进度条/不可拖动等 6 个 P0；已由 [`REQ-20261219-10`](../requirements/REQ-20261219-10-motion-atlas-demo-parity/README.md) 按最新 demo 行为修复（自定义光标恢复为可开关的 demo 同款，拖尾改为 resize 时同步 canvas CSS 尺寸）。

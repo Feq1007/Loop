@@ -50,6 +50,7 @@
 | REQ-20261219-07 | [查看](REQ-20261219-07-phase3-hub-closed-loops/README.md) | Phase 3：个人主控台（Hub）6 大核心闭环全真接入 | 已完成（6 页真实接入 + 流式对话 + Alt+N 快收集） | 2026-12-19 |
 | REQ-20261219-08 | [查看](REQ-20261219-08-vite-dev-origin-allowlist/README.md) | Vite 开发源被 Origin 白名单拒绝（ORIGIN_NOT_ALLOWED）修复 | 已完成（显式放行本机 5173 开发源） | 2026-12-19 |
 | REQ-20261219-09 | [查看](REQ-20261219-09-motion-atlas/README.md) | 动效图谱（Motion Atlas）落地与动效目录治理 | 已完成（32 项 · 11 分组 · 侧栏入口） | 2026-12-19 |
+| REQ-20261219-10 | [查看](REQ-20261219-10-motion-atlas-demo-parity/README.md) | 动效图谱与 demo 交互对齐（6 个 P0 修复） | 已完成（自定义光标/拖尾/Tooltip/聚光灯/共享元素/轮播） | 2026-12-19 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 
