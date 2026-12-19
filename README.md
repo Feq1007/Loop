@@ -105,7 +105,8 @@ npm run verify
 - [`docs/refactor/refactoring_master_plan.md`](<docs/refactor/refactoring_master_plan.md>) — 重构总计划（目标、架构收敛与阶段路线）
 - [`docs/refactor/phase0_spec.md`](<docs/refactor/phase0_spec.md>) — Phase 0 / 第一阶段执行规格（原始文档原样入库）
 - [`docs/refactor/phase0_review_20261219.md`](<docs/refactor/phase0_review_20261219.md>) — Phase 0 二次复核报告
-- [`docs/需求文档.md`](<docs/需求文档.md>) — 唯一需求台账（所有新需求必须先登记）
+- [`docs/requirements/README.md`](<docs/requirements/README.md>) — 需求文件夹规范、索引与模板（**新需求完整记录存放处**）
+- [`docs/需求文档.md`](<docs/需求文档.md>) — 需求索引与历史需求全文（新需求不再追加全文）
 - [`docs/WorkPlatform AI v3.0 完整架构与实施方案.md`](<docs/WorkPlatform AI v3.0 完整架构与实施方案.md>) — 基础工程参考
 - [`docs/DESIGN_SYSTEM.md`](<docs/DESIGN_SYSTEM.md>) — 唯一 UI/交互规范
 - [`docs/PRODUCT_V4.md`](<docs/PRODUCT_V4.md>) — 唯一产品规范

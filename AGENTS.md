@@ -62,15 +62,25 @@ WorkPlatform 是一个**本地优先、主动式的 AI 个人工作台**：任�
 
 - 当前重构主线：`refactor/v3.5-unified`；只读备份：`backup/pre-phase0-20261218`。
 - 禁止直接改 `main`；禁止用 `--force` 重写公共历史。
-- 提交前：`git status` 干净、`npm run verify` 通过、需求台账已登记/更新。
+- 提交前：`git status` 干净、`npm run verify` 通过、需求文件夹与需求索引已创建/更新。
 - 迁移/清理操作前先确认目标路径；不得误删 `docs/DESIGN_SYSTEM.md`、`docs/PRODUCT_V4.md`、`docs/需求文档.md` 等现行文档。
 
 ## 8. 文档权威顺序
 
 1. 本文件（工程宪法）
 2. [`docs/refactor/refactoring_master_plan.md`](<docs/refactor/refactoring_master_plan.md>)（重构目标与阶段计划）、[`docs/refactor/phase0_spec.md`](<docs/refactor/phase0_spec.md>)（第一阶段/Phase 0 执行规格；原始文档原样入库）
-3. [`docs/需求文档.md`](<docs/需求文档.md>)（唯一需求台账）
+3. [`docs/requirements/`](<docs/requirements/README.md>)（新需求独立文件夹：背景、场景、约束、方案、测试用例等）与 [`docs/需求文档.md`](<docs/需求文档.md>)（需求索引与历史需求全文）
 4. [`docs/DESIGN_SYSTEM.md`](<docs/DESIGN_SYSTEM.md>)、[`docs/PRODUCT_V4.md`](<docs/PRODUCT_V4.md>)（UI/产品规范）
 5. [`docs/WorkPlatform AI v3.0 完整架构与实施方案.md`](<docs/WorkPlatform AI v3.0 完整架构与实施方案.md>)（基础工程参考）
 6. 代码与测试（实现事实）
 7. `docs/archive/`、`legacy/`（仅历史，不得作为现行依据）
+
+## 9. 需求文件夹规范（自 2026-12-19 起）
+
+- 每个新需求必须单独存放在 `docs/requirements/<REQ-ID>-<slug>/`，至少包含 `README.md`；可附加 `specs/`、`artifacts/`、`tests/` 等，但禁止存放 `.env`、真实密钥、`data/` 运行时数据库或个人数据。
+- 需求 README 必填章节：**0 元信息、1 需求背景、2 场景、3 约束、4 方案、5 测试用例、6 验收标准、7 实施记录与验证、8 风险与未决**。
+- 测试用例必须写明自动化/手工验证、输入与预期、运行方式、证据与结果；不能只写口头“已验证”。
+- `docs/需求文档.md` 不再是新需求的完整正文存放处，只保留需求索引与历史需求全文；新需求在其索引表中登记一行并链接到需求文件夹。
+- 规范、索引与模板的唯一入口：[`docs/requirements/README.md`](<docs/requirements/README.md>)。
+- 历史需求不补迁；本轮已完成迁移：`REQ-20261218-01`、`REQ-20261219-01`，以及本规范需求 `REQ-20261219-02`。
+- 需求完成后必须回填实际测试证据、验收结果、提交号与风险，保持状态与实际一致。
