@@ -1,9 +1,5 @@
-/* Phase 3 Hub 页面通用补充：demo 里由 JS 驱动的激活态样式，用纯 CSS 近似还原。 */
-.seg button.is-active {
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
-}
-
+/* Phase 3 Hub 页面通用补充：分段控件的激活块由 SegmentedControl 的 .seg-ink 负责滑动，
+   不再给 .seg button.is-active 叠静态背景，否则会与滑动指示块出现双影。 */
 .hub-page .tab.is-active::after,
 .page[data-page="review"] .tab.is-active::after {
   content: '';

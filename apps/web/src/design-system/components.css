@@ -422,40 +422,6 @@
   gap: var(--s-2);
 }
 
-.loop-seg {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  background: var(--surface-3);
-  border-radius: var(--r-pill);
-}
-
-.loop-seg__btn {
-  min-height: 30px;
-  padding: 0 var(--s-3);
-  color: var(--ink-3);
-  background: transparent;
-  border: 0;
-  border-radius: var(--r-pill);
-  font-size: var(--t-sm);
-  font-weight: 600;
-  transition:
-    color var(--d-1) var(--ease-out),
-    background-color var(--d-1) var(--ease-out),
-    box-shadow var(--d-1) var(--ease-out);
-}
-
-.loop-seg__btn:hover {
-  color: var(--ink);
-}
-
-.loop-seg__btn[aria-pressed="true"] {
-  color: var(--ink);
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
-}
-
 /* 动效设置弹出层 */
 .loop-menu--appearance {
   width: 286px;
@@ -478,7 +444,7 @@
   text-transform: uppercase;
 }
 
-.loop-appearance .loop-seg {
+.loop-appearance .seg {
   align-self: flex-start;
 }
 

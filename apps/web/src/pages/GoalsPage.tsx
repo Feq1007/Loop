@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { SegmentedControl } from '../design-system';
 import { errorMessage, formatDateLabel } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
 
@@ -163,24 +164,19 @@ function GoalDetailView({
   if (view === 'list') {
     return (
       <div className="plan-flat">
-        <div className="seg" role="group" aria-label="行动筛选" style={{ marginBottom: 'var(--s-3)' }}>
-          {(
+        <SegmentedControl
+          ariaLabel="行动筛选"
+          value={filter}
+          onChange={setFilter}
+          style={{ marginBottom: 'var(--s-3)' }}
+          options={
             [
               ['all', '全部行动'],
               ['todo', '仅看未完成'],
               ['missing', '缺验收标准'],
             ] as Array<[typeof filter, string]>
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              className={filter === value ? 'is-active' : ''}
-              onClick={() => setFilter(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+          }
+        />
         <ul className="actions">
           {visibleList.length === 0 ? (
             <li className="muted" style={{ textAlign: 'center', padding: 24 }}>
@@ -491,25 +487,18 @@ export function GoalsPage() {
             autoComplete="off"
           />
         </div>
-        <div className="seg" role="group" aria-label="目标筛选">
-          {(
+        <SegmentedControl
+          ariaLabel="目标筛选"
+          value={filter}
+          onChange={setFilter}
+          options={
             [
               ['all', '全部目标'],
               ['risk', '有风险/落后'],
               ['studio', '有行动'],
             ] as Array<[GoalFilter, string]>
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              className={filter === value ? 'is-active' : ''}
-              aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+          }
+        />
         <div className="goal-scroll-ctrl">
           <span className="muted" style={{ fontSize: 11 }}>
             按住鼠标可横向拖动
@@ -777,25 +766,18 @@ export function GoalsPage() {
           ) : null}
 
           <div className="plan-toolbar">
-            <div className="seg" role="group" aria-label="目标视图">
-              {(
+            <SegmentedControl
+              ariaLabel="目标视图"
+              value={view}
+              onChange={setView}
+              options={
                 [
                   ['split', '主从分栏'],
                   ['timeline', '时间轴'],
                   ['list', '精简清单'],
                 ] as Array<[typeof view, string]>
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={view === value ? 'is-active' : ''}
-                  aria-pressed={view === value}
-                  onClick={() => setView(value)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+              }
+            />
             <div className="plan-principle">
               <RefreshCw size={14} aria-hidden="true" className="ic" />
               <span>真实数据：阶段来自目标 meta，行动来自 goal-task 关联。</span>

@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, RefreshCw, Sparkles } from 'lucide-react';
 import { api } from '../api/client';
+import { SegmentedControl } from '../design-system';
 import {
   errorMessage,
   formatDateLabel,
@@ -233,28 +234,21 @@ export function ReviewPage() {
           </h1>
         </div>
         <div className="page-head-actions">
-          <div className="seg" role="group" aria-label="复盘周期">
-            {(
+          <SegmentedControl
+            ariaLabel="复盘周期"
+            value={period}
+            onChange={(value) => {
+              setPeriod(value);
+              setGenerated(null);
+            }}
+            options={
               [
                 ['w', '本周'],
                 ['m', '本月'],
                 ['q', '本季'],
               ] as Array<[ReviewPeriod, string]>
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className={period === value ? 'is-active' : ''}
-                aria-pressed={period === value}
-                onClick={() => {
-                  setPeriod(value);
-                  setGenerated(null);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+            }
+          />
           <button type="button" className="btn btn-ghost sm" onClick={() => void metricsQuery.refetch()}>
             <RefreshCw size={13} aria-hidden="true" /> 刷新
           </button>

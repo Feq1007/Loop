@@ -33,7 +33,7 @@ import {
 import { api } from '../api/client';
 import { ProposalPreviewDialog } from '../app/ProposalPreviewDialog';
 import { HUB_LOOP_ROUTES, HUB_ROUTE_META, type HubLoopRoute } from '../app/routes';
-import { Portal } from '../design-system';
+import { Portal, SegmentedControl } from '../design-system';
 import { prefersReducedMotion } from '../design-system/motion';
 import {
   endOfLocalDay,
@@ -1208,32 +1208,18 @@ export function TodayPage() {
               </span>
             </div>
             <div className="loop-today-tasks__actions">
-              <div className="loop-seg" role="group" aria-label="今日待办筛选">
-                <button
-                  type="button"
-                  className="loop-seg__btn"
-                  aria-pressed={taskFilter === 'all'}
-                  onClick={() => setTaskFilter('all')}
-                >
-                  全部今日
-                </button>
-                <button
-                  type="button"
-                  className="loop-seg__btn"
-                  aria-pressed={taskFilter === 'todo'}
-                  onClick={() => setTaskFilter('todo')}
-                >
-                  未完成
-                </button>
-                <button
-                  type="button"
-                  className="loop-seg__btn"
-                  aria-pressed={taskFilter === 'doing'}
-                  onClick={() => setTaskFilter('doing')}
-                >
-                  进行中
-                </button>
-              </div>
+              <SegmentedControl
+                ariaLabel="今日待办筛选"
+                value={taskFilter}
+                onChange={setTaskFilter}
+                options={
+                  [
+                    ['all', '全部今日'],
+                    ['todo', '未完成'],
+                    ['doing', '进行中'],
+                  ] as Array<[typeof taskFilter, string]>
+                }
+              />
               <button
                 type="button"
                 className="loop-more-link"

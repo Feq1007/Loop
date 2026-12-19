@@ -28,11 +28,11 @@ function definedKeyframes(): string[] {
 }
 
 describe('motion atlas catalogue governance', () => {
-  it('registers exactly 32 unique motions across all 11 demo groups', () => {
-    expect(MOTION_CATALOG).toHaveLength(32);
-    expect(new Set(MOTION_CATALOG.map((entry) => entry.id)).size).toBe(32);
+  it('registers exactly 33 unique motions across all 11 demo groups', () => {
+    expect(MOTION_CATALOG).toHaveLength(33);
+    expect(new Set(MOTION_CATALOG.map((entry) => entry.id)).size).toBe(33);
     expect(MOTION_CATALOG.map((entry) => entry.no).sort((a, b) => a - b)).toEqual(
-      Array.from({ length: 32 }, (_, index) => index + 1)
+      Array.from({ length: 33 }, (_, index) => index + 1)
     );
     const groupNos = new Set<string>(MOTION_GROUPS.map((group) => group.no));
     for (const entry of MOTION_CATALOG) {
@@ -66,5 +66,40 @@ describe('motion atlas catalogue governance', () => {
     for (const entry of MOTION_CATALOG) {
       expect(pageSource.includes(`case '${entry.id}'`), `missing demo for ${entry.id}`).toBe(true);
     }
+  });
+
+  it('routes every production segmented control through SegmentedControl (no raw .seg / legacy loop-seg markup)', () => {
+    const consumers = [
+      'app/AppearanceMenu.tsx',
+      'components/TimeRecordsDialog.tsx',
+      'pages/ExecutePage.tsx',
+      'pages/GoalsPage.tsx',
+      'pages/MemoryPage.tsx',
+      'pages/ReviewPage.tsx',
+      'pages/TodayPage.tsx',
+    ];
+    for (const rel of consumers) {
+      const source = fs.readFileSync(path.join(SRC, rel), 'utf8');
+      expect(source.includes('<SegmentedControl'), `${rel} should use SegmentedControl`).toBe(true);
+    }
+
+    function walkTsx(dir: string): string[] {
+      const files: string[] = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) files.push(...walkTsx(full));
+        else if (entry.name.endsWith('.tsx')) files.push(full);
+      }
+      return files;
+    }
+
+    const rawMarkup: string[] = [];
+    for (const file of walkTsx(SRC)) {
+      const base = path.basename(file);
+      if (base === 'MotionAtlasPage.tsx' || base === 'SegmentedControl.tsx') continue;
+      const text = fs.readFileSync(file, 'utf8');
+      if (text.includes('className="seg"') || text.includes('loop-seg')) rawMarkup.push(file);
+    }
+    expect(rawMarkup).toEqual([]);
   });
 });

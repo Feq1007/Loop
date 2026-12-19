@@ -2,6 +2,7 @@ export * from './motion';
 export * from './Portal';
 export * from './DropdownMenu';
 export * from './Dialog';
+export * from './SegmentedControl';
 export * from './ToastRegion';
 export * from './Skeleton';
 export * from './FlipList';

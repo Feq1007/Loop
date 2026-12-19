@@ -28,7 +28,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { Dialog } from '../design-system';
+import { Dialog, SegmentedControl } from '../design-system';
 import { MOTION_BASE_MS, currentMotionTier, motionMs, rippleAt, runFlip } from '../design-system/motion';
 import {
   MOTION_CATALOG,
@@ -648,6 +648,28 @@ function TabsDemo() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function SegmentedDemo() {
+  const [value, setValue] = useState<'all' | 'todo' | 'doing'>('all');
+  const hint = value === 'all' ? '全部 12 条 · 指示块从「全部」滑到这里' : value === 'todo' ? '待办 4 条 · 宽度随文字长度收缩' : '进行中 2 条 · 再点「全部」滑回去';
+  return (
+    <div style={{ display: 'grid', gap: 10, justifyItems: 'center', width: '100%' }}>
+      <SegmentedControl
+        ariaLabel="分段切换示例"
+        value={value}
+        onChange={setValue}
+        options={
+          [
+            ['all', '全部'],
+            ['todo', '待办'],
+            ['doing', '进行中'],
+          ] as Array<[typeof value, string]>
+        }
+      />
+      <small className="muted">{hint}</small>
     </div>
   );
 }
@@ -1460,6 +1482,8 @@ function MotionDemo({ id }: { id: string }) {
       return <TabsDemo />;
     case 'icon-morph':
       return <IconMorphDemo />;
+    case 'segmented':
+      return <SegmentedDemo />;
     case 'ripple':
       return <RippleDemo />;
     case 'success':
@@ -1569,7 +1593,7 @@ export function MotionAtlasPage() {
 
       <p className="motion-atlas-atlas-note">
         <Target size={13} aria-hidden="true" />
-        32 项动效目录 · 来源 apps/web/src/design-system/motion-catalog.ts · 组件只能从这里选择动效
+        {MOTION_CATALOG.length} 项动效目录 · 来源 apps/web/src/design-system/motion-catalog.ts · 组件只能从这里选择动效
       </p>
 
       {MOTION_GROUPS.map((group) => (

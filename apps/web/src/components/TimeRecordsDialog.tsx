@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Clock, RotateCcw } from 'lucide-react';
 import { api } from '../api/client';
-import { Dialog } from '../design-system';
+import { Dialog, SegmentedControl } from '../design-system';
 import {
   endOfLocalWeek,
   formatClock,
@@ -155,19 +155,12 @@ export function TimeRecordsDialog({ open, onClose }: TimeRecordsDialogProps) {
       </div>
 
       <div className="loop-tr-filter">
-        <div className="loop-seg" role="group" aria-label="时间范围">
-          {(Object.keys(RANGE_LABELS) as Range[]).map((option) => (
-            <button
-              key={option}
-              type="button"
-              className="loop-seg__btn"
-              aria-pressed={range === option}
-              onClick={() => setRange(option)}
-            >
-              {RANGE_LABELS[option]}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="时间范围"
+          value={range}
+          onChange={setRange}
+          options={Object.entries(RANGE_LABELS) as Array<[Range, string]>}
+        />
         <button
           type="button"
           className="loop-btn loop-btn--ghost loop-btn--sm"

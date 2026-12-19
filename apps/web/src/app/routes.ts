@@ -95,7 +95,7 @@ export const HUB_ROUTE_META: Record<HubRoute, HubRouteMeta> = {
     index: null,
     label: '动效图谱',
     pageTitle: '动效图谱',
-    description: '32 种动效 · 每一种都在产品里有真实落点。',
+    description: '33 种动效 · 每一种都在产品里有真实落点。',
     hue: 'var(--ink)',
   },
 };

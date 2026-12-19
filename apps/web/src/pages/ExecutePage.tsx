@@ -13,7 +13,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { ClosureProofDialog, SkeletonGroup } from '../design-system';
+import { ClosureProofDialog, SegmentedControl, SkeletonGroup } from '../design-system';
 import {
   endOfLocalDay,
   endOfLocalWeek,
@@ -372,28 +372,24 @@ export function ExecutePage() {
 
       <div className="exec-toolbar exec-filters">
         <div className="exec-filter-row">
-          <div className="seg" role="group" aria-label="时间范围">
-            {(
+          <SegmentedControl
+            ariaLabel="时间范围"
+            value={filters.scope}
+            onChange={(value) => setFilters((previous) => ({ ...previous, scope: value }))}
+            options={
               [
                 ['today', '今日'],
                 ['all', '全部'],
                 ['week', '本周'],
                 ['cron', '周期 Cron'],
               ] as Array<[ExecuteScope, string]>
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className={filters.scope === value ? 'is-active' : ''}
-                aria-pressed={filters.scope === value}
-                onClick={() => setFilters((previous) => ({ ...previous, scope: value }))}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="seg" role="group" aria-label="任务状态">
-            {(
+            }
+          />
+          <SegmentedControl
+            ariaLabel="任务状态"
+            value={filters.status}
+            onChange={(value) => setFilters((previous) => ({ ...previous, status: value }))}
+            options={
               [
                 ['all', '全部状态'],
                 ['doing', '进行中'],
@@ -401,18 +397,8 @@ export function ExecutePage() {
                 ['todo', '待开始'],
                 ['done', '已完成'],
               ] as Array<[ExecuteStatusFilter, string]>
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className={filters.status === value ? 'is-active' : ''}
-                aria-pressed={filters.status === value}
-                onClick={() => setFilters((previous) => ({ ...previous, status: value }))}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+            }
+          />
         </div>
         <div className="exec-filter-row">
           <div className="exec-sub-pills">

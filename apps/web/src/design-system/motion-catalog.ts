@@ -1,5 +1,5 @@
 /**
- * Loop 动效图谱目录：全站唯一动效清单（32 项）。
+ * Loop 动效图谱目录：全站唯一动效清单（33 项）。
  *
  * 规则：组件只能选择本目录中的动效；如果需要新动效，必须先在
  * MotionAtlasPage（#/hub/motion）中新增可交互演示卡片并登记到本目录。
@@ -380,6 +380,16 @@ export const MOTION_CATALOG: readonly MotionCatalogEntry[] = [
     summary: '描边绘制 / 悬停轻弹 / 循环呼吸 / 状态切换 · 接入三档动效强度',
     tokens: ['--d-2', '--d-3'],
     keyframes: ['il-breathe', 'il-draw', 'il-pop', 'brand-draw'],
+  },
+  {
+    id: 'segmented',
+    no: 33,
+    name: '分段切换',
+    groupNo: '05',
+    group: '看详情',
+    summary: '胶囊指示块滑动到当前分段 · 所有筛选 / 视图切换的 .seg 统一使用',
+    tokens: ['--d-4'],
+    keyframes: [],
   },
 ];
 

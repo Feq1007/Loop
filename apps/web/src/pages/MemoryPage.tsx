@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Pencil, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { api } from '../api/client';
-import { Dialog } from '../design-system';
+import { Dialog, SegmentedControl } from '../design-system';
 import { errorMessage, formatDateTime } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
 import './review-memory.css';
@@ -303,8 +303,11 @@ export function MemoryPage() {
       </div>
 
       <div className="exec-toolbar mem-toolbar">
-        <div className="seg" role="group" aria-label="记忆类型">
-          {(
+        <SegmentedControl
+          ariaLabel="记忆类型"
+          value={type}
+          onChange={setType}
+          options={
             [
               ['all', '全部'],
               ['working', '工作'],
@@ -312,18 +315,8 @@ export function MemoryPage() {
               ['semantic', '语义'],
               ['procedural', '程序'],
             ] as Array<[MemoryTypeFilter, string]>
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              className={type === value ? 'is-active' : ''}
-              aria-pressed={type === value}
-              onClick={() => setType(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+          }
+        />
         <div className="mem-toolbar-right">
           <div className="exec-search-box" style={{ minWidth: 170, maxWidth: 240 }}>
             <Search size={14} aria-hidden="true" />
@@ -345,24 +338,17 @@ export function MemoryPage() {
             <option value="oldest">时间最早 ↑</option>
             <option value="conf">置信度最高</option>
           </select>
-          <div className="seg" role="group" aria-label="记忆视图">
-            <button
-              type="button"
-              className={view === 'grid' ? 'is-active' : ''}
-              aria-pressed={view === 'grid'}
-              onClick={() => setView('grid')}
-            >
-              卡片
-            </button>
-            <button
-              type="button"
-              className={view === 'list' ? 'is-active' : ''}
-              aria-pressed={view === 'list'}
-              onClick={() => setView('list')}
-            >
-              列表
-            </button>
-          </div>
+          <SegmentedControl
+            ariaLabel="记忆视图"
+            value={view}
+            onChange={setView}
+            options={
+              [
+                ['grid', '卡片'],
+                ['list', '列表'],
+              ] as Array<[typeof view, string]>
+            }
+          />
         </div>
       </div>
 

@@ -3,6 +3,7 @@ import {
   DropdownMenu,
   MOTION_TIER_LABELS,
   MOTION_TIERS,
+  SegmentedControl,
   type MotionTier,
 } from '../design-system';
 import { useUiStore } from '../stores/ui-store';
@@ -26,19 +27,12 @@ export function AppearanceMenu() {
       content={
         <div className="loop-appearance">
           <span className="loop-appearance__label">动效强度</span>
-          <div className="loop-seg" role="group" aria-label="动效强度">
-            {segments.map((tier) => (
-              <button
-                key={tier}
-                type="button"
-                className="loop-seg__btn"
-                aria-pressed={motion === tier}
-                onClick={() => setMotion(tier)}
-              >
-                {MOTION_TIER_LABELS[tier]}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel="动效强度"
+            value={motion}
+            onChange={setMotion}
+            options={segments.map((tier) => [tier, MOTION_TIER_LABELS[tier]] as [MotionTier, string])}
+          />
           <div className="loop-divider" />
           <button
             type="button"
