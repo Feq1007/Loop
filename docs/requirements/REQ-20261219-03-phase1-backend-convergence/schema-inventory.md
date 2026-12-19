@@ -78,3 +78,10 @@
 3. 运行 `npm --prefix apps/server run db:generate` 生成新迁移前，先更新本文件与需求 README。
 
 > 本文件是 Phase 1 表集的现行盘点与建议口径；原始重构总计划仍是目标来源，若「核心表」计数口径有异议，应先回写本文件与需求台账再改代码。
+
+## 6. Phase 1 收口裁决（2026-12-19）
+
+- Slice 1.2e 未在 Phase 1 末尾执行：`goal_stages`、`milestones`、`plans`、`plan_versions` 已被 Goal/Schedule API 契约、幂等与主闭环测试依赖，强行删除会破坏已验证能力；
+- Phase 1 终态为 **35 张 Drizzle 表 = 22 张核心业务表（含上述 4 张候选）+ 13 张运行/基础设施表**；
+- 与总计划「约 18 张核心表」的目标存在已记录偏差；后续若执行 1.2e，需单独立项并同步共享契约、迁移、服务与测试，不在本阶段强行处理；
+- 旧引擎、平行服务与已裁决旧表（workflow/growth/approvals/delegations）均已删除，不在遗留范围内。

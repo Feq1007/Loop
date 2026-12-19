@@ -5,7 +5,7 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a、1.3b、1.3c、1.3d、1.3e、1.3f、1.3g、1.3h、1.3i、1.3j、1.3k、1.3l、1.3m、1.3n、1.4a、1.4b、1.4c、1.4d、1.5a 已完成；Slice 1.2e 待裁决；最终 Exit Gate 进行中） |
+| 状态 | 已完成（2026-12-19 Exit Gate 硬性门控通过；Slice 1.2e 表集口径遗留） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
@@ -283,7 +283,7 @@ Phase 1 其余验收用例（设计冻结，待后续切片实现）：
 |---|---|---|
 | TC-P1-10 | 全主闭环集成 | 通过：`phase1-main-loop-integration.test.ts` 覆盖捕获→session 临时空间+解析 job→确认立项→goal/task→排期→计时→分级闭环→确定性复盘→记忆确认与 scope 检索→MCP/ToolGateway；Python Worker 完成由测试模拟（解析器本身由 Python unittest 覆盖） |
 | TC-P1-11 | GET 零写入 | Slice 1.3c 集成测试对比请求前后 SQLite `total_changes()` / domain_events / outbox_events 增量；17 个常用 GET 全部 200 且计数不变 |
-| TC-P1-12 | 响应契约 100% | 所有保留端点响应经 `packages/shared` Zod 校验 |
+| TC-P1-12 | 响应契约 100% | 通过：[route-contract-audit.md](<route-contract-audit.md>) 审计 api.ts 113 + auth 4 + time-entries 2 = **119/119** JSON handler 接入 Schema parse；4 个非 JSON 路由（HTML/静态/SSE/二进制流）显式排除 |
 | TC-P1-13 | MCP R2/R3 闸门 | 通过（R2 执行/R3 拦截）：主闭环测试用 CapabilityToken 只读工具立即执行；`workbench.tasks.update_fields` 产生 R2 Proposal，审批前任务未变、审批后执行；`workbench.dev.merge_main` 产生 R3 Proposal 并被拒绝 |
 | TC-P1-14 | 旧引擎删除 | 1.2a 已删除 workflow-engine、growth-assessment-service 与对应 7 表；1.3b 已删除 loop-api/loop-workbench/explore-flow/fast-lane；1.4a 已删除 graphs/* 与 media_runner |
 
@@ -291,12 +291,14 @@ Phase 1 其余验收用例（设计冻结，待后续切片实现）：
 
 Phase 1 整体 Exit Gate（来自重构总计划）：
 
-- Vitest 后端集成测试覆盖全主闭环（闪念 → 探索+异步解析临时隔离 → 确认立项建 Goal/Task → 排期 → 计时 → 分级闭环证明 → 确定性复盘 → 记忆沉淀与按 Scope 检索 → 外部 MCP 读写与 R2 审批门控）；
-- `GET` 请求零数据库写入；
-- API 响应 100% 契合 `packages/shared` Schema；
-- `npm run verify` 退出码 0；
-- 目标表约 18 张、旧引擎/平行服务/旧表去除，共享契约与迁移工具落盘；
-- 所有切片独立提交，需求文档、计划、测试证据与风险回写完整。
+- **通过**：Vitest 后端集成测试覆盖全主闭环（闪念 → 探索+异步解析临时隔离 → 确认立项建 Goal/Task → 排期 → 计时 → 分级闭环证明 → 确定性复盘 → 记忆沉淀与按 Scope 检索 → 外部 MCP 读写与 R2 审批门控）；
+- **通过**：`GET` 请求零数据库写入（17 个 GET 端点，`phase1-idempotency-get.test.ts`）；
+- **通过**：API 响应 100% 契合 `packages/shared` Schema（119/119 JSON handler，见 [route-contract-audit.md](<route-contract-audit.md>)）；
+- **通过**：`npm run verify` 退出码 0（TS 71/71、Python 25/25、guardrails 通过）；
+- **部分达成**：旧引擎/平行服务/旧表已去除，共享契约与迁移工具落盘；但目标表集为 35（22 核心含 4 候选 + 13 基础设施），未达到「约 18 张核心表」，Slice 1.2e 作为遗留；
+- **通过**：所有切片独立提交，需求文档、计划、测试证据与风险回写完整。
+
+最终结论见 [Phase 1 Exit Gate 报告](<phase1-exit-gate.md>)。
 
 Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基线库均能通过迁移启动；启动期 `CREATE/ALTER TABLE` 拼凑迁移删除；迁移测试与 guardrails 通过。
 
@@ -435,11 +437,15 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
   - 新增 shared `date.ts` 与 `config.appTimezone`；排期日键/19:00 本地时段、账本/账单默认日期与 Sentinel 去重改用 IANA 时区；
   - 新测试 `phase1-timezone-date.test.ts` 2 个用例；`npm run verify` ALL GREEN，TS 71/71（24 个文件）、Python 25/25；
   - Slice 1.4d 提交：`refactor(phase1): fix iana local date handling`。
-- 原始目标与 Phase 0 提交保持只读/不变；下一片：表集口径裁决与最终 Exit Gate。
+- **Phase 1 Exit Gate 收口（2026-12-19）**：
+  - 硬性门控通过：全主闭环集成测试、GET 零写入（17 端点）、API 响应共享 Schema 覆盖（119/119 JSON handler）、`npm run verify` ALL GREEN（TS 71/71，24 文件；Python 25/25；guardrails 通过）；
+  - 终态证据与偏差见 [phase1-exit-gate.md](<phase1-exit-gate.md>) 与 [route-contract-audit.md](<route-contract-audit.md>)；
+  - Slice 1.2e（4 张候选表）作为后续数据模型重构遗留，不在 Phase 1 末尾强行删除。
+- 原始目标与 Phase 0 提交保持只读/不变；Phase 1 任务关闭。
 
 ### 8. 风险与未决
 
-- **表集规模与口径**：1.2d 后当前 35 张 Drizzle 表；按 [schema-inventory.md](<schema-inventory.md>) 建议口径为 18 张核心业务 + 13 张运行/基础设施（总量 31），与重构总计划字面「~18 张总量」不一致，**该计数口径待确认**。1.2e 将先裁决 goal_stages/milestones/plans/plan_versions 四张候选表，再决定是否调整口径。
+- **表集规模与口径（遗留）**：Phase 1 结束时 35 张 Drizzle 表 = 22 张核心业务（含 `goal_stages`、`milestones`、`plans`、`plan_versions` 4 张候选）+ 13 张运行/基础设施；总计划「约 18 张核心表」目标未完全达成。4 张候选表当前被 Goal/Schedule API 契约与测试依赖，Slice 1.2e 未在 Phase 1 末尾强行删除；已记录为后续数据模型重构切片。
 - **旧库兼容**：基线迁移采用幂等 CREATE 以兼容现有开发库，但旧库若存在列/约束差异，仍需在 Slice 1.2 的正式收敛迁移中处理；旧库复核结果要记录。
 - **过渡期前端**：删除 loop API/loop-workbench 后，当前 Loop 静态前端在 Phase 2 完成前会缺接口；这是总计划安排的过渡状态，不作为 Phase 1 阻断项保留平行后端。
 - **数据安全**：任何 `data/` 重建/清理必须先备份到仓库外并记录；测试只使用临时库。
