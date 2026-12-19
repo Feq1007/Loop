@@ -1,7 +1,7 @@
 import { ulid } from 'ulid';
 import { desc, eq } from 'drizzle-orm';
 import { db, sqlite } from '../db/index.js';
-import { memories } from '../db/schema.js';
+import { memories, tasks } from '../db/schema.js';
 import { nowIso } from '../config.js';
 import { broadcastSse } from './events.js';
 
@@ -167,6 +167,28 @@ export function deleteMemory(memoryId: string) {
 
   broadcastSse('memory.deleted', { memoryId });
   return { deleted: true, memoryId };
+}
+
+export function proposeTaskClosureMemory(input: {
+  taskId: string;
+  categoryDir: string;
+  closureSummary: string;
+}) {
+  const task = db.select().from(tasks).where(eq(tasks.id, input.taskId)).get();
+  if (!task) return null;
+
+  const scope = input.categoryDir === '03_视频制作' ? 'video-studio' : 'global';
+  const candidateText =
+    `在完成《${task.title}》的复盘中验证有效：${input.closureSummary}。` +
+    `（后续同类 ${input.categoryDir} 任务筹备时优先沿用此节奏与验收标准）`;
+  return proposeCandidateMemory({
+    scope,
+    type: 'procedural',
+    content: candidateText,
+    sourceType: 'task_closure',
+    sourceId: input.taskId,
+    confidence: 0.82,
+  });
 }
 
 export function confirmMemory(input: {

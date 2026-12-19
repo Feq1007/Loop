@@ -30,7 +30,12 @@ describe('Phase 1 removed legacy routes', () => {
       const res = await app!.inject({ method: 'GET', url });
       expect(res.statusCode).toBe(404);
     }
-    const legacyPosts = ['/api/v1/flashes', '/api/v1/fast-lane/classify'];
+    const legacyPosts = [
+      '/api/v1/flashes',
+      '/api/v1/fast-lane/classify',
+      '/api/v1/dev-sandbox/tsk_test/trigger-agent',
+      '/api/v1/video-studio/tsk_test/breakdown',
+    ];
     for (const url of legacyPosts) {
       const res = await app!.inject({ method: 'POST', url, payload: {} });
       expect(res.statusCode).toBe(404);
@@ -40,6 +45,13 @@ describe('Phase 1 removed legacy routes', () => {
       const res = await app!.inject({ method: 'GET', url });
       expect(res.statusCode).toBe(200);
     }
+    const review = await app!.inject({
+      method: 'POST',
+      url: '/api/v1/review/generate',
+      payload: {},
+    });
+    expect(review.statusCode).toBe(200);
+    expect(review.json().data.metrics).toBeTruthy();
     const proposals = await app!.inject({ method: 'GET', url: '/api/v1/proposals' });
     expect(proposals.statusCode).toBe(200);
 

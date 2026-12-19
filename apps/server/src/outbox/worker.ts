@@ -7,6 +7,7 @@ import { broadcastSse } from '../domain/events.js';
 import { executeApprovedDevMerge } from '../domain/dev-sandbox-service.js';
 import { getApprovalById } from '../domain/approval-service.js';
 import { handleParseJobFailed, handleParseJobReady } from '../domain/session-service.js';
+import { proposeTaskClosureMemory } from '../domain/memory-service.js';
 
 async function notifyPythonWorker(pathName: string, body: Record<string, unknown>) {
   const res = await fetch(`${config.workerUrl}${pathName}`, {
@@ -38,33 +39,6 @@ async function handleOutboxEvent(evt: typeof outboxEvents.$inferSelect) {
     case 'task.promoted': {
       if (typeof payload.ideaTaskId === 'string') projectTaskToVault(payload.ideaTaskId);
       if (typeof payload.newTaskId === 'string') projectTaskToVault(payload.newTaskId);
-
-      // 场景 2 自动点火：03_视频制作 -> video_prep_agent
-      if (payload.categoryDir === '03_视频制作' && typeof payload.newTaskId === 'string') {
-        broadcastSse('worker.dispatching', {
-          taskId: payload.newTaskId,
-          agentProfile: 'video_prep_agent',
-          message: '检测到新视频任务，正在唤醒 Python AI Worker 执行拉片与选题筹备...',
-        });
-        await notifyPythonWorker('/runs', {
-          task_id: payload.newTaskId,
-          agent_profile: 'video_prep_agent',
-          plugin_id: 'video-studio',
-        });
-      }
-
-      // 场景 3 自动点火：05_开发计划 -> dev_sandbox_agent
-      if (payload.categoryDir === '05_开发计划' && typeof payload.newTaskId === 'string') {
-        broadcastSse('worker.dispatching', {
-          taskId: payload.newTaskId,
-          agentProfile: 'dev_sandbox_agent',
-          message: '检测到新开发计划任务，正在唤醒自动开发沙箱 Agent 初始化隔离 Worktree 与规格审批...',
-        });
-        await notifyPythonWorker('/runs/dev-agent', {
-          task_id: payload.newTaskId,
-          plugin_id: 'dev-studio',
-        });
-      }
       break;
     }
 
@@ -75,23 +49,6 @@ async function handleOutboxEvent(evt: typeof outboxEvents.$inferSelect) {
         job_type: payload.jobType,
         params: payload.params || {},
       });
-      break;
-    }
-
-    case 'video.breakdown_ready': {
-      if (typeof payload.taskId === 'string') {
-        broadcastSse('worker.dispatching', {
-          taskId: payload.taskId,
-          jobId: payload.jobId,
-          message: '参考片拉片与 ASR 已完成，正在唤醒视频筹备专家生成选题提案...',
-        });
-        await notifyPythonWorker('/runs', {
-          task_id: payload.taskId,
-          agent_profile: 'video_prep_agent',
-          plugin_id: 'video-studio',
-          breakdown_job_id: payload.jobId,
-        });
-      }
       break;
     }
 
@@ -124,22 +81,17 @@ async function handleOutboxEvent(evt: typeof outboxEvents.$inferSelect) {
         break;
       }
 
-      if (typeof payload.workerThreadId === 'string' && payload.workerThreadId) {
+      if (
+        typeof payload.workerThreadId === 'string' &&
+        payload.workerThreadId.startsWith('rt_')
+      ) {
         const threadId = payload.workerThreadId;
-        const isDevThread = threadId.startsWith('dev_');
-        const isRuntimeThread = threadId.startsWith('rt_');
-        const resumeEndpoint = isRuntimeThread
-          ? `/runtime/runs/${encodeURIComponent(threadId)}/resume`
-          : isDevThread
-            ? `/runs/dev-agent/${encodeURIComponent(threadId)}/resume`
-            : `/runs/${encodeURIComponent(threadId)}/resume`;
-
         broadcastSse('worker.resuming', {
           threadId,
           decision: payload.decision,
           message: '用户已确认决策卡片，正在从 Checkpointer 原地恢复 Python AI Worker...',
         });
-        await notifyPythonWorker(resumeEndpoint, {
+        await notifyPythonWorker(`/runtime/runs/${encodeURIComponent(threadId)}/resume`, {
           approval_id: payload.approvalId,
           decision: payload.decision,
           user_decision: payload.userDecision || {},
@@ -151,11 +103,15 @@ async function handleOutboxEvent(evt: typeof outboxEvents.$inferSelect) {
     case 'task.completed': {
       if (typeof payload.taskId === 'string') {
         projectTaskToVault(payload.taskId);
-        if (payload.categoryDir !== '01_idea记录') {
-          await notifyPythonWorker('/runs/distill-memory', {
-            task_id: payload.taskId,
-            category_dir: payload.categoryDir,
-            closure_summary: payload.closureSummary,
+        if (
+          payload.categoryDir !== '01_idea记录' &&
+          typeof payload.categoryDir === 'string' &&
+          typeof payload.closureSummary === 'string'
+        ) {
+          proposeTaskClosureMemory({
+            taskId: payload.taskId,
+            categoryDir: payload.categoryDir,
+            closureSummary: payload.closureSummary,
           });
         }
       }

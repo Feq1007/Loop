@@ -7,6 +7,7 @@ import {
 } from '../db/schema.js';
 import { CATEGORY_MAP, nowIso } from '../config.js';
 import { listGoals } from './goal-service.js';
+import { proposeCandidateMemory } from './memory-service.js';
 
 export interface ActionReviewMetrics {
   window: { startDate: string; endDate: string };
@@ -202,4 +203,38 @@ export function aggregateActionReview(input?: {
     recentClosureHighlights,
     goalProgress,
   };
+}
+
+/**
+ * 确定性行动复盘（Phase 1 替代旧 review_analyst_graph）：
+ * - 所有数字仅来自 aggregateActionReview 的 SQL 事实；
+ * - 不调用 LLM 生成指标；
+ * - 仅沉淀一条 inferred 程序性记忆候选，仍需用户确认。
+ */
+export function generateActionReview(input?: { startDate?: string; endDate?: string }) {
+  const metrics = aggregateActionReview(input);
+  const summary = metrics.summary;
+  const hotspot = metrics.rescheduleHotspots[0];
+  const hotspotStr = hotspot
+    ? `高频改期任务：${hotspot.displayCode}（改期 ${hotspot.rescheduleCount} 次）`
+    : '本周期无多次改期积压任务';
+
+  const narrative =
+    `### 跨周期行动复盘分析（确定性 SQL 事实驱动）\n\n` +
+    `- **整体闭环率**：共追踪 ${summary.totalTasks} 项任务，已完成 ${summary.completedCount} 项` +
+    `（完成率 **${summary.completionRatePct}%**），累计归档验收证据 ${summary.verifiedEvidenceCount} 条。\n` +
+    `- **知识与记忆沉淀**：新增知识库来源 ${summary.knowledgeSourcesIndexed} 份，当前已确认长期记忆 ${summary.confirmedMemoriesCount} 条。\n` +
+    `- **风险焦点**：${hotspotStr}。建议下周期将单次专注块控制在 90 分钟以内并锁定关键路径。`;
+
+  const proposedMemory = proposeCandidateMemory({
+    scope: 'global',
+    type: 'procedural',
+    content:
+      `周期复盘沉淀（完成率 ${summary.completionRatePct}%）：` +
+      '单次排期严格限制在每日精力预算内，连续改期超过 2 次的任务必须拆分为 30 分钟最小验证动作。',
+    sourceType: 'action_review',
+    confidence: 0.85,
+  });
+
+  return { metrics, narrative, proposedMemory };
 }

@@ -51,7 +51,7 @@ import {
   confirmIdeaFromSession,
   getSessionSpaceInfo,
 } from '../domain/session-service.js';
-import { listJobs, getJob, submitJob } from '../domain/job-service.js';
+import { listJobs, getJob } from '../domain/job-service.js';
 import {
   createParseJobsFromRequest,
   getParseJob,
@@ -83,7 +83,7 @@ import {
   getCalendarWindow,
 } from '../domain/scheduler-service.js';
 import { evaluateSentinelAlerts, runSentinelSweep } from '../domain/sentinel-service.js';
-import { aggregateActionReview } from '../domain/review-service.js';
+import { aggregateActionReview, generateActionReview } from '../domain/review-service.js';
 import {
   prepareDevSandbox,
   runDevSandboxTestsAndSubmitMergeGate,
@@ -346,38 +346,13 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/review/generate', async (req, reply) => {
     const body = (req.body || {}) as { startDate?: string; endDate?: string };
-    const cleanBody: Record<string, string> = {};
+    const cleanBody: { startDate?: string; endDate?: string } = {};
     if (body.startDate) cleanBody.startDate = body.startDate;
     if (body.endDate) cleanBody.endDate = body.endDate;
     try {
-      const r = await fetch(`${config.workerUrl}/runs/review-analyst`, {
-        method: 'POST',
-        headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(cleanBody),
-      });
-      const txt = await r.text();
-      if (!r.ok) {
-        return reply.code(502).send({ error: `WORKER_REVIEW_FAILED (${r.status}): ${txt.slice(0, 300)}` });
-      }
-      return { data: JSON.parse(txt) };
+      return { data: generateActionReview(cleanBody) };
     } catch (err) {
-      return reply.code(502).send({ error: (err as Error).message });
-    }
-  });
-
-  app.post('/api/v1/dev-sandbox/:taskId/trigger-agent', async (req, reply) => {
-    const { taskId } = req.params as { taskId: string };
-    try {
-      const r = await fetch(`${config.workerUrl}/runs/dev-agent`, {
-        method: 'POST',
-        headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ task_id: taskId, plugin_id: 'dev-studio' }),
-      });
-      const txt = await r.text();
-      if (!r.ok) return reply.code(502).send({ error: `WORKER_DEV_FAILED: ${txt.slice(0, 300)}` });
-      return { data: JSON.parse(txt) };
-    } catch (err) {
-      return reply.code(502).send({ error: (err as Error).message });
+      return reply.code(400).send({ error: (err as Error).message });
     }
   });
 
@@ -557,23 +532,6 @@ export async function registerRoutes(app: FastifyInstance) {
     const body = (req.body || {}) as any;
     try {
       return { data: crystallizeIdeaFromSession(body) };
-    } catch (err) {
-      return reply.code(400).send({ error: (err as Error).message });
-    }
-  });
-
-  app.post('/api/v1/video-studio/:taskId/breakdown', async (req, reply) => {
-    const { taskId } = req.params as { taskId: string };
-    const body = (req.body || {}) as { referenceUrl?: string };
-    try {
-      const job = submitJob({
-        taskId,
-        jobType: 'video.download_breakdown',
-        params: { url: body.referenceUrl || '' },
-        onCompleteEvent: 'video.breakdown_ready',
-        idempotencyKey: (req.headers['idempotency-key'] as string) || `vbrk_${ulid()}`,
-      });
-      return { data: job };
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }

@@ -571,7 +571,7 @@ async def _maybe_asr(media_path: Optional[Path], job_dir: Path, caps: Dict[str, 
         ok = await asyncio.to_thread(_extract_audio_16k, ffmpeg_bin, media_path, wav_path)
         if not ok or not wav_path.exists():
             return None, ["ffmpeg 音轨提取失败，跳过本地 ASR"]
-        from ..media_runner import _invoke_sensevoice_cli
+        from .media_cli import _invoke_sensevoice_cli
 
         out = await asyncio.to_thread(_invoke_sensevoice_cli, wav_path)
         lines = out.get("lines") or []
