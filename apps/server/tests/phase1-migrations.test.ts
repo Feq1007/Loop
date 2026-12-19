@@ -52,7 +52,7 @@ describe('Phase 1 Drizzle migration baseline', () => {
     const journal = dbModule!.sqlite
       .prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations')
       .get() as { c: number };
-    expect(journal.c).toBeGreaterThanOrEqual(3);
+    expect(journal.c).toBeGreaterThanOrEqual(4);
   });
 
   it('re-runs startup safely without duplicating the seed memory', () => {
@@ -79,6 +79,43 @@ describe('Phase 1 Drizzle migration baseline', () => {
       expect(() => {
         for (const stmt of baseline.sql) raw.exec(stmt);
       }).not.toThrow();
+    } finally {
+      raw.close();
+    }
+  });
+
+  it('backfills closure_type from legacy task metadata and acceptance criteria', () => {
+    const migrations = readMigrationFiles({ migrationsFolder: MIGRATIONS_DIR });
+    const raw = new Database(':memory:');
+    try {
+      for (const stmt of migrations[0].sql) raw.exec(stmt);
+      const ts = new Date().toISOString();
+      const insertTask = raw.prepare(
+        `INSERT INTO tasks (id, display_code, category_dir, vault_path, title, created_at, updated_at, meta_json)
+         VALUES (?, ?, '05_开发计划', ?, ?, ?, ?, ?)`
+      );
+      insertTask.run('tsk_meta_file', 'DEV-LEGACY-1', 'legacy/meta', 'legacy meta', ts, ts, '{"closureType":"file"}');
+      insertTask.run('tsk_criteria_link', 'DEV-LEGACY-2', 'legacy/criteria', 'legacy criteria', ts, ts, '{}');
+      insertTask.run('tsk_default_check', 'DEV-LEGACY-3', 'legacy/default', 'legacy default', ts, ts, null);
+      raw
+        .prepare(
+          `INSERT INTO acceptance_criteria (id, task_id, criteria_version, kind, title, required, created_at, updated_at)
+           VALUES ('crt_legacy', 'tsk_criteria_link', 1, 'link', 'legacy proof', 1, ?, ?)`
+        )
+        .run(ts, ts);
+
+      for (const migration of migrations.slice(1)) {
+        for (const stmt of migration.sql) raw.exec(stmt);
+      }
+
+      const rows = raw
+        .prepare('SELECT id, closure_type FROM tasks ORDER BY id')
+        .all() as Array<{ id: string; closure_type: string }>;
+      expect(rows).toEqual([
+        { id: 'tsk_criteria_link', closure_type: 'link' },
+        { id: 'tsk_default_check', closure_type: 'check' },
+        { id: 'tsk_meta_file', closure_type: 'file' },
+      ]);
     } finally {
       raw.close();
     }

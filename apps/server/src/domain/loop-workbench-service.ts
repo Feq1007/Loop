@@ -595,6 +595,7 @@ export function addGoalAction(input: {
     customCriteria: input.ac?.trim() ? [input.ac.trim()] : ['待补充验收标准'],
     estimatedMinutes: 50,
     dueAt: input.dueAt || detail.goal.targetDate || undefined,
+    closureType: cType,
   });
 
   // Store closureType & linkage metadata
@@ -1495,6 +1496,7 @@ export function adoptExploreTopicPlan(
       priority: i === 0 ? 1 : 2,
       estimatedMinutes: 50,
       dueAt: targetDate,
+      closureType: cType,
     });
     db.update(tasks)
       .set({
@@ -2892,6 +2894,7 @@ export function createQuickTaskWithOptionalSlot(input: {
     priority: tags.includes('加急') ? 1 : 2,
     estimatedMinutes: durMins,
     dueAt,
+    closureType,
   });
 
   const todayStr = startOfLocalDay(new Date()).toISOString().slice(0, 10);

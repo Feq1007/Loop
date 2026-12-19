@@ -5,12 +5,12 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 开发中（Slice 1.1、1.2a、1.2b 已完成；Slice 1.2c 待开始；Phase 1 尚未完成） |
+| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c 已完成；Slice 1.2d 待开始；Phase 1 尚未完成） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
 | 来源 | 用户指令「开始phase1」；目标来自 [重构总计划 Phase 1](<../../refactor/refactoring_master_plan.md#phase-1--后端领域大收敛与唯一契约落地>) |
-| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)（后续切片计划随切片创建） |
+| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)（后续切片计划随切片创建） |
 
 ### 1. 需求背景
 
@@ -49,7 +49,8 @@ Phase 1 拆为以下切片（逐片 `npm run verify` + commit）：
 2. **Slice 1.2 · 领域表收敛（拆为 1.2a/1.2b）**
    - **1.2a（已完成）**：删除已确认下线的 workflow-engine 与 growth-assessment-service 及其 REST 入口，生成迁移删除 `workflow_*` 3 表与 `growth_*` 4 表；详见 [Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)；
    - **1.2b（已完成）**：删除 `approvals` 表，审批卡片统一存为 `proposals`（`operation='approval.request'`）；`approval-service` 改为 proposals 兼容门面，dev-sandbox / outbox / orchestrator / sentinel 改用门面；详见 [Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)。旧 `/api/v1/approvals` 入口暂留兼容，待 Slice 1.3 路由收敛；
-   - **1.2c（后续）**：处理 `delegations`，补齐 `closure_type`/核心外键，固定目标核心表集（约 18 张）并生成后续迁移；提供一次性迁移/重建方案；更新服务与测试。
+   - **1.2c（已完成）**：`packages/shared` 新增 `CLOSURE_TYPES`/`ClosureType`；`tasks` 正式增加 `closure_type` 列并经 task-service 创建/转化/更新与 loop/proposal 透传；迁移 0003 回填历史任务；补齐 tasks deleted/status/updated 索引、agent_runs idempotency 唯一索引与 proposals.operation 索引；详见 [Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)；
+   - **1.2d（后续）**：处理 `delegations`，固定剩余目标核心表集（约 18 张）并生成后续迁移；提供一次性迁移/重建方案；更新服务与测试。
 3. **Slice 1.3 · REST 契约与路由收敛**
    - 删除 `loop-api.ts`、`loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`（`workflow-engine.ts` 已在 1.2a 删除）；
    - 按领域重组路由，统一 Zod 请求校验、响应契约、全局 ErrorHandler、Idempotency-Key、UTC/IANA 日期、FTS5 正确性与 GET 零写入；
@@ -99,6 +100,13 @@ Slice 1.2b 实测（2026-12-19）：
 - orchestration/outbox/dev-sandbox/sentinel 已移除对 `approvals` 表的直接依赖；旧 approvals HTTP/MCP 入口通过门面保持可用；
 - `npm run verify`：`ALL GREEN`；TS Vitest 21/21（5 个文件）、Python 14/14。
 
+Slice 1.2c 实测（2026-12-19）：
+
+- 新增 `phase1-task-closure-type.test.ts` 5 个用例：closureType `file` 写入、默认 `check`、`updateTaskFields` 更新 `link`、agent_runs 重复 idempotency 抛 UNIQUE、5 个新索引存在；
+- 迁移测试新增 legacy 回填用例：从 `meta_json` 回填 file、从 acceptance_criteria.kind 回填 link、无证据时保持 check；
+- 旧库副本执行 0000→0003：`__drizzle_migrations=4`、`tasks.closure_type` 存在、5 个索引存在、`tasks=0`、`memories=1`；
+- `npm run verify`：`ALL GREEN`；TS Vitest 27/27（6 个文件）、Python 14/14。
+
 Phase 1 其余验收用例（设计冻结，待后续切片实现）：
 
 | 用例 | 内容 | 证据 |
@@ -145,11 +153,18 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
   - 新增 `phase1-approval-proposals.test.ts`（3 个用例）；迁移测试断言 approvals 表不存在、日志 >=3；
   - 验证：`npm run verify` 退出码 0，TS Vitest 21/21（5 个文件）、Python 14/14；旧库副本执行 0000→0002 后 `__drizzle_migrations=3`、`approvals` 表 0、`proposals.user_decision_json` 存在；
   - Slice 1.2b 提交：`refactor(phase1): unify approvals into proposals`。
-- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.2c（delegations、closure_type/核心外键与剩余目标表集收敛）。
+- **Slice 1.2c 已完成**：
+  - `@workplatform/shared` 新增 `CLOSURE_TYPES`/`ClosureType`/`isClosureType`；
+  - `tasks` 增加 `closure_type` 列；task-service 的 createIdeaTask/createCategoryTask/promoteIdeaTask/updateTaskFields 接线，loop-workbench 与 proposal-service 相关入口同步传值；
+  - 迁移 [`0003_add_closure_type_and_indexes.sql`](<../../../apps/server/drizzle/0003_add_closure_type_and_indexes.sql>)：加列、加 5 个索引，并用 `meta_json`/acceptance_criteria 回填历史任务 closure_type；
+  - 新增 `phase1-task-closure-type.test.ts`（5 个用例）与迁移回填用例；
+  - 验证：`npm run verify` 退出码 0，TS Vitest 27/27（6 个文件）、Python 14/14；旧库副本执行 0000→0003 后 `journal=4`、`tasks.closure_type` 存在、5 个索引存在；
+  - Slice 1.2c 提交：`refactor(phase1): add closure type and core indexes`。
+- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.2d（delegations 与剩余目标表集收敛）。
 
 ### 8. 风险与未决
 
-- **表集规模**：`~18 张` 是架构目标，不是精确表名清单；1.2a/1.2b 后当前为 36 张 Drizzle 表，Slice 1.2c 必须先固定剩余逐表去留并更新本需求 README 与计划，不可边写边猜。
+- **表集规模**：`~18 张` 是架构目标，不是精确表名清单；1.2c 未删除表，当前仍为 36 张 Drizzle 表；Slice 1.2d 必须先固定剩余逐表去留并更新本需求 README 与计划，不可边写边猜。
 - **旧库兼容**：基线迁移采用幂等 CREATE 以兼容现有开发库，但旧库若存在列/约束差异，仍需在 Slice 1.2 的正式收敛迁移中处理；旧库复核结果要记录。
 - **过渡期前端**：删除 loop API/loop-workbench 后，当前 Loop 静态前端在 Phase 2 完成前会缺接口；这是总计划安排的过渡状态，不作为 Phase 1 阻断项保留平行后端。
 - **数据安全**：任何 `data/` 重建/清理必须先备份到仓库外并记录；测试只使用临时库。

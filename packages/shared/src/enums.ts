@@ -8,6 +8,13 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 export const CLOSURE_STATUSES = ['pending_evidence', 'verified'] as const;
 export type ClosureStatus = (typeof CLOSURE_STATUSES)[number];
 
+export const CLOSURE_TYPES = ['check', 'file', 'link', 'note'] as const;
+export type ClosureType = (typeof CLOSURE_TYPES)[number];
+
+export function isClosureType(value: unknown): value is ClosureType {
+  return typeof value === 'string' && (CLOSURE_TYPES as readonly string[]).includes(value);
+}
+
 export const RUN_STATUSES = [
   'queued',
   'preparing',

@@ -1,4 +1,5 @@
 import { sqliteTable, text, integer, real, index, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
+import type { ClosureType } from '@workplatform/shared';
 
 // ==========================================
 // 1. 核心执行域：任务、依赖、闭环标准与证据、产物
@@ -34,6 +35,7 @@ export const tasks = sqliteTable(
     recommendedCategoryDir: text('recommended_category_dir'), // Idea 推荐转化的目标模块
     status: text('status').notNull().default('todo'),
     closureStatus: text('closure_status').notNull().default('pending_evidence'),
+    closureType: text('closure_type').$type<ClosureType>().notNull().default('check'),
     closureSummary: text('closure_summary'),
     priority: integer('priority').notNull().default(2),
     energyCost: integer('energy_cost').notNull().default(2), // 1(低耗) ~ 5(高脑力消耗)
@@ -59,6 +61,9 @@ export const tasks = sqliteTable(
   (t) => ({
     catStatusIdx: index('idx_tasks_cat_status').on(t.categoryDir, t.status),
     dueIdx: index('idx_tasks_due').on(t.dueAt),
+    deletedIdx: index('idx_tasks_deleted').on(t.deletedAt),
+    statusIdx: index('idx_tasks_status').on(t.status),
+    updatedIdx: index('idx_tasks_updated_at').on(t.updatedAt),
   })
 );
 
@@ -549,6 +554,7 @@ export const agentRuns = sqliteTable(
     statusIdx: index('idx_runs_status').on(t.status, t.updatedAt),
     rootIdx: index('idx_runs_root').on(t.rootRunId, t.startedAt),
     schedIdx: index('idx_runs_sched').on(t.status, t.priority, t.startedAt),
+    idemKeyIdx: uniqueIndex('uniq_runs_idem_key').on(t.idempotencyKey),
   })
 );
 
@@ -734,6 +740,7 @@ export const proposals = sqliteTable(
     statusIdx: index('idx_proposals_status').on(t.status, t.createdAt),
     sourceRunIdx: index('idx_proposals_run').on(t.sourceRunId, t.status),
     wfRunIdx: index('idx_proposals_wf').on(t.workflowRunId, t.status),
+    operationIdx: index('idx_proposals_operation').on(t.operation),
   })
 );
 

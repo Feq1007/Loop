@@ -10,6 +10,7 @@ import { createCategoryTask, promoteIdeaTask, updateTaskFields } from '../../dom
 import { crystallizeIdeaFromSession } from '../../domain/bill-import-service.js';
 import { confirmMemory } from '../../domain/memory-service.js';
 import { appendRunEvent } from '../orchestrator/run-state-machine.js';
+import { isClosureType } from '@workplatform/shared';
 
 export type ProposalOperation =
   | 'goal.create'
@@ -200,6 +201,7 @@ function executeDomainCommand(proposal: typeof proposals.$inferSelect): Record<s
       recurrenceRule: p.recurrenceRule ? String(p.recurrenceRule) : undefined,
       plannedStartAt: p.plannedStartAt ? String(p.plannedStartAt) : undefined,
       customCriteria: Array.isArray(p.customCriteria) ? p.customCriteria : undefined,
+      closureType: isClosureType(p.closureType) ? p.closureType : undefined,
       priority: p.priority !== undefined ? Number(p.priority) : 2,
       estimatedMinutes: p.estimatedMinutes !== undefined ? Number(p.estimatedMinutes) : undefined,
       energyCost: p.energyCost !== undefined ? Number(p.energyCost) : 2,
@@ -226,6 +228,11 @@ function executeDomainCommand(proposal: typeof proposals.$inferSelect): Record<s
         taskType: item.taskType === 'recurring' ? 'recurring' : 'one_off',
         recurrenceRule: item.recurrenceRule ? String(item.recurrenceRule) : undefined,
         customCriteria: Array.isArray(item.customCriteria) ? item.customCriteria : undefined,
+        closureType: isClosureType(item.closureType)
+          ? item.closureType
+          : isClosureType(p.closureType)
+            ? p.closureType
+            : undefined,
         priority: item.priority !== undefined ? Number(item.priority) : 2,
         estimatedMinutes: item.estimatedMinutes !== undefined ? Number(item.estimatedMinutes) : 45,
         actorType: 'agent',
@@ -255,6 +262,7 @@ function executeDomainCommand(proposal: typeof proposals.$inferSelect): Record<s
       priority: p.priority !== undefined ? Number(p.priority) : undefined,
       energyCost: p.energyCost !== undefined ? Number(p.energyCost) : undefined,
       dueAt: p.dueAt !== undefined ? p.dueAt : undefined,
+      closureType: isClosureType(p.closureType) ? p.closureType : undefined,
       expectedVersion: proposal.baseVersion ?? undefined,
       actorType: 'agent',
       idempotencyKey: `cmd_${proposal.id}`,
@@ -295,6 +303,7 @@ function executeDomainCommand(proposal: typeof proposals.$inferSelect): Record<s
       recurrenceRule: p.recurrenceRule ? String(p.recurrenceRule) : undefined,
       plannedStartAt: p.plannedStartAt ? String(p.plannedStartAt) : undefined,
       customCriteria: Array.isArray(p.customCriteria) ? p.customCriteria.map(String) : undefined,
+      closureType: isClosureType(p.closureType) ? p.closureType : undefined,
       expectedVersion: proposal.baseVersion ?? undefined,
       idempotencyKey: `cmd_${proposal.id}`,
     });

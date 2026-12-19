@@ -11,6 +11,7 @@ import {
 } from '../db/schema.js';
 import { CATEGORY_MAP, config, isInsideDir, nowIso, sanitizeFolderPart } from '../config.js';
 import { appendDomainEventTx, broadcastSse } from './events.js';
+import { isClosureType, type ClosureType } from '@workplatform/shared';
 
 function generateNextDisplayCode(categoryDir: string): string {
   const cat = CATEGORY_MAP[categoryDir] || CATEGORY_MAP['09_其他'];
@@ -80,6 +81,7 @@ export function createIdeaTask(input: {
   energyCost?: number;
   estimatedMinutes?: number;
   customCriteria?: string[];
+  closureType?: ClosureType;
   actorType?: 'user' | 'agent';
   idempotencyKey?: string;
 }) {
@@ -121,6 +123,7 @@ export function createIdeaTask(input: {
         estimatedMinutes: input.estimatedMinutes ?? 60,
         status: 'inbox',
         closureStatus: 'pending_evidence',
+        closureType: input.closureType || 'check',
         version: 1,
         createdBy: input.actorType || 'user',
         createdAt: ts,
@@ -169,6 +172,7 @@ export function promoteIdeaTask(input: {
   recurrenceRule?: string;
   plannedStartAt?: string;
   customCriteria?: string[];
+  closureType?: ClosureType;
   expectedVersion?: number;
   actorType?: 'user' | 'agent';
   idempotencyKey?: string;
@@ -218,6 +222,8 @@ export function promoteIdeaTask(input: {
   const resolvedTaskType = input.taskType || (idea.taskType as 'one_off' | 'recurring') || 'one_off';
   const resolvedRecurrence = input.recurrenceRule?.trim() || idea.recurrenceRule || null;
   const resolvedPlannedStart = input.plannedStartAt?.trim() || idea.plannedStartAt || null;
+  const resolvedClosureType: ClosureType =
+    input.closureType || (isClosureType(idea.closureType) ? idea.closureType : 'check');
 
   const out = db.transaction((tx) => {
     tx.insert(tasks)
@@ -240,6 +246,7 @@ export function promoteIdeaTask(input: {
         estimatedMinutes: idea.estimatedMinutes,
         status: 'doing',
         closureStatus: 'pending_evidence',
+        closureType: resolvedClosureType,
         sourceTaskId: idea.id,
         startedAt: ts,
         version: 1,
@@ -581,6 +588,7 @@ export function createCategoryTask(input: {
   energyCost?: number;
   dueAt?: string;
   references?: Array<{ title?: string; url: string; note?: string }>;
+  closureType?: ClosureType;
   actorType?: 'user' | 'agent' | 'system';
   idempotencyKey?: string;
 }) {
@@ -601,6 +609,7 @@ export function createCategoryTask(input: {
       energyCost: input.energyCost,
       estimatedMinutes: input.estimatedMinutes,
       customCriteria: input.customCriteria,
+      closureType: input.closureType,
       actorType: input.actorType === 'agent' ? 'agent' : 'user',
       idempotencyKey: input.idempotencyKey,
     });
@@ -639,6 +648,7 @@ export function createCategoryTask(input: {
         plannedStartAt: input.plannedStartAt?.trim() || null,
         status: 'todo',
         closureStatus: 'pending_evidence',
+        closureType: input.closureType || 'check',
         priority: input.priority ?? 2,
         estimatedMinutes: input.estimatedMinutes ?? 60,
         energyCost: input.energyCost ?? 2,
@@ -697,6 +707,7 @@ export function updateTaskFields(input: {
   tags?: string[];
   todos?: Array<{ id: string; text: string; done: boolean }>;
   conclusions?: string[];
+  closureType?: ClosureType;
   expectedVersion?: number;
   actorType?: 'user' | 'agent' | 'system';
   idempotencyKey?: string;
@@ -727,6 +738,7 @@ export function updateTaskFields(input: {
         tagsJson: input.tags !== undefined ? input.tags : task.tagsJson,
         todosJson: input.todos !== undefined ? input.todos : task.todosJson,
         conclusionsJson: input.conclusions !== undefined ? input.conclusions : task.conclusionsJson,
+        closureType: input.closureType !== undefined ? input.closureType : task.closureType,
         version: nextVer,
         updatedAt: ts,
       })
