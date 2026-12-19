@@ -14,6 +14,7 @@ import {
   CorrectMemoryInputSchema,
   CreateGoalInputSchema,
   CreateIdeaTaskInputSchema,
+  CreateProposalInputSchema,
   CreateScheduleProposalInputSchema,
   CreateTaskInputSchema,
   DeleteMemoryResponseSchema,
@@ -27,6 +28,12 @@ import {
   PlanVersionListResponseSchema,
   PromoteIdeaTaskInputSchema,
   PromoteIdeaTaskResponseSchema,
+  ProposalApproveResponseSchema,
+  ProposalDecisionInputSchema,
+  ProposalDetailResponseSchema,
+  ProposalListResponseSchema,
+  ProposalMutationResponseSchema,
+  ProposalRejectResponseSchema,
   ProposeCandidateMemoryInputSchema,
   ProposeCandidateMemoryResponseSchema,
   ReviewGenerateInputSchema,
@@ -1512,19 +1519,20 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.get('/api/v1/proposals', async (req) => {
     const q = req.query as { status?: string; workflowRunId?: string; sourceRunId?: string; limit?: string };
-    return {
+    return ProposalListResponseSchema.parse({
       data: listProposals({
         status: q.status,
         workflowRunId: q.workflowRunId,
         sourceRunId: q.sourceRunId,
         limit: q.limit ? Number(q.limit) : 50,
       }),
-    };
+    });
   });
 
   app.post('/api/v1/proposals', async (req, reply) => {
+    const body = CreateProposalInputSchema.parse(req.body ?? {});
     try {
-      return { data: createProposal(req.body as any) };
+      return ProposalMutationResponseSchema.parse({ data: createProposal(body) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1534,15 +1542,17 @@ export async function registerRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const detail = getProposalDetail(id);
     if (!detail) return reply.code(404).send({ error: 'PROPOSAL_NOT_FOUND' });
-    return { data: detail };
+    return ProposalDetailResponseSchema.parse({ data: detail });
   });
 
   // 严格遵循 v2.0：审批接口只接收决策备注，不允许客户端篡改 payload
   app.post('/api/v1/proposals/:id/approve', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = (req.body || {}) as { decisionNote?: string };
+    const body = ProposalDecisionInputSchema.parse(req.body ?? {});
     try {
-      return { data: await approveProposal(id, body.decisionNote || 'Approved by user') };
+      return ProposalApproveResponseSchema.parse({
+        data: await approveProposal(id, body.decisionNote || 'Approved by user'),
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1550,9 +1560,11 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/proposals/:id/reject', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = (req.body || {}) as { decisionNote?: string };
+    const body = ProposalDecisionInputSchema.parse(req.body ?? {});
     try {
-      return { data: await rejectProposal(id, body.decisionNote || 'Rejected by user') };
+      return ProposalRejectResponseSchema.parse({
+        data: await rejectProposal(id, body.decisionNote || 'Rejected by user'),
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }

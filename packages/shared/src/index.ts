@@ -7,4 +7,5 @@ export * from './contracts/goals.js';
 export * from './contracts/schedule.js';
 export * from './contracts/memory.js';
 export * from './contracts/review.js';
+export * from './contracts/proposals.js';
 export * from './plugin-manifest.js';

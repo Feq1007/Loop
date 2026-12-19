@@ -45,6 +45,22 @@ export const PROPOSAL_STATUSES = [
 ] as const;
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
 
+export const PROPOSAL_OPERATIONS = [
+  'goal.create',
+  'task.create',
+  'task.create_batch',
+  'task.update_fields',
+  'idea.crystallize',
+  'task.promote',
+  'memory.confirm',
+  'mcp_tool_call',
+  'approval.request',
+] as const;
+export type ProposalOperation = (typeof PROPOSAL_OPERATIONS)[number];
+
+export const PROPOSAL_RISK_LEVELS = ['R0', 'R1', 'R2', 'R3'] as const;
+export type ProposalRiskLevel = (typeof PROPOSAL_RISK_LEVELS)[number];
+
 export const TERMINAL_TASK_STATUSES: ReadonlySet<TaskStatus> = new Set(['done', 'canceled']);
 export const TERMINAL_RUN_STATUSES: ReadonlySet<RunStatus> = new Set([
   'succeeded',
