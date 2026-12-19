@@ -1,7 +1,12 @@
 import {
   CoreHealthSchema,
+  GoalListResponseSchema,
+  KnowledgeSearchResponseSchema,
+  MemoryListResponseSchema,
   PluginListResponseSchema,
   ProposalListResponseSchema,
+  SessionHistoryListResponseSchema,
+  TaskListResponseSchema,
 } from '@workplatform/shared';
 import { useUiStore } from '../stores/ui-store';
 
@@ -109,6 +114,33 @@ export const api = {
     const query = new URLSearchParams({ status: 'pending_approval', limit: String(limit) });
     return requestData(`/api/v1/proposals?${query.toString()}`, (raw) =>
       ProposalListResponseSchema.parse(raw)
+    );
+  },
+
+  listTasks: () =>
+    requestData('/api/v1/tasks', (raw) => TaskListResponseSchema.parse(raw)),
+
+  listGoals: () =>
+    requestData('/api/v1/goals', (raw) => GoalListResponseSchema.parse(raw)),
+
+  listMemories: (query: string) => {
+    const params = new URLSearchParams({ query });
+    return requestData(`/api/v1/memories?${params.toString()}`, (raw) =>
+      MemoryListResponseSchema.parse(raw)
+    );
+  },
+
+  searchSessions: (query: string, limit = 10) => {
+    const params = new URLSearchParams({ q: query, limit: String(limit) });
+    return requestData(`/api/v1/sessions/history?${params.toString()}`, (raw) =>
+      SessionHistoryListResponseSchema.parse(raw)
+    );
+  },
+
+  searchKnowledge: (query: string) => {
+    const params = new URLSearchParams({ q: query });
+    return requestData(`/api/v1/knowledge/search?${params.toString()}`, (raw) =>
+      KnowledgeSearchResponseSchema.parse(raw)
     );
   },
 };

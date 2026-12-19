@@ -5,7 +5,7 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-04 |
-| 状态 | 开发中（Slice 2.3 完成；全库搜索与 Exit Gate 待开始） |
+| 状态 | 开发中（Slice 2.4 完成；Phase 2 Exit Gate 待开始） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/web`、`apps/server`（同源静态托管/健康响应）、`packages/shared`（健康枚举）、`scripts/`、`docs/` |
 | 提出日期 | 2026-12-19 |
@@ -68,8 +68,8 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
 
 | 用例 | 内容 | 方式 | 输入与预期 | 结果 |
 |---|---|---|---|---|
-| TC-P2-01 | 全量门禁 | 命令 | `npm run verify` 退出码 0；shared → guardrails → web → server → python 全部通过 | 进行中（2.3 通过：Web 19/19、TS 75/75（25 文件）、Python 25/25；guardrails OK） |
-| TC-P2-02 | Web 构建产物 | 命令 | `npm --prefix apps/web run build` 生成 `apps/web/dist/index.html` 与 assets | 通过（Vite 5.4.21；2.3 产物 index-CInKdTPP.js / 410.55 kB） |
+| TC-P2-01 | 全量门禁 | 命令 | `npm run verify` 退出码 0；shared → guardrails → web → server → python 全部通过 | 进行中（2.4 通过：Web 23/23、TS 76/76（26 文件）、Python 25/25；guardrails OK） |
+| TC-P2-02 | Web 构建产物 | 命令 | `npm --prefix apps/web run build` 生成 `apps/web/dist/index.html` 与 assets | 通过（Vite 5.4.21；2.4 产物 index-DkwxaI14.js / 418.21 kB） |
 | TC-P2-03 | 同源托管 | Core 测试 | 存在 dist 时 `GET /` 返回 React 入口、`/assets/*` 可读、SPA 深链回退；缺失 dist 时返回 503 `WEB_UI_NOT_BUILT` | 通过（phase2-web-hosting.test.ts 2/2） |
 | TC-P2-04 | 旧静态清除 | guardrails | `apps/web/js`、`apps/web/css`、`apps/server/public/index.html` 不存在；扫描不到假数据/旧 `innerHTML` | 通过（guardrails 含 webLegacyPrototype，未新增白名单） |
 | TC-P2-05 | 令牌对比度 | Vitest（Node） | 浅/深主题关键文本令牌对对应表面 ≥ 4.5:1；`prefers-reduced-motion` 规则存在 | 通过（tokens.test.ts 4/4；明暗 × 8 文本 × 5 表面 + 按钮前景） |
@@ -78,14 +78,14 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
 | TC-P2-08 | 三档动效 | 浏览器/手动 | 完整/克制/关闭三档切换后核心交互可用；系统 reduced-motion 下装饰动效停止 | 部分通过（设计系统页三档 + reduced-motion 已验证；最终以 AppShell Exit Gate 为准） |
 | TC-P2-09 | 响应式 | 浏览器/手动 | 1440、1200、≤780 三档明暗主题无横向溢出、无遮挡、无文字截断 | 进行中（AppShell 1440/1200/780 实测 `scrollWidth == clientWidth`；暗色与最终 Exit Gate 待 2.5） |
 | TC-P2-10 | 空闲性能 | 浏览器/手动 | 静止 10 秒后无持续 rAF/Canvas 重绘，CPU < 1% | 待执行 |
-| TC-P2-11 | 真实数据搜索与通知 | 浏览器/手动 | 造真实 task/goal/memory 后 Cmd+K 可搜索到；通知中心展示真实 pending proposal | 进行中（通知中心与 SSE 实时刷新已验证；全库数据搜索待 2.4） |
+| TC-P2-11 | 真实数据搜索与通知 | 浏览器/手动 | 造真实 task/goal/memory 后 Cmd+K 可搜索到；通知中心展示真实 pending proposal | 通过（真实任务/目标/记忆/会话/知识库五源分组；通知中心 + Proposal 只读预览 + SSE 刷新） |
 
 ### 6. 验收标准
 
 - [x] `apps/web` 为 React 19 + Vite + TypeScript + TanStack Query + Zustand 工程，旧静态原型与 `apps/server/public/index.html` 已删除；
 - [x] Core 同源托管 `apps/web/dist`，缺失构建时显式报错；
 - [x] 设计系统令牌、组件、三档动效、系统 reduced-motion、静止停帧 Canvas 全部落地；
-- [ ] AppShell 含空间切换、面包屑、Cmd+K 搜索、主题/动效、通知、SSE 桥；
+- [x] AppShell 含空间切换、面包屑、Cmd+K 搜索、主题/动效、通知、SSE 桥；
 - [ ] 明暗主题、1440/1200/≤780 响应式、WCAG AA；无硬编码色值、无未消毒 `innerHTML`；
 - [ ] 空闲 CPU < 1%，真实数据接口与 SSE 接入无 Mock；
 - [ ] `npm run verify` 全部通过并有完整证据；需求索引与 README 已更新。
@@ -132,6 +132,20 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
   - 1440/1200/780 三档 `document.documentElement.scrollWidth == clientWidth`、`.loop-view` 无横向溢出（1200 时 `.loop-view` client/scroll 均 916，780 均 692）。
   - 截图证据：[AppShell 浅色 1440](<artifacts/slice-2.3-light-1440.png>)。
 - 本切片提交：`refactor(phase2): rebuild loop app shell`（最终 hash 在收口记录回填）。
+
+**Slice 2.4 实测（2026-12-19，全库搜索与 Proposal 预览）**
+
+- `api/client.ts` 新增任务/目标/记忆/会话/知识库只读查询；`app/search.ts` 并行聚合五源，任务/目标客户端按标题、说明、标签过滤，其余走真实搜索接口；每源独立失败隔离、每源最多 5 条、查询少于 2 字符不发起请求。
+- `CommandPalette` 接入 200ms 防抖、分组结果、加载/空态/错误、键盘上下与 Enter、点击跳转；真实查询结果按任务/目标/记忆/会话/知识库分组展示。
+- `NotificationsMenu` 点击提案打开 `ProposalPreviewDialog` 只读预览（operation、target、risk、rationale、payload）；批准/拒绝仍明确留待 Phase 3。
+- 修复后端中文子串检索：`memory-service.searchMemories` 将 FTS5 结果与 SQL `instr(lower(content), lower(q))` 取 OR，避免 unicode61 把连续中文识别为单 token 导致「视频」等子串查不到；新增 `phase2-memory-search.test.ts` 1 个用例。SSE 数据事件同时失效 `['global-search']`。
+- 实测：`npm run verify` ALL GREEN；Web Vitest **23/23（5 文件）**（含 search 4、sse 7、routes 4、tokens 4、motion 4）；TS Core **76/76（26 文件）**；Python **25/25**；guardrails OK。
+- 真实浏览器证据（临时库中创建真实 task/goal/memory/knowledge/session）：
+  - Cmd+K 搜索「视频」返回 5 个分组、6 条结果：任务（视频工作台验收任务）、目标（视频内容系统）、2 条记忆、会话（通过 linkedTask 命中）、知识库（视频方法论文档）。
+  - 鼠标点击会话结果 → `#/hub/explore`；重新打开搜索后 ArrowDown + Enter → `#/hub/goals`；`Escape`/结果点击均关闭弹层。
+  - 通知中心真实 proposal 打开只读预览，显示 task.create / R2 / rationale / payload；关闭后 dialog 计数回到 0。
+  - 截图证据：[搜索与跳转 1440](<artifacts/slice-2.4-search-1440.png>)。
+- 本切片提交：`refactor(phase2): add global search and proposal preview`（最终 hash 在收口记录回填）。
 
 ### 8. 风险与未决
 

@@ -594,7 +594,7 @@
 
 .loop-command__list {
   display: grid;
-  max-height: min(50vh, 380px);
+  max-height: min(55vh, 520px);
   gap: 2px;
   padding: var(--s-1);
   overflow-y: auto;
@@ -623,6 +623,32 @@
 .loop-command__item:hover {
   color: var(--ink);
   background: var(--surface-2);
+}
+
+.loop-command__group {
+  padding: var(--s-2) var(--s-3) var(--s-1);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.loop-command__status {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+
+.loop-command__error {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  color: var(--err);
+  background: var(--err-soft);
+  border-radius: var(--r-sm);
+  font-size: var(--t-xs);
 }
 
 .loop-command__icon {

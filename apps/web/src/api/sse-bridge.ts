@@ -83,6 +83,20 @@ export function invalidationKeysForEvent(
   const run = isRecord(payload.run) ? payload.run : null;
   const runId = stringValue(payload.runId) ?? stringValue(run?.id);
 
+  if (
+    eventType.startsWith('task.') ||
+    eventType.startsWith('goal.') ||
+    eventType.startsWith('memory.') ||
+    eventType.startsWith('session.') ||
+    eventType.startsWith('parse_job.') ||
+    eventType.startsWith('content.parse_') ||
+    eventType.startsWith('plugin.') ||
+    eventType === 'plugins.refreshed' ||
+    eventType === 'job.updated'
+  ) {
+    add(['global-search']);
+  }
+
   if (eventType === 'task.created' || eventType === 'task.updated' || eventType === 'task.promoted' || eventType === 'task.completed' || eventType === 'task.deleted') {
     add(['tasks']);
     add(['calendar']);

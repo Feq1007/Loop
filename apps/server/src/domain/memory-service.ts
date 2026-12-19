@@ -1,5 +1,5 @@
 import { ulid } from 'ulid';
-import { and, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { db, sqlite } from '../db/index.js';
 import { memories, tasks } from '../db/schema.js';
 import { nowIso } from '../config.js';
@@ -31,15 +31,24 @@ export function searchMemories(input: {
   }
 
   if (input.query && input.query.trim()) {
-    const cleanQ = input.query.replace(/["'*()]/g, ' ').trim();
+    const rawQuery = input.query.trim();
+    const cleanQ = rawQuery.replace(/["'*()]/g, ' ').trim();
+    let ftsIds: string[] = [];
     if (cleanQ) {
-      const ftsRows = sqlite
-        .prepare('SELECT memory_id FROM memories_fts WHERE memories_fts MATCH ? LIMIT ?')
-        .all(cleanQ, limit * 3) as Array<{ memory_id: string }>;
-      const ids = ftsRows.map((r) => r.memory_id);
-      if (ids.length === 0) return [];
-      conditions.push(inArray(memories.id, ids));
+      try {
+        const ftsRows = sqlite
+          .prepare('SELECT memory_id FROM memories_fts WHERE memories_fts MATCH ? LIMIT ?')
+          .all(cleanQ, limit * 3) as Array<{ memory_id: string }>;
+        ftsIds = ftsRows.map((row) => row.memory_id);
+      } catch {
+        ftsIds = [];
+      }
     }
+
+    // FTS5 的 unicode61 会把连续中文视为一个 token，无法匹配长句中的子串。
+    // 用 instr 补充子串命中，并与 FTS 结果取 OR；这样既有分词检索，又不漏中文子串。
+    const substring = sql`instr(lower(${memories.content}), lower(${rawQuery})) > 0`;
+    conditions.push(ftsIds.length > 0 ? or(inArray(memories.id, ftsIds), substring)! : substring);
   }
 
   return db

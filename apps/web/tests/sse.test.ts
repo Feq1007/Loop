@@ -72,6 +72,7 @@ describe('SSE cache invalidation map', () => {
     });
     expect(taskKeys).toContainEqual(['tasks']);
     expect(taskKeys).toContainEqual(['task', 't1']);
+    expect(taskKeys).toContainEqual(['global-search']);
   });
 
   it('maps session and parse events to session-scoped queries', () => {
