@@ -1,0 +1,106 @@
+import { z } from 'zod';
+import { ApiDataSchema } from './common.js';
+
+export const ProposedSlotSchema = z
+  .object({
+    taskId: z.string(),
+    displayCode: z.string(),
+    title: z.string(),
+    categoryDir: z.string(),
+    startAt: z.string(),
+    endAt: z.string(),
+    durationMinutes: z.number().int(),
+    energyCost: z.number().int(),
+    reasonCodes: z.array(z.string()),
+  })
+  .strict();
+
+export const ScheduleConflictSchema = z
+  .object({
+    taskId: z.string(),
+    displayCode: z.string(),
+    code: z.string(),
+    message: z.string(),
+  })
+  .strict();
+
+export const UnscheduledTaskSchema = z
+  .object({
+    taskId: z.string(),
+    displayCode: z.string(),
+    title: z.string(),
+    reason: z.string(),
+  })
+  .strict();
+
+export const ScheduleProposalSchema = z
+  .object({
+    planId: z.string(),
+    planVersionId: z.string(),
+    versionNo: z.number().int(),
+    windowStart: z.string(),
+    windowEnd: z.string(),
+    dailyEnergyBudget: z.number().int(),
+    dailyFocusMinutes: z.number().int(),
+    allocations: z.array(ProposedSlotSchema),
+    conflicts: z.array(ScheduleConflictSchema),
+    unscheduledTasks: z.array(UnscheduledTaskSchema),
+  })
+  .strict();
+
+export const ScheduleAllocationSchema = z
+  .object({
+    id: z.string(),
+    planVersionId: z.string().nullable(),
+    taskId: z.string(),
+    startAt: z.string(),
+    endAt: z.string(),
+    energyCost: z.number().int(),
+    locked: z.boolean(),
+    title: z.string().nullable(),
+    note: z.string().nullable(),
+    reasonCodesJson: z.array(z.string()).nullable(),
+    createdAt: z.string(),
+  })
+  .strict();
+
+export const PlanVersionSchema = z
+  .object({
+    id: z.string(),
+    planId: z.string(),
+    versionNo: z.number().int(),
+    status: z.string(),
+    proposalJson: z.record(z.string(), z.unknown()),
+    confirmedAt: z.string().nullable(),
+    createdBy: z.string(),
+    createdAt: z.string(),
+  })
+  .strict();
+
+export const CreateScheduleProposalInputSchema = z.object({
+  goalId: z.string().optional(),
+  planTitle: z.string().optional(),
+  taskIds: z.array(z.string().min(1)).optional(),
+  windowStart: z.string().optional(),
+  windowEnd: z.string().optional(),
+  dailyEnergyBudget: z.number().int().min(2).max(20).optional(),
+  dailyFocusMinutes: z.number().int().min(30).max(480).optional(),
+});
+
+export const CommitScheduleInputSchema = z.object({
+  planVersionId: z.string().min(1),
+  lockAllocations: z.boolean().optional(),
+});
+
+export const ScheduleProposalResponseSchema = ApiDataSchema(ScheduleProposalSchema);
+export const ScheduleCommitResponseSchema = ApiDataSchema(
+  z
+    .object({
+      planVersion: PlanVersionSchema,
+      allocations: z.array(ScheduleAllocationSchema),
+      alreadyConfirmed: z.boolean(),
+    })
+    .strict()
+);
+export const PlanVersionListResponseSchema = ApiDataSchema(z.array(PlanVersionSchema));
+export const CalendarWindowResponseSchema = ApiDataSchema(z.array(ScheduleAllocationSchema));

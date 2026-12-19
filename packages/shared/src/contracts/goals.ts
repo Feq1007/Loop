@@ -1,0 +1,120 @@
+import { z } from 'zod';
+import { ApiDataSchema } from './common.js';
+import { TaskSchema } from './tasks.js';
+
+const GoalMetricSchema = z
+  .object({
+    name: z.string(),
+    baseline: z.number(),
+    target: z.number(),
+    current: z.number(),
+    unit: z.string(),
+  })
+  .strict();
+
+export const GoalSchema = z
+  .object({
+    id: z.string(),
+    workspaceId: z.string(),
+    title: z.string(),
+    description: z.string().nullable(),
+    status: z.string(),
+    priority: z.number().int(),
+    startDate: z.string().nullable(),
+    targetDate: z.string().nullable(),
+    metricsJson: z.array(GoalMetricSchema),
+    metaJson: z.record(z.string(), z.unknown()).nullable(),
+    version: z.number().int(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .strict();
+
+export const MilestoneSchema = z
+  .object({
+    id: z.string(),
+    stageId: z.string(),
+    title: z.string(),
+    status: z.string(),
+    targetDate: z.string().nullable(),
+    achievedAt: z.string().nullable(),
+  })
+  .strict();
+
+export const GoalStageSchema = z
+  .object({
+    id: z.string(),
+    goalId: z.string(),
+    title: z.string(),
+    outcome: z.string(),
+    sortOrder: z.number().int(),
+    targetDate: z.string().nullable(),
+    createdAt: z.string(),
+  })
+  .strict();
+
+export const GoalStageWithMilestonesSchema = GoalStageSchema.extend({
+  milestones: z.array(MilestoneSchema),
+}).strict();
+
+export const GoalLinkedTaskSchema = TaskSchema.extend({
+  weight: z.number(),
+  stageId: z.string().nullable(),
+  isPrimary: z.boolean(),
+}).strict();
+
+export const GoalDetailSchema = z
+  .object({
+    goal: GoalSchema,
+    stages: z.array(GoalStageWithMilestonesSchema),
+    tasks: z.array(GoalLinkedTaskSchema),
+  })
+  .strict();
+
+export const GoalListItemSchema = GoalSchema.extend({
+  linkedTaskCount: z.number().int(),
+  progressPct: z.number().int(),
+}).strict();
+
+export const GoalDetailResponseSchema = ApiDataSchema(GoalDetailSchema);
+export const GoalListResponseSchema = ApiDataSchema(z.array(GoalListItemSchema));
+
+const GoalStageInputSchema = z.object({
+  title: z.string().trim().min(1),
+  outcome: z.string().trim().min(1),
+  targetDate: z.string().optional(),
+  milestones: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1),
+        targetDate: z.string().optional(),
+      })
+    )
+    .optional(),
+});
+
+export const CreateGoalInputSchema = z.object({
+  title: z.string().trim().min(1),
+  description: z.string().optional(),
+  priority: z.number().int().min(1).max(5).optional(),
+  startDate: z.string().optional(),
+  targetDate: z.string().optional(),
+  stages: z.array(GoalStageInputSchema).optional(),
+});
+
+export const LinkTaskToGoalInputSchema = z.object({
+  taskId: z.string().min(1),
+  stageId: z.string().min(1).optional(),
+  weight: z.number().positive().optional(),
+  isPrimary: z.boolean().optional(),
+});
+
+export const LinkTaskToGoalResponseSchema = ApiDataSchema(
+  z
+    .object({
+      ok: z.literal(true),
+      goalId: z.string(),
+      taskId: z.string(),
+    })
+    .strict()
+);
