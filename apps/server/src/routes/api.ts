@@ -14,12 +14,21 @@ import {
   ApprovalDecisionInputSchema,
   ApprovalListResponseSchema,
   ApprovalResponseSchema,
+  ArchiveArtifactInputSchema,
   ArtifactResponseSchema,
+  AssetListResponseSchema,
+  AssetResponseSchema,
   CoreHealthResponseSchema,
   CalendarWindowResponseSchema,
   CancelRunInputSchema,
   CancelRunResponseSchema,
   CommitScheduleInputSchema,
+  CreateWealthLedgerRecordInputSchema,
+  DevMergeInputSchema,
+  DevMergeResponseSchema,
+  DevPrepareInputSchema,
+  DevPrepareResponseSchema,
+  DevTestResponseSchema,
   CompleteTaskClosureInputSchema,
   ConfirmIdeaInputSchema,
   ConfirmIdeaResponseSchema,
@@ -40,6 +49,8 @@ import {
   ExecutorListResponseSchema,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
+  ImportWealthBillsInputSchema,
+  ImportWealthBillsResponseSchema,
   InterruptRunInputSchema,
   JobListResponseSchema,
   JobResponseSchema,
@@ -51,6 +62,8 @@ import {
   McpToolEndpointResponseSchema,
   McpToolsResponseSchema,
   MemoryResponseSchema,
+  MobileHomeResponseSchema,
+  MobileHubCardResponseSchema,
   OrchestratorEventsResponseSchema,
   OrchestratorRunTreeResponseSchema,
   OrchestratorStartResponseSchema,
@@ -58,6 +71,10 @@ import {
   ParseJobDetailResponseSchema,
   ParseJobListResponseSchema,
   PlanVersionListResponseSchema,
+  PluginByCategoryResponseSchema,
+  PluginListResponseSchema,
+  PluginRecordListResponseSchema,
+  PluginRecordResponseSchema,
   PromoteIdeaTaskInputSchema,
   PromoteIdeaTaskResponseSchema,
   ProposalApproveResponseSchema,
@@ -66,6 +83,9 @@ import {
   ProposalListResponseSchema,
   ProposalMutationResponseSchema,
   ProposalRejectResponseSchema,
+  PushDeviceInputSchema,
+  PushDeviceListResponseSchema,
+  PushDeviceResponseSchema,
   ReconcileRunInputSchema,
   ReconcileRunResponseSchema,
   ReconcileSweepInputSchema,
@@ -77,6 +97,8 @@ import {
   ReviewGenerateInputSchema,
   ReviewGenerateResponseSchema,
   ResumeRunInputSchema,
+  ReverseWealthLedgerRecordInputSchema,
+  ReverseWealthLedgerRecordResponseSchema,
   ReviewMetricsResponseSchema,
   RuntimeAgentListResponseSchema,
   RuntimeAgentResponseSchema,
@@ -91,6 +113,9 @@ import {
   RuntimeToolDeleteResponseSchema,
   RuntimeToolListResponseSchema,
   SaveTaskMarkdownArtifactInputSchema,
+  SentinelAlertsResponseSchema,
+  SentinelSweepInputSchema,
+  SentinelSweepResponseSchema,
   StartAgentRunInputSchema,
   StartOrchestratedRunInputSchema,
   SteerRunInputSchema,
@@ -120,6 +145,8 @@ import {
   UpdateRuntimeSkillInputSchema,
   UpdateRuntimeTeamInputSchema,
   UpdateTaskInputSchema,
+  UploadMobileAttachmentInputSchema,
+  UploadMobileAttachmentResponseSchema,
   UpsertCustomToolInputSchema,
   WorkerEventInputSchema,
   WorkerEventResponseSchema,
@@ -434,12 +461,12 @@ export async function registerRoutes(app: FastifyInstance) {
 
   // --- M2 主动阻塞哨兵与零幻觉 SQL 行动复盘 ---
   app.get('/api/v1/sentinel/alerts', async () => {
-    return { data: evaluateSentinelAlerts() };
+    return SentinelAlertsResponseSchema.parse({ data: evaluateSentinelAlerts() });
   });
 
   app.post('/api/v1/sentinel/sweep', async (req) => {
-    const body = (req.body || {}) as { notifyMobile?: boolean; force?: boolean };
-    return { data: await runSentinelSweep(body) };
+    const body = SentinelSweepInputSchema.parse(req.body ?? {});
+    return SentinelSweepResponseSchema.parse({ data: await runSentinelSweep(body) });
   });
 
   app.get('/api/v1/review/metrics', async (req) => {
@@ -465,9 +492,11 @@ export async function registerRoutes(app: FastifyInstance) {
   // --- M2 05_开发计划 隔离沙箱 API ---
   app.post('/api/v1/dev-sandbox/:taskId/prepare', async (req, reply) => {
     const { taskId } = req.params as { taskId: string };
-    const body = (req.body || {}) as { baseBranch?: string };
+    const body = DevPrepareInputSchema.parse(req.body ?? {});
     try {
-      return { data: prepareDevSandbox({ taskId, baseBranch: body.baseBranch }) };
+      return DevPrepareResponseSchema.parse({
+        data: prepareDevSandbox({ taskId, baseBranch: body.baseBranch }),
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -476,21 +505,23 @@ export async function registerRoutes(app: FastifyInstance) {
   app.post('/api/v1/dev-sandbox/:taskId/run-tests', async (req, reply) => {
     const { taskId } = req.params as { taskId: string };
     try {
-      return {
+      return DevTestResponseSchema.parse({
         data: runDevSandboxTestsAndSubmitMergeGate({
           taskId,
           idempotencyKey: (req.headers['idempotency-key'] as string) || `devt_${ulid()}`,
         }),
-      };
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
   });
 
   app.post('/api/v1/dev-sandbox/merge', async (req, reply) => {
-    const body = req.body as { approvalId: string };
+    const body = DevMergeInputSchema.parse(req.body ?? {});
     try {
-      return { data: executeApprovedDevMerge({ approvalId: body.approvalId }) };
+      return DevMergeResponseSchema.parse({
+        data: executeApprovedDevMerge({ approvalId: body.approvalId }),
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -498,63 +529,50 @@ export async function registerRoutes(app: FastifyInstance) {
 
   // --- M1-C 移动端专属聚合、设备推送注册与附件上传接口 ---
   app.get('/api/v1/mobile/home', async () => {
-    return { data: getMobileHomePayload() };
+    return MobileHomeResponseSchema.parse({ data: getMobileHomePayload() });
   });
 
   app.get('/api/v1/mobile/devices', async () => {
-    return { data: listPushDevices() };
+    return PushDeviceListResponseSchema.parse({ data: listPushDevices() });
   });
 
   app.post('/api/v1/mobile/devices', async (req) => {
-    const body = req.body as {
-      deviceId: string;
-      platform: 'ios' | 'android' | string;
-      pushToken: string;
-      deviceName?: string;
-    };
+    const body = PushDeviceInputSchema.parse(req.body ?? {});
     const device = registerPushDevice(body);
-    return { data: device };
+    return PushDeviceResponseSchema.parse({ data: device });
   });
 
   app.post('/api/v1/mobile/attachments', async (req, reply) => {
-    const body = req.body as {
-      fileName: string;
-      mimeType?: string;
-      base64Data: string;
-      taskId?: string;
-      createIdeaTitle?: string;
-      goalNote?: string;
-      tags?: string[];
-    };
+    const body = UploadMobileAttachmentInputSchema.parse(req.body ?? {});
     try {
       const out = uploadMobileAttachment({
         ...body,
         idempotencyKey: (req.headers['idempotency-key'] as string) || undefined,
       });
-      return { data: out };
+      return UploadMobileAttachmentResponseSchema.parse({ data: out });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
   });
 
   // --- v3 插件宿主与移动端 SDUI 卡片契约 ---
-  app.get('/api/v1/plugins', async () => ({ data: listPlugins() }));
+  app.get('/api/v1/plugins', async () => PluginListResponseSchema.parse({ data: listPlugins() }));
 
   app.post('/api/v1/plugins/refresh', async () => {
     const plugins = discoverPlugins();
     broadcastSse('plugins.refreshed', { count: plugins.length });
-    return { data: listPlugins() };
+    return PluginListResponseSchema.parse({ data: listPlugins() });
   });
 
   app.get('/api/v1/plugins/resolve-category', async (req) => {
     const { categoryDir } = req.query as { categoryDir: string };
-    return { data: findPluginByCategory(categoryDir) };
+    return PluginByCategoryResponseSchema.parse({ data: findPluginByCategory(categoryDir) });
   });
 
   app.get('/api/v1/plugins/:id/mobile/hub-card', async (req, reply) => {
     const { id } = req.params as { id: string };
     try {
-      return { data: buildMobileHubCard(id) };
+      return MobileHubCardResponseSchema.parse({ data: buildMobileHubCard(id) });
     } catch (err) {
       return reply.code(404).send({ error: (err as Error).message });
     }
@@ -563,21 +581,13 @@ export async function registerRoutes(app: FastifyInstance) {
   app.get('/api/v1/plugins/:id/records', async (req) => {
     const { id } = req.params as { id: string };
     const q = req.query as { recordType?: string; limit?: string };
-    return {
+    return PluginRecordListResponseSchema.parse({
       data: listPluginRecords(id, q.recordType, q.limit ? Number(q.limit) : 100),
-    };
+    });
   });
 
   app.post('/api/v1/plugins/wealth-ledger/records', async (req, reply) => {
-    const body = (req.body || {}) as {
-      date?: string;
-      direction?: 'expense' | 'income';
-      category?: string;
-      amount?: number;
-      merchant?: string;
-      note?: string;
-      rawText?: string;
-    };
+    const body = CreateWealthLedgerRecordInputSchema.parse(req.body ?? {});
     try {
       const tagged = body.rawText ? tagBillText({ text: body.rawText }) : null;
       const amount = body.amount ?? tagged?.amount;
@@ -598,7 +608,7 @@ export async function registerRoutes(app: FastifyInstance) {
           reversed: false,
         },
       });
-      return { data: rec };
+      return PluginRecordResponseSchema.parse({ data: rec });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -606,9 +616,11 @@ export async function registerRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/plugins/wealth-ledger/records/:recordId/reverse', async (req, reply) => {
     const { recordId } = req.params as { recordId: string };
-    const body = (req.body || {}) as { reason?: string };
+    const body = ReverseWealthLedgerRecordInputSchema.parse(req.body ?? {});
     try {
-      return { data: reverseWealthLedgerRecord(recordId, body.reason) };
+      return ReverseWealthLedgerRecordResponseSchema.parse({
+        data: reverseWealthLedgerRecord(recordId, body.reason),
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -616,18 +628,12 @@ export async function registerRoutes(app: FastifyInstance) {
 
   // 支付宝 / 微信账单 CSV 文件上传解析 + 绑定任务闭环证据
   app.post('/api/v1/plugins/wealth-ledger/import-bills', async (req, reply) => {
-    const body = (req.body || {}) as {
-      provider: 'alipay' | 'wechat';
-      fileName: string;
-      base64Data?: string;
-      rawText?: string;
-      taskId?: string;
-    };
-    if (!body.provider || !body.fileName || (!body.base64Data && !body.rawText)) {
+    const body = ImportWealthBillsInputSchema.parse(req.body ?? {});
+    if (!body.base64Data && !body.rawText) {
       return reply.code(400).send({ error: 'PROVIDER_FILENAME_AND_DATA_REQUIRED' });
     }
     try {
-      return { data: importWealthBillFile(body) };
+      return ImportWealthBillsResponseSchema.parse({ data: importWealthBillFile(body) });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -699,21 +705,18 @@ export async function registerRoutes(app: FastifyInstance) {
   // --- 11_素材中心 查询与归档 ---
   app.get('/api/v1/assets', async (req) => {
     const q = req.query as { category?: string; query?: string };
-    return { data: listAssets({ assetCategory: q.category, query: q.query }) };
+    return AssetListResponseSchema.parse({
+      data: listAssets({ assetCategory: q.category, query: q.query }),
+    });
   });
 
   app.post('/api/v1/assets/archive', async (req) => {
-    const body = req.body as {
-      artifactId: string;
-      assetCategory: string;
-      title?: string;
-      tags?: string[];
-    };
+    const body = ArchiveArtifactInputSchema.parse(req.body ?? {});
     const asset = archiveArtifactToAssets({
       ...body,
       idempotencyKey: (req.headers['idempotency-key'] as string) || `arc_${ulid()}`,
     });
-    return { data: asset };
+    return AssetResponseSchema.parse({ data: asset });
   });
 
   // --- HTTP Range 206 媒体流式播放接口 ---
