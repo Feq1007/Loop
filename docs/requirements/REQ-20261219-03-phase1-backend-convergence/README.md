@@ -5,12 +5,12 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 已完成（2026-12-19 Exit Gate 硬性门控通过；Slice 1.2e 表集口径遗留） |
+| 状态 | 开发中（按总计划收尾：Slice 1.2e 表集 31 张完成；端点瘦身与最终 Exit Gate 复审进行中） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
 | 来源 | 用户指令「开始phase1」；目标来自 [重构总计划 Phase 1](<../../refactor/refactoring_master_plan.md#phase-1--后端领域大收敛与唯一契约落地>) |
-| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)、[Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)、[Slice 1.4b 计划](<plan-slice-1.4b-runtime-hardening.md>)、[Slice 1.3c 计划](<plan-slice-1.3c-idempotency-get-zero-writes.md>)、[Slice 1.3d 计划](<plan-slice-1.3d-goal-schedule-contracts.md>)、[Slice 1.3e 计划](<plan-slice-1.3e-memory-review-contracts.md>)、[Slice 1.3f 计划](<plan-slice-1.3f-proposal-contracts.md>)、[Slice 1.3g 计划](<plan-slice-1.3g-session-parse-contracts.md>)、[Slice 1.3h 计划](<plan-slice-1.3h-runtime-registry-contracts.md>)、[Slice 1.3i 计划](<plan-slice-1.3i-runtime-runs-contracts.md>)、[Slice 1.3j 计划](<plan-slice-1.3j-orchestrator-contracts.md>)、[Slice 1.3k 计划](<plan-slice-1.3k-core-misc-contracts.md>)、[Slice 1.3l 计划](<plan-slice-1.3l-mcp-toolgateway-contracts.md>)、[Slice 1.3m 计划](<plan-slice-1.3m-plugins-mobile-dev-sentinel-contracts.md>)、[Slice 1.3n 计划](<plan-slice-1.3n-knowledge-ideas-chat-contracts.md>)、[Slice 1.4c 计划](<plan-slice-1.4c-parse-http-hardening.md>)、[Slice 1.4d 计划](<plan-slice-1.4d-timezone-date-handling.md>)、[Slice 1.5a 计划](<plan-slice-1.5a-main-loop-integration.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
+| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.2e 计划](<plan-slice-1.2e-drop-candidate-tables.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)、[Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)、[Slice 1.4b 计划](<plan-slice-1.4b-runtime-hardening.md>)、[Slice 1.3c 计划](<plan-slice-1.3c-idempotency-get-zero-writes.md>)、[Slice 1.3d 计划](<plan-slice-1.3d-goal-schedule-contracts.md>)、[Slice 1.3e 计划](<plan-slice-1.3e-memory-review-contracts.md>)、[Slice 1.3f 计划](<plan-slice-1.3f-proposal-contracts.md>)、[Slice 1.3g 计划](<plan-slice-1.3g-session-parse-contracts.md>)、[Slice 1.3h 计划](<plan-slice-1.3h-runtime-registry-contracts.md>)、[Slice 1.3i 计划](<plan-slice-1.3i-runtime-runs-contracts.md>)、[Slice 1.3j 计划](<plan-slice-1.3j-orchestrator-contracts.md>)、[Slice 1.3k 计划](<plan-slice-1.3k-core-misc-contracts.md>)、[Slice 1.3l 计划](<plan-slice-1.3l-mcp-toolgateway-contracts.md>)、[Slice 1.3m 计划](<plan-slice-1.3m-plugins-mobile-dev-sentinel-contracts.md>)、[Slice 1.3n 计划](<plan-slice-1.3n-knowledge-ideas-chat-contracts.md>)、[Slice 1.4c 计划](<plan-slice-1.4c-parse-http-hardening.md>)、[Slice 1.4d 计划](<plan-slice-1.4d-timezone-date-handling.md>)、[Slice 1.5a 计划](<plan-slice-1.5a-main-loop-integration.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
 
 ### 1. 需求背景
 
@@ -51,7 +51,7 @@ Phase 1 拆为以下切片（逐片 `npm run verify` + commit）：
    - **1.2b（已完成）**：删除 `approvals` 表，审批卡片统一存为 `proposals`（`operation='approval.request'`）；`approval-service` 改为 proposals 兼容门面，dev-sandbox / outbox / orchestrator / sentinel 改用门面；详见 [Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)。旧 `/api/v1/approvals` 入口暂留兼容，待 Slice 1.3 路由收敛；
    - **1.2c（已完成）**：`packages/shared` 新增 `CLOSURE_TYPES`/`ClosureType`；`tasks` 正式增加 `closure_type` 列并经 task-service 创建/转化/更新与 loop/proposal 透传；迁移 0003 回填历史任务；补齐 tasks deleted/status/updated 索引、agent_runs idempotency 唯一索引与 proposals.operation 索引；详见 [Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)；
    - **1.2d（已完成）**：删除 `delegations` 表、`/orchestrator/runs/:runId/delegate` 旁路与 orchestrator 的委派预算/结算逻辑；生成迁移 0004；完成 35 张表盘点与 18 核心 / 13 运行基础设施建议口径（待确认，见 [schema-inventory.md](<schema-inventory.md>)）；
-   - **1.2e（后续）**：确认表集计数口径后，评估删除 goal_stages/milestones/plans/plan_versions（4 张），把核心业务表冻结到约 18 张，并生成后续迁移。
+   - **1.2e（已完成）**：删除 goal_stages/milestones/plans/plan_versions 4 张候选表；Goal 阶段/里程碑迁入 `goals.meta_json.stages`，排期计划版本迁入 `proposals`（内部 `schedule.plan`，API 过滤）；核心业务表 22→18，总表 35→31；迁移 `0005_equal_hobgoblin.sql` 含旧数据回填与 FK 重建；
 3. **Slice 1.3 · REST 契约与路由收敛**
    - **1.3a（已完成）**：`packages/shared` 建立 API 契约底座（error/envelope + Task/AcceptanceCriteria/AcceptanceEvidence/Artifact 资源与输入/响应 Schema）；Fastify 接入统一 ZodError/WorkPlatformError handler；Tasks 的 create/update/idea/promote/closure/evidence/artifact 写接口改用共享 Schema 校验并校验响应；详见 [Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)；
    - **1.3b（已完成）**：删除 `loop-api.ts`、`loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`；把 `time_entries` 读写与 typed closure 迁入核心（`time-entry-service.ts` + `/api/v1/time-entries`、`/api/v1/tasks/:id/closure-proof`），保留 `DELETE /api/v1/tasks/:id` 与 auth 路由；bill 打标保留在 `bill-tagging.ts` 服务账单导入；fast-lane REST/MCP 工具下线；详见 [Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)；
@@ -270,6 +270,15 @@ Slice 1.4d 实测（2026-12-19）：
 - 新测试 `phase1-timezone-date.test.ts` 2 个用例：UTC 16:30→东八区次日、跨年、本地 19:00→11:00Z，以及排期首日 `2026-12-19T11:00:00.000Z`；
 - `npm run verify` ALL GREEN；TS Vitest 71/71（24 个文件）、Python 25/25。
 
+Slice 1.2e 实测（2026-12-19）：
+
+- 删除 `goal_stages`、`milestones`、`plans`、`plan_versions`；Drizzle schema 由 35 表降至 31 表（18 核心 + 13 基础设施）；
+- Goal 阶段/里程碑迁入 `goals.meta_json.stages`（稳定 ID），`goal_tasks.stage_id` 保留文本列并移除外键；
+- 排期计划版本迁入 `proposals`（内部 `operation=schedule.plan`、`base_version=versionNo`、`target_id=planId`）；`/plans/versions` 保持原契约，`/proposals` 列表/详情与审批过滤内部计划版本；
+- 迁移 `0005_equal_hobgoblin.sql`：JSON 回填 goals、plan_versions→proposals、重建 goal_tasks/schedule_allocations 去 FK、drop 4 表；旧数据兼容测试通过；
+- `phase1-goal-schedule-contracts.test.ts` 增加计划版本不泄漏断言；`phase1-migrations.test.ts` 增加旧数据迁移断言（5 用例）；
+- 验证：TS Vitest 72/72（24 个文件）、Python 25/25。
+
 Slice 1.5a 实测（2026-12-19）：
 
 - 新增 `phase1-main-loop-integration.test.ts` 1 个端到端用例：闪念捕获 → session 临时空间上传附件 + parse-job（workspaceKind=session_temp）→ 模拟 worker job completed → confirm-idea → promote 到 `05_开发计划` → create goal + link task → schedule propose/commit → time-entry → typed closure（file）→ review/generate + confirm memory + scope 检索 → registerOnly runtime run + CapabilityToken ToolGateway（只读执行、R2 写 Proposal 审批后执行、R3 写 Proposal 拦截拒绝）；
@@ -295,7 +304,7 @@ Phase 1 整体 Exit Gate（来自重构总计划）：
 - **通过**：`GET` 请求零数据库写入（17 个 GET 端点，`phase1-idempotency-get.test.ts`）；
 - **通过**：API 响应 100% 契合 `packages/shared` Schema（119/119 JSON handler，见 [route-contract-audit.md](<route-contract-audit.md>)）；
 - **通过**：`npm run verify` 退出码 0（TS 71/71、Python 25/25、guardrails 通过）；
-- **部分达成**：旧引擎/平行服务/旧表已去除，共享契约与迁移工具落盘；但目标表集为 35（22 核心含 4 候选 + 13 基础设施），未达到「约 18 张核心表」，Slice 1.2e 作为遗留；
+- **通过（按核心表口径）**：旧引擎/平行服务/旧表已去除，共享契约与迁移工具落盘；Slice 1.2e 后为 31 张表 = 18 张核心业务表 + 13 张运行/基础设施表，核心表目标达成（总计划字面「~18 张总量」按运行控制面保留口径处理）；
 - **通过**：所有切片独立提交，需求文档、计划、测试证据与风险回写完整。
 
 最终结论见 [Phase 1 Exit Gate 报告](<phase1-exit-gate.md>)。
@@ -440,12 +449,17 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
 - **Phase 1 Exit Gate 收口（2026-12-19）**：
   - 硬性门控通过：全主闭环集成测试、GET 零写入（17 端点）、API 响应共享 Schema 覆盖（119/119 JSON handler）、`npm run verify` ALL GREEN（TS 71/71，24 文件；Python 25/25；guardrails 通过）；
   - 终态证据与偏差见 [phase1-exit-gate.md](<phase1-exit-gate.md>) 与 [route-contract-audit.md](<route-contract-audit.md>)；
-  - Slice 1.2e（4 张候选表）作为后续数据模型重构遗留，不在 Phase 1 末尾强行删除。
-- 原始目标与 Phase 0 提交保持只读/不变；Phase 1 任务关闭。
+  - Slice 1.2e 已在按总计划收尾阶段完成：4 张候选表删除，Goal/Schedule API 契约保持，表集 31（18 核心 + 13 基础设施）。
+- **按总计划收尾（2026-12-19）**：
+  - Slice 1.2e 完成：4 张候选表删除，表集 31 = 18 核心 + 13 基础设施；Goal stages/milestones 与排期计划版本迁移保留 API 行为；
+  - 验证：TS Vitest 72/72（24 个文件）、Python 25/25；迁移旧数据兼容测试通过；
+  - Slice 1.2e 提交：`refactor(phase1): remove schedule and goal stage tables`；
+  - 下一步：按总计划推进端点瘦身与最终 Exit Gate 复审。
+- 原始目标与 Phase 0 提交保持只读/不变。
 
 ### 8. 风险与未决
 
-- **表集规模与口径（遗留）**：Phase 1 结束时 35 张 Drizzle 表 = 22 张核心业务（含 `goal_stages`、`milestones`、`plans`、`plan_versions` 4 张候选）+ 13 张运行/基础设施；总计划「约 18 张核心表」目标未完全达成。4 张候选表当前被 Goal/Schedule API 契约与测试依赖，Slice 1.2e 未在 Phase 1 末尾强行删除；已记录为后续数据模型重构切片。
+- **表集规模与口径**：Slice 1.2e 后 31 张 Drizzle 表 = 18 张核心业务表 + 13 张运行/基础设施表；核心表目标达成。总计划字面「~18 张总量」与运行控制面保留口径的差异已按 [schema-inventory.md](<schema-inventory.md>) 记录。
 - **旧库兼容**：基线迁移采用幂等 CREATE 以兼容现有开发库，但旧库若存在列/约束差异，仍需在 Slice 1.2 的正式收敛迁移中处理；旧库复核结果要记录。
 - **过渡期前端**：删除 loop API/loop-workbench 后，当前 Loop 静态前端在 Phase 2 完成前会缺接口；这是总计划安排的过渡状态，不作为 Phase 1 阻断项保留平行后端。
 - **数据安全**：任何 `data/` 重建/清理必须先备份到仓库外并记录；测试只使用临时库。

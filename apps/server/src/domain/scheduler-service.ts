@@ -5,13 +5,35 @@ import { db } from '../db/index.js';
 import {
   tasks,
   taskDependencies,
-  plans,
-  planVersions,
+  proposals,
   scheduleAllocations,
 } from '../db/schema.js';
 import { config, nowIso } from '../config.js';
 import { appendDomainEventTx, broadcastSse } from './events.js';
 import { assertDagAcyclic } from './goal-service.js';
+import {
+  computePayloadHash,
+  SCHEDULE_PLAN_OPERATION,
+} from '../ai-control/proposals/proposal-service.js';
+
+function mapPlanStatus(status: string): string {
+  if (status === 'executed') return 'confirmed';
+  if (status === 'stale') return 'superseded';
+  return status;
+}
+
+function toPlanVersion(row: typeof proposals.$inferSelect) {
+  return {
+    id: row.id,
+    planId: row.targetId || '',
+    versionNo: row.baseVersion ?? 1,
+    status: mapPlanStatus(row.status),
+    proposalJson: row.payloadJson,
+    confirmedAt: row.executedAt ?? row.decidedAt ?? null,
+    createdBy: 'deterministic_scheduler',
+    createdAt: row.createdAt,
+  };
+}
 
 export interface ProposedSlot {
   taskId: string;
@@ -224,12 +246,13 @@ export function proposeDeterministicSchedule(input: {
     }
   }
 
-  // 持久化为版本化草案 plan_versions(status='draft')
+  // 持久化为版本化草案：Phase 1.2e 起使用唯一 proposals 表（operation=schedule.plan）。
   const ts = nowIso();
   const planId = `pln_${ulid()}`;
   const planVersionId = `plv_${ulid()}`;
-
   const proposalPayload = {
+    planTitle: input.planTitle || `确定性排期草案 (${windowStart.slice(0, 10)})`,
+    goalId: input.goalId || null,
     windowStart,
     windowEnd,
     dailyEnergyBudget,
@@ -239,30 +262,32 @@ export function proposeDeterministicSchedule(input: {
     unscheduledTasks,
   };
 
-  db.transaction((tx) => {
-    tx.insert(plans)
-      .values({
-        id: planId,
-        goalId: input.goalId || null,
-        title: input.planTitle || `确定性排期草案 (${windowStart.slice(0, 10)})`,
-        version: 1,
-        createdAt: ts,
-        updatedAt: ts,
-      })
-      .run();
-
-    tx.insert(planVersions)
-      .values({
-        id: planVersionId,
-        planId,
-        versionNo: 1,
-        status: 'draft',
-        proposalJson: proposalPayload,
-        createdBy: 'deterministic_scheduler',
-        createdAt: ts,
-      })
-      .run();
-  });
+  db.insert(proposals)
+    .values({
+      id: planVersionId,
+      ownerId: 'default',
+      sourceRunId: null,
+      workflowRunId: null,
+      operation: SCHEDULE_PLAN_OPERATION,
+      targetType: 'schedule_plan',
+      targetId: planId,
+      payloadJson: proposalPayload,
+      payloadHash: computePayloadHash(proposalPayload),
+      baseVersion: 1,
+      rationale: '确定性排期草案（内部计划版本，不进入人工审批流）',
+      evidenceRefsJson: [],
+      riskLevel: 'R0',
+      status: 'draft',
+      idempotencyKey: `plan_version::${planVersionId}`,
+      decisionNote: null,
+      decidedAt: null,
+      userDecisionJson: null,
+      executedAt: null,
+      expiresAt: null,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+    .run();
 
   return {
     planId,
@@ -286,34 +311,48 @@ export function commitPlanVersion(input: {
   lockAllocations?: boolean;
   idempotencyKey?: string;
 }) {
-  const pv = db
+  const row = db
     .select()
-    .from(planVersions)
-    .where(eq(planVersions.id, input.planVersionId))
+    .from(proposals)
+    .where(
+      and(
+        eq(proposals.id, input.planVersionId),
+        eq(proposals.operation, SCHEDULE_PLAN_OPERATION)
+      )
+    )
     .get();
-  if (!pv) throw new Error(`PlanVersion not found: ${input.planVersionId}`);
-  if (pv.status === 'confirmed') {
+  if (!row) throw new Error(`PlanVersion not found: ${input.planVersionId}`);
+  if (row.status === 'executed') {
     const existing = db
       .select()
       .from(scheduleAllocations)
-      .where(eq(scheduleAllocations.planVersionId, pv.id))
+      .where(eq(scheduleAllocations.planVersionId, row.id))
       .all();
-    return { planVersion: pv, allocations: existing, alreadyConfirmed: true };
+    return {
+      planVersion: toPlanVersion(row),
+      allocations: existing,
+      alreadyConfirmed: true,
+    };
+  }
+  if (row.status !== 'draft') {
+    throw new Error(`PLAN_VERSION_NOT_DRAFT: status=${row.status}`);
   }
 
-  const proposal = pv.proposalJson as unknown as ScheduleProposalResult;
-  const slots = proposal.allocations || [];
+  const pv = toPlanVersion(row);
+  const proposal = row.payloadJson as unknown as ScheduleProposalResult;
+  const slots = Array.isArray(proposal.allocations) ? proposal.allocations : [];
   const ts = nowIso();
 
   const committed = db.transaction((tx) => {
-    tx.update(planVersions)
-      .set({ status: 'confirmed', confirmedAt: ts })
-      .where(eq(planVersions.id, pv.id))
-      .run();
-
-    tx.update(plans)
-      .set({ activeVersionId: pv.id, updatedAt: ts })
-      .where(eq(plans.id, pv.planId))
+    tx.update(proposals)
+      .set({
+        status: 'executed',
+        decisionNote: '确定性排期确认提交',
+        decidedAt: ts,
+        executedAt: ts,
+        updatedAt: ts,
+      })
+      .where(eq(proposals.id, row.id))
       .run();
 
     for (const s of slots) {
@@ -343,7 +382,7 @@ export function commitPlanVersion(input: {
       tx.insert(scheduleAllocations)
         .values({
           id: `alc_${ulid()}`,
-          planVersionId: pv.id,
+          planVersionId: row.id,
           taskId: s.taskId,
           startAt: s.startAt,
           endAt: s.endAt,
@@ -365,17 +404,18 @@ export function commitPlanVersion(input: {
       idempotencyKey: input.idempotencyKey,
       payload: {
         planId: pv.planId,
-        planVersionId: pv.id,
+        planVersionId: row.id,
         allocatedCount: slots.length,
       },
     });
 
+    const updatedRow = tx.select().from(proposals).where(eq(proposals.id, row.id)).get()!;
     return {
-      planVersion: tx.select().from(planVersions).where(eq(planVersions.id, pv.id)).get()!,
+      planVersion: toPlanVersion(updatedRow),
       allocations: tx
         .select()
         .from(scheduleAllocations)
-        .where(eq(scheduleAllocations.planVersionId, pv.id))
+        .where(eq(scheduleAllocations.planVersionId, row.id))
         .all(),
       alreadyConfirmed: false,
     };
@@ -383,7 +423,7 @@ export function commitPlanVersion(input: {
 
   broadcastSse('plan.committed', {
     planId: pv.planId,
-    planVersionId: pv.id,
+    planVersionId: row.id,
     allocatedCount: slots.length,
   });
   return committed;
@@ -392,10 +432,12 @@ export function commitPlanVersion(input: {
 export function listPlanVersions(limit = 12) {
   return db
     .select()
-    .from(planVersions)
-    .orderBy(desc(planVersions.createdAt))
+    .from(proposals)
+    .where(eq(proposals.operation, SCHEDULE_PLAN_OPERATION))
+    .orderBy(desc(proposals.createdAt))
     .limit(limit)
-    .all();
+    .all()
+    .map(toPlanVersion);
 }
 
 export function getCalendarWindow(startAt?: string, endAt?: string) {

@@ -8,8 +8,8 @@
 
 - 主线分支：`refactor/v3.5-unified`
 - 重构前快照：`backup/pre-phase0-20261218`（只读回溯）
-- 当前里程碑：`Phase 1`（后端领域大收敛与唯一契约落地）已完成并通过 Exit Gate 硬性门控；`Phase 0`（止血、清仓与工程铁笼）已完成并通过二次复核；重构长期目标见 [重构总计划](<docs/refactor/refactoring_master_plan.md>)，第一阶段执行规格见 [Phase 0 执行规格](<docs/refactor/phase0_spec.md>)
-- 当前阶段：`Phase 1`（后端领域大收敛与唯一契约落地）**已完成，Exit Gate 硬性门控通过**（全主闭环集成、GET 零写入、API 共享 Schema 119/119、`npm run verify` 全绿）；表集 1.2e 遗留已记录。需求记录与 Exit Gate 报告见 [REQ-20261219-03](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/README.md>) / [Phase 1 Exit Gate](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/phase1-exit-gate.md>)
+- 当前里程碑：`Phase 1`（后端领域大收敛与唯一契约落地）按总计划收尾中（1.2e 表集 31 张已完成；端点瘦身与最终 Exit Gate 复审进行中）；`Phase 0`（止血、清仓与工程铁笼）已完成并通过二次复核；重构长期目标见 [重构总计划](<docs/refactor/refactoring_master_plan.md>)，第一阶段执行规格见 [Phase 0 执行规格](<docs/refactor/phase0_spec.md>)
+- 当前阶段：`Phase 1`（后端领域大收敛与唯一契约落地）**按总计划收尾中**；Slice 1.2e 已完成表集 31 张（18 核心 + 13 基础设施），主闭环集成/GET 零写入/API 共享 Schema 覆盖已通过，端点瘦身与最终 Exit Gate 复审继续进行。需求记录与 Exit Gate 报告见 [REQ-20261219-03](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/README.md>) / [Phase 1 Exit Gate](<docs/requirements/REQ-20261219-03-phase1-backend-convergence/phase1-exit-gate.md>)
 - 现行技术底座：TypeScript Core（Fastify + Drizzle + SQLite WAL）+ Python AI Worker（FastAPI + LangGraph）+ 当前 Loop 静态前端（目标 Phase 2 迁入 React 19 Web SPA）
 
 > 设计规范与需求规则的唯一入口见文末「文档」；禁止从 `docs/archive/` 或 `legacy/` 读取旧实现作为现行依据。

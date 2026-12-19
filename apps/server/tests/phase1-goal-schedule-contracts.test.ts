@@ -6,6 +6,7 @@ import {
   GoalListResponseSchema,
   LinkTaskToGoalResponseSchema,
   PlanVersionListResponseSchema,
+  ProposalListResponseSchema,
   ScheduleCommitResponseSchema,
   ScheduleProposalResponseSchema,
   TaskResponseSchema,
@@ -134,6 +135,19 @@ describe('Phase 1 goal and schedule contracts', () => {
     expect(versions.statusCode).toBe(200);
     const versionsBody = PlanVersionListResponseSchema.parse(versions.json()).data;
     expect(versionsBody.some((row) => row.id === proposalBody.planVersionId)).toBe(true);
+
+    const proposals = await app!.inject({ method: 'GET', url: '/api/v1/proposals' });
+    expect(proposals.statusCode).toBe(200);
+    expect(
+      ProposalListResponseSchema.parse(proposals.json()).data.some(
+        (row) => row.id === proposalBody.planVersionId
+      )
+    ).toBe(false);
+    const hidden = await app!.inject({
+      method: 'GET',
+      url: `/api/v1/proposals/${proposalBody.planVersionId}`,
+    });
+    expect(hidden.statusCode).toBe(404);
 
     const invalid = await app!.inject({
       method: 'POST',

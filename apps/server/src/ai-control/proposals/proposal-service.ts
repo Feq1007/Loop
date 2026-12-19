@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { ulid } from 'ulid';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 import { db } from '../../db/index.js';
 import { agentRuns, executionRecords, goals, proposals, tasks } from '../../db/schema.js';
 import { nowIso } from '../../config.js';
@@ -26,6 +26,9 @@ export type ProposalOperation =
   | 'approval.request';
 
 export type ProposalRiskLevel = 'R0' | 'R1' | 'R2' | 'R3';
+
+// 内部排期计划版本在 proposals 表中以该 operation 存储，不进入人工审批 API。
+export const SCHEDULE_PLAN_OPERATION = 'schedule.plan';
 
 export interface CreateProposalInput {
   ownerId?: string;
@@ -145,7 +148,7 @@ export function listProposals(filter?: {
   sourceRunId?: string;
   limit?: number;
 }) {
-  const conds = [];
+  const conds = [ne(proposals.operation, SCHEDULE_PLAN_OPERATION)];
   if (filter?.status) conds.push(eq(proposals.status, filter.status));
   if (filter?.workflowRunId) conds.push(eq(proposals.workflowRunId, filter.workflowRunId));
   if (filter?.sourceRunId) conds.push(eq(proposals.sourceRunId, filter.sourceRunId));
@@ -165,7 +168,7 @@ export function listProposals(filter?: {
 
 export function getProposalDetail(proposalId: string) {
   const proposal = db.select().from(proposals).where(eq(proposals.id, proposalId)).get();
-  if (!proposal) return null;
+  if (!proposal || proposal.operation === SCHEDULE_PLAN_OPERATION) return null;
   const records = db
     .select()
     .from(executionRecords)
@@ -335,6 +338,9 @@ function executeDomainCommand(proposal: typeof proposals.$inferSelect): Record<s
 export async function approveProposal(proposalId: string, decisionNote = 'Approved by user') {
   const proposal = db.select().from(proposals).where(eq(proposals.id, proposalId)).get();
   if (!proposal) throw new Error(`PROPOSAL_NOT_FOUND: ${proposalId}`);
+  if (proposal.operation === SCHEDULE_PLAN_OPERATION) {
+    throw new Error('PLAN_VERSION_NOT_APPROVABLE');
+  }
 
   if (proposal.status !== 'pending_approval') {
     throw new Error(`PROPOSAL_NOT_PENDING: status=${proposal.status}`);
@@ -463,6 +469,9 @@ export async function approveProposal(proposalId: string, decisionNote = 'Approv
 export async function rejectProposal(proposalId: string, decisionNote = 'Rejected by user') {
   const proposal = db.select().from(proposals).where(eq(proposals.id, proposalId)).get();
   if (!proposal) throw new Error(`PROPOSAL_NOT_FOUND: ${proposalId}`);
+  if (proposal.operation === SCHEDULE_PLAN_OPERATION) {
+    throw new Error('PLAN_VERSION_NOT_APPROVABLE');
+  }
   if (proposal.status !== 'pending_approval') {
     throw new Error(`PROPOSAL_NOT_PENDING: status=${proposal.status}`);
   }

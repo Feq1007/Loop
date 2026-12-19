@@ -3,14 +3,73 @@ import { asc, desc, eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
   goals,
-  goalStages,
-  milestones,
   goalTasks,
   tasks,
   taskDependencies,
 } from '../db/schema.js';
 import { nowIso } from '../config.js';
 import { appendDomainEventTx, broadcastSse } from './events.js';
+
+interface StoredMilestone {
+  id: string;
+  stageId: string;
+  title: string;
+  status: string;
+  targetDate: string | null;
+  achievedAt: string | null;
+}
+
+interface StoredStage {
+  id: string;
+  goalId: string;
+  title: string;
+  outcome: string;
+  sortOrder: number;
+  targetDate: string | null;
+  createdAt: string;
+  milestones: StoredMilestone[];
+}
+
+function stagesFromGoal(goal: {
+  id: string;
+  metaJson: Record<string, unknown> | null;
+}): StoredStage[] {
+  const raw = goal.metaJson?.stages;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    .map((item) => {
+      const stageId = String(item.id || '');
+      const rawMilestones = Array.isArray(item.milestones) ? item.milestones : [];
+      return {
+        id: stageId,
+        goalId: String(item.goalId || goal.id),
+        title: String(item.title || ''),
+        outcome: String(item.outcome || ''),
+        sortOrder: Number(item.sortOrder) || 0,
+        targetDate: item.targetDate ? String(item.targetDate) : null,
+        createdAt: String(item.createdAt || ''),
+        milestones: rawMilestones
+          .filter((ms): ms is Record<string, unknown> => Boolean(ms) && typeof ms === 'object')
+          .map((ms) => ({
+            id: String(ms.id || ''),
+            stageId: String(ms.stageId || stageId),
+            title: String(ms.title || ''),
+            status: String(ms.status || 'pending'),
+            targetDate: ms.targetDate ? String(ms.targetDate) : null,
+            achievedAt: ms.achievedAt ? String(ms.achievedAt) : null,
+          }))
+          .filter((ms) => Boolean(ms.id && ms.title)),
+      };
+    })
+    .filter((stage) => Boolean(stage.id && stage.title))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+function publicGoal<T extends { metaJson: Record<string, unknown> | null }>(goal: T): T {
+  const { stages: _stages, ...rest } = goal.metaJson || {};
+  return { ...goal, metaJson: Object.keys(rest).length > 0 ? rest : null };
+}
 
 export function listGoals() {
   const allGoals = db.select().from(goals).orderBy(asc(goals.priority), desc(goals.updatedAt)).all();
@@ -30,7 +89,7 @@ export function listGoals() {
     }
     const progressPct = totalWeight > 0 ? Math.round((doneWeight / totalWeight) * 100) : 0;
     return {
-      ...g,
+      ...publicGoal(g),
       linkedTaskCount: links.length,
       progressPct,
     };
@@ -41,17 +100,7 @@ export function getGoalDetail(goalId: string) {
   const goal = db.select().from(goals).where(eq(goals.id, goalId)).get();
   if (!goal) return null;
 
-  const stages = db
-    .select()
-    .from(goalStages)
-    .where(eq(goalStages.goalId, goalId))
-    .orderBy(asc(goalStages.sortOrder))
-    .all();
-
-  const stagesWithMilestones = stages.map((st) => ({
-    ...st,
-    milestones: db.select().from(milestones).where(eq(milestones.stageId, st.id)).all(),
-  }));
+  const stages = stagesFromGoal(goal);
 
   const links = db.select().from(goalTasks).where(eq(goalTasks.goalId, goalId)).all();
   const linkedTasks = links
@@ -61,7 +110,7 @@ export function getGoalDetail(goalId: string) {
     })
     .filter(Boolean);
 
-  return { goal, stages: stagesWithMilestones, tasks: linkedTasks };
+  return { goal: publicGoal(goal), stages, tasks: linkedTasks };
 }
 
 export function createGoal(input: {
@@ -81,6 +130,27 @@ export function createGoal(input: {
   const goalId = `gol_${ulid()}`;
   const ts = nowIso();
 
+  const stages: StoredStage[] = (input.stages || []).map((st, idx) => {
+    const stageId = `stg_${ulid()}`;
+    return {
+      id: stageId,
+      goalId,
+      title: st.title,
+      outcome: st.outcome,
+      sortOrder: idx + 1,
+      targetDate: st.targetDate || null,
+      createdAt: ts,
+      milestones: (st.milestones || []).map((ms) => ({
+        id: `mst_${ulid()}`,
+        stageId,
+        title: ms.title,
+        status: 'pending',
+        targetDate: ms.targetDate || null,
+        achievedAt: null,
+      })),
+    };
+  });
+
   const created = db.transaction((tx) => {
     tx.insert(goals)
       .values({
@@ -92,38 +162,12 @@ export function createGoal(input: {
         startDate: input.startDate || ts.slice(0, 10),
         targetDate: input.targetDate || null,
         metricsJson: [],
+        metaJson: stages.length > 0 ? { stages } : null,
         version: 1,
         createdAt: ts,
         updatedAt: ts,
       })
       .run();
-
-    (input.stages || []).forEach((st, idx) => {
-      const stageId = `stg_${ulid()}`;
-      tx.insert(goalStages)
-        .values({
-          id: stageId,
-          goalId,
-          title: st.title,
-          outcome: st.outcome,
-          sortOrder: idx + 1,
-          targetDate: st.targetDate || null,
-          createdAt: ts,
-        })
-        .run();
-
-      for (const ms of st.milestones || []) {
-        tx.insert(milestones)
-          .values({
-            id: `mst_${ulid()}`,
-            stageId,
-            title: ms.title,
-            status: 'pending',
-            targetDate: ms.targetDate || null,
-          })
-          .run();
-      }
-    });
 
     appendDomainEventTx(tx, {
       aggregateType: 'goal',

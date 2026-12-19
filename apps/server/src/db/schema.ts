@@ -171,29 +171,6 @@ export const goals = sqliteTable('goals', {
   updatedAt: text('updated_at').notNull(),
 });
 
-export const goalStages = sqliteTable('goal_stages', {
-  id: text('id').primaryKey(),
-  goalId: text('goal_id')
-    .notNull()
-    .references(() => goals.id, { onDelete: 'cascade' }),
-  title: text('title').notNull(),
-  outcome: text('outcome').notNull(),
-  sortOrder: integer('sort_order').notNull().default(0),
-  targetDate: text('target_date'),
-  createdAt: text('created_at').notNull(),
-});
-
-export const milestones = sqliteTable('milestones', {
-  id: text('id').primaryKey(),
-  stageId: text('stage_id')
-    .notNull()
-    .references(() => goalStages.id, { onDelete: 'cascade' }),
-  title: text('title').notNull(),
-  status: text('status').notNull().default('pending'), // pending | achieved | missed
-  targetDate: text('target_date'),
-  achievedAt: text('achieved_at'),
-});
-
 export const goalTasks = sqliteTable(
   'goal_tasks',
   {
@@ -203,7 +180,8 @@ export const goalTasks = sqliteTable(
     taskId: text('task_id')
       .notNull()
       .references(() => tasks.id, { onDelete: 'cascade' }),
-    stageId: text('stage_id').references(() => goalStages.id, { onDelete: 'set null' }),
+    // Phase 1.2e：stage 元数据移入 goals.meta_json.stages，任务挂载不再有跨表 FK。
+    stageId: text('stage_id'),
     isPrimary: integer('is_primary', { mode: 'boolean' }).notNull().default(true),
     weight: real('weight').notNull().default(1.0),
   },
@@ -212,42 +190,12 @@ export const goalTasks = sqliteTable(
   })
 );
 
-export const plans = sqliteTable('plans', {
-  id: text('id').primaryKey(),
-  goalId: text('goal_id').references(() => goals.id, { onDelete: 'set null' }),
-  title: text('title').notNull(),
-  activeVersionId: text('active_version_id'),
-  version: integer('version').notNull().default(1),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-});
-
-export const planVersions = sqliteTable(
-  'plan_versions',
-  {
-    id: text('id').primaryKey(),
-    planId: text('plan_id')
-      .notNull()
-      .references(() => plans.id, { onDelete: 'cascade' }),
-    versionNo: integer('version_no').notNull(),
-    status: text('status').notNull().default('draft'), // draft | confirmed | superseded | rejected
-    proposalJson: text('proposal_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
-    confirmedAt: text('confirmed_at'),
-    createdBy: text('created_by').notNull().default('scheduler'),
-    createdAt: text('created_at').notNull(),
-  },
-  (t) => ({
-    planVerUniq: uniqueIndex('uniq_plan_ver').on(t.planId, t.versionNo),
-  })
-);
-
 export const scheduleAllocations = sqliteTable(
   'schedule_allocations',
   {
     id: text('id').primaryKey(),
-    planVersionId: text('plan_version_id').references(() => planVersions.id, {
-      onDelete: 'set null',
-    }),
+    // Phase 1.2e：plan version 元数据迁入 proposals（operation=schedule.plan），此列仅保留分组标识。
+    planVersionId: text('plan_version_id'),
     taskId: text('task_id')
       .notNull()
       .references(() => tasks.id, { onDelete: 'cascade' }),
