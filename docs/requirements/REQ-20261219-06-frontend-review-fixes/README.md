@@ -70,7 +70,7 @@ Phase 2 视觉纠偏提交（`0817665`）完成后复核发现 5 个非阻断问
 
 ### 7. 实施记录与验证
 
-- **实现提交**：`fix(phase2): resolve frontend review findings`（提交号 `§COMMIT§`，本行由后续文档提交回填）。
+- **实现提交**：`f2cb018` `fix(phase2): resolve frontend review findings`。
 - **代码改动**：
   - [Topbar.tsx](../../../apps/web/src/app/Topbar.tsx) 搜索触发器 `aria-label` / 可见文案改为真实搜索范围「任务、目标、记忆、会话与知识库」；
   - [TodayPage.tsx](../../../apps/web/src/pages/TodayPage.tsx) 输入框占位符改为「记下一个闪念或任务，回车保存…」；
