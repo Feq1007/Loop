@@ -5,12 +5,12 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a、1.3b、1.3c、1.3d、1.3e、1.3f、1.3g、1.3h、1.4a、1.4b 已完成；Slice 1.2e/1.3i/1.4c 待开始；Phase 1 尚未完成） |
+| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a、1.3b、1.3c、1.3d、1.3e、1.3f、1.3g、1.3h、1.4a、1.4b、1.5a 已完成；Slice 1.2e/1.3i/1.4c 待开始；Phase 1 尚未完成） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
 | 来源 | 用户指令「开始phase1」；目标来自 [重构总计划 Phase 1](<../../refactor/refactoring_master_plan.md#phase-1--后端领域大收敛与唯一契约落地>) |
-| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)、[Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)、[Slice 1.4b 计划](<plan-slice-1.4b-runtime-hardening.md>)、[Slice 1.3c 计划](<plan-slice-1.3c-idempotency-get-zero-writes.md>)、[Slice 1.3d 计划](<plan-slice-1.3d-goal-schedule-contracts.md>)、[Slice 1.3e 计划](<plan-slice-1.3e-memory-review-contracts.md>)、[Slice 1.3f 计划](<plan-slice-1.3f-proposal-contracts.md>)、[Slice 1.3g 计划](<plan-slice-1.3g-session-parse-contracts.md>)、[Slice 1.3h 计划](<plan-slice-1.3h-runtime-registry-contracts.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
+| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)、[Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)、[Slice 1.4b 计划](<plan-slice-1.4b-runtime-hardening.md>)、[Slice 1.3c 计划](<plan-slice-1.3c-idempotency-get-zero-writes.md>)、[Slice 1.3d 计划](<plan-slice-1.3d-goal-schedule-contracts.md>)、[Slice 1.3e 计划](<plan-slice-1.3e-memory-review-contracts.md>)、[Slice 1.3f 计划](<plan-slice-1.3f-proposal-contracts.md>)、[Slice 1.3g 计划](<plan-slice-1.3g-session-parse-contracts.md>)、[Slice 1.3h 计划](<plan-slice-1.3h-runtime-registry-contracts.md>)、[Slice 1.5a 计划](<plan-slice-1.5a-main-loop-integration.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
 
 ### 1. 需求背景
 
@@ -203,14 +203,21 @@ Slice 1.3h 实测（2026-12-19）：
 - 新测试 `phase1-runtime-registry-contracts.test.ts` 3 个用例：skill/agent/team CRUD、custom tool CRUD、shell_template 403、非法输入 400、runtimeRoot 隔离断言；
 - guardrails：api.ts baseline 9→3；`npm run verify` ALL GREEN，TS Vitest 53/53（16 个文件）、Python 19/19。
 
+Slice 1.5a 实测（2026-12-19）：
+
+- 新增 `phase1-main-loop-integration.test.ts` 1 个端到端用例：闪念捕获 → session 临时空间上传附件 + parse-job（workspaceKind=session_temp）→ 模拟 worker job completed → confirm-idea → promote 到 `05_开发计划` → create goal + link task → schedule propose/commit → time-entry → typed closure（file）→ review/generate + confirm memory + scope 检索 → registerOnly runtime run + CapabilityToken ToolGateway（只读执行、R2 写 Proposal 审批后执行、R3 写 Proposal 拦截拒绝）；
+- 所有涉及的 JSON 响应均经 shared Schema 解析；任务进度在 R2 审批前未改变、审批后更新；
+- 验证：`npm run verify` ALL GREEN，TS Vitest 54/54（17 个文件）、Python 19/19，guardrails 3/3；
+- 说明：Vitest 中对 Python Worker 的异步解析仅模拟 job completed；真实解析器由 Python unittest 覆盖。
+
 Phase 1 其余验收用例（设计冻结，待后续切片实现）：
 
 | 用例 | 内容 | 证据 |
 |---|---|---|
-| TC-P1-10 | 全主闭环集成 | Vitest API/Service 集成测试，覆盖捕获→解析→立项→排期→计时→闭环→复盘→记忆 |
+| TC-P1-10 | 全主闭环集成 | 通过：`phase1-main-loop-integration.test.ts` 覆盖捕获→session 临时空间+解析 job→确认立项→goal/task→排期→计时→分级闭环→确定性复盘→记忆确认与 scope 检索→MCP/ToolGateway；Python Worker 完成由测试模拟（解析器本身由 Python unittest 覆盖） |
 | TC-P1-11 | GET 零写入 | Slice 1.3c 集成测试对比请求前后 SQLite `total_changes()` / domain_events / outbox_events 增量；17 个常用 GET 全部 200 且计数不变 |
 | TC-P1-12 | 响应契约 100% | 所有保留端点响应经 `packages/shared` Zod 校验 |
-| TC-P1-13 | MCP R2/R3 闸门 | 外部 Token 写操作产生 Proposal；批准后原子执行；未批准不写业务表 |
+| TC-P1-13 | MCP R2/R3 闸门 | 通过（R2 执行/R3 拦截）：主闭环测试用 CapabilityToken 只读工具立即执行；`workbench.tasks.update_fields` 产生 R2 Proposal，审批前任务未变、审批后执行；`workbench.dev.merge_main` 产生 R3 Proposal 并被拒绝 |
 | TC-P1-14 | 旧引擎删除 | 1.2a 已删除 workflow-engine、growth-assessment-service 与对应 7 表；1.3b 已删除 loop-api/loop-workbench/explore-flow/fast-lane；1.4a 已删除 graphs/* 与 media_runner |
 
 ### 6. 验收标准
@@ -320,7 +327,12 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
   - config/test-env 增加 RUNTIME_ROOT 隔离；6 处 runtime CRUD `req.body as any` 清除，guardrails 9→3；
   - 新测试 `phase1-runtime-registry-contracts.test.ts` 3 个用例；`npm run verify` ALL GREEN，TS 53/53（16 个文件）、Python 19/19；
   - Slice 1.3h 提交：`refactor(phase1): add runtime registry contracts`。
-- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.3i（runtime runs/orchestrator/internal/MCP 与 plugins/mobile/health/events 等剩余契约、UTC/IANA 日期修复），随后 Slice 1.4c 与 Slice 1.5。
+- **Slice 1.5a 已完成**：
+  - 新增 `phase1-main-loop-integration.test.ts`，使用临时 DB/Vault 覆盖完整主闭环与 MCP/ToolGateway R2/R3 闸门；
+  - 测试中通过 registerOnly runtime run + `issueCapabilityToken` + `/tool-gateway/invoke` 验证只读直通、写 Proposal、批准原子执行与 R3 拦截；
+  - 验证：`npm run verify` 退出码 0，TS 54/54（17 个文件）、Python 19/19；
+  - Slice 1.5a 提交：`test(phase1): add main loop integration test`。
+- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.3i（剩余端点契约与日期修复），随后 Slice 1.4c、最终 Exit Gate 汇总。
 
 ### 8. 风险与未决
 
