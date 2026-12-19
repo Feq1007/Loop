@@ -40,7 +40,7 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
         <Menu size={19} aria-hidden="true" />
       </button>
 
-      <div className="loop-crumb" title={`${routeLabel} · ${subtitle}`}>
+      <div className="loop-crumb" data-tip={`${routeLabel} · ${subtitle}`}>
         <span className="loop-crumb__hue" style={{ background: hue }} aria-hidden="true" />
         <div className="loop-crumb__text">
           <b>{routeLabel}</b>
@@ -64,7 +64,7 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
           type="button"
           className="loop-action loop-action--primary loop-action--quick"
           onClick={() => setQuickCaptureOpen(true)}
-          title="快速记录（Alt+N）"
+          data-tip="快速记录（Alt+N）"
         >
           <Plus size={16} aria-hidden="true" />
           <span className="loop-action__label">快速记录</span>
@@ -73,7 +73,7 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
           type="button"
           className="loop-action loop-action--time"
           onClick={() => setTimeRecordsOpen(true)}
-          title="时间记录"
+          data-tip="时间记录"
         >
           <Clock size={16} aria-hidden="true" />
           <span className="loop-action__label">时间记录</span>
@@ -82,7 +82,7 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
           type="button"
           className="loop-action loop-action--copilot"
           onClick={() => setCopilotOpen(true)}
-          title="副驾驶（Ctrl+J）"
+          data-tip="副驾驶（Ctrl+J）"
         >
           <Sparkles size={16} aria-hidden="true" />
           <span className="loop-action__label">副驾驶</span>
@@ -98,7 +98,7 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
           className="loop-icon-btn loop-theme-toggle"
           onClick={cycleTheme}
           aria-label={theme === 'light' ? '切换到夜间工作室' : '切换到纸感浅色'}
-          title={theme === 'light' ? '切换到夜间工作室' : '切换到纸感浅色'}
+          data-tip={theme === 'light' ? '切换到夜间工作室' : '切换到纸感浅色'}
         >
           {theme === 'light' ? (
             <Sun size={17} aria-hidden="true" />

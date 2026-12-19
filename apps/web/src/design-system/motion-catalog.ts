@@ -268,7 +268,7 @@ export const MOTION_CATALOG: readonly MotionCatalogEntry[] = [
     group: '查看任务',
     summary: '1.4s 柔和流光，保持真实卡片几何占位不抖动',
     tokens: ['--d-skeleton'],
-    keyframes: ['loop-shimmer', 'shimmer', 'blink', 'loop-step-blink'],
+    keyframes: ['shimmer', 'blink', 'loop-step-blink'],
   },
   {
     id: 'dialog',
@@ -317,7 +317,6 @@ export const MOTION_CATALOG: readonly MotionCatalogEntry[] = [
     summary: '闪念横向巡游 · 悬停暂停 · 可忽略 / 可点开 · 首页顶部',
     tokens: ['--d-4'],
     keyframes: [
-      'loop-dm-glide',
       'dm-glide',
       'lab-dm-glide',
       'loop-twinkle',
@@ -354,7 +353,7 @@ export const MOTION_CATALOG: readonly MotionCatalogEntry[] = [
     group: '时间记录',
     summary: '按任务时长分段，依次 scaleX 展开 · 打开时间记录时播放',
     tokens: ['--d-3', '--d-5'],
-    keyframes: ['loop-time-strip-grow', 'time-strip-grow', 'time-live-pulse', 'tk-sweep'],
+    keyframes: ['time-strip-grow', 'time-live-pulse', 'tk-sweep'],
   },
   {
     id: 'time-field',

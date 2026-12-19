@@ -651,7 +651,7 @@ export function GoalsPage() {
                   type="button"
                   className={`health-pill ${overdueActions.length > 0 ? 'warn' : ''}`}
                   onClick={() => setHealthOpen((value) => !value)}
-                  title="查看真实规划体检"
+                  data-tip="查看真实规划体检"
                 >
                   <Sparkles size={13} aria-hidden="true" className="ic" />
                   <span>

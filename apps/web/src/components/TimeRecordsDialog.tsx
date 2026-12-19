@@ -120,14 +120,14 @@ export function TimeRecordsDialog({ open, onClose }: TimeRecordsDialogProps) {
             今日
           </button>
         </div>
-        <div className="loop-time-strip" role="img" aria-label="今日时间构成">
+        <div className="time-strip" role="img" aria-label="今日时间构成">
           {composition.length === 0 ? (
-            <span className="loop-time-strip__empty">尚无时间事实</span>
+            <span className="time-strip-empty">尚无时间事实</span>
           ) : (
             composition.map((part, index) => (
               <span
                 key={part.key}
-                className="loop-time-strip__seg"
+                className="time-strip-seg"
                 style={
                   {
                     '--hue': part.hue,
@@ -136,7 +136,7 @@ export function TimeRecordsDialog({ open, onClose }: TimeRecordsDialogProps) {
                     flexBasis: 0,
                   } as CSSProperties
                 }
-                title={`${part.title} · ${formatDuration(part.seconds)}`}
+                data-tip={`${part.title} · ${formatDuration(part.seconds)}`}
               />
             ))
           )}

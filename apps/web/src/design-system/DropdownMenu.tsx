@@ -194,7 +194,7 @@ export function DropdownMenu({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         aria-label={triggerLabel ?? label}
-        title={triggerLabel ?? label}
+        data-tip={triggerLabel ?? label}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown') {

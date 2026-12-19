@@ -63,15 +63,6 @@
   }
 }
 
-@keyframes loop-shimmer {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100%);
-  }
-}
-
 @keyframes loop-ripple {
   from {
     opacity: 0.28;
@@ -151,23 +142,6 @@
 @keyframes loop-step-blink {
   50% {
     opacity: 0.35;
-  }
-}
-
-@keyframes loop-dm-glide {
-  0% {
-    opacity: 0;
-    transform: translate3d(calc(100vw - var(--sidebar-w) + 20px), 0, 0);
-  }
-  10% {
-    opacity: 1;
-  }
-  88% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(-125%, 0, 0);
   }
 }
 

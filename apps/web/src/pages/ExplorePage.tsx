@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -864,6 +865,23 @@ export function ExplorePage() {
       ? 'warn'
       : '';
 
+  // 与动效图谱 #14「标签切换」一致：滑动 .tab-ink 指示条（宽度 + translateX 对齐当前 tab）。
+  const canvasTabsRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const host = canvasTabsRef.current;
+    if (!host) return;
+    const syncInk = () => {
+      const ink = host.querySelector<HTMLElement>('.tab-ink');
+      const active = host.querySelector<HTMLElement>('.tab.is-active');
+      if (!ink || !active || active.offsetWidth === 0) return;
+      ink.style.width = `${active.offsetWidth}px`;
+      ink.style.transform = `translateX(${active.offsetLeft}px)`;
+    };
+    syncInk();
+    window.addEventListener('resize', syncInk);
+    return () => window.removeEventListener('resize', syncInk);
+  }, [canvasTab, canvasCollapsed]);
+
   return (
     <section className="page" data-page="explore">
       <div
@@ -879,7 +897,7 @@ export function ExplorePage() {
                 type="button"
                 className="btn-icon sm"
                 aria-label="新建课题"
-                title="新建课题"
+                data-tip="新建课题"
                 onClick={() => void createTopic()}
                 disabled={creating}
               >
@@ -889,7 +907,7 @@ export function ExplorePage() {
                 type="button"
                 className="btn-icon sm"
                 aria-label="收起历史栏"
-                title="收起历史栏"
+                data-tip="收起历史栏"
                 onClick={() => setRailCollapsed(true)}
               >
                 <ChevronLeft size={15} aria-hidden="true" />
@@ -955,7 +973,7 @@ export function ExplorePage() {
                   type="button"
                   className="btn-icon sm rail-expand-btn"
                   aria-label="展开课题栏"
-                  title="展开课题栏"
+                  data-tip="展开课题栏"
                   onClick={() => setRailCollapsed(false)}
                 >
                   <ChevronRight size={15} aria-hidden="true" />
@@ -977,7 +995,7 @@ export function ExplorePage() {
                   type="button"
                   className="btn-icon sm canvas-expand-btn"
                   aria-label="展开右侧课题画布"
-                  title="展开右侧课题画布"
+                  data-tip="展开右侧课题画布"
                   onClick={() => setCanvasCollapsed(false)}
                 >
                   <ChevronLeft size={15} aria-hidden="true" />
@@ -1068,7 +1086,7 @@ export function ExplorePage() {
           ) : null}
 
           <div className="chat-mm-bar">
-            <label className={`mm-chip ${uploading ? 'is-disabled' : ''}`} title="上传截图 / 文档 / 视频 / 音频">
+            <label className={`mm-chip ${uploading ? 'is-disabled' : ''}`} data-tip="上传截图 / 文档 / 视频 / 音频">
               {uploading ? (
                 <Loader2 size={13} aria-hidden="true" />
               ) : (
@@ -1125,8 +1143,9 @@ export function ExplorePage() {
 
         <aside className="design-canvas">
           <div className="canvas-top">
-            <div className="tabs canvas-tabs">
+            <div className="tabs canvas-tabs" ref={canvasTabsRef}>
               <div className="tab-list" role="tablist" aria-label="课题画布">
+                <span className="tab-ink" aria-hidden="true" />
                 <button
                   type="button"
                   role="tab"
@@ -1158,7 +1177,7 @@ export function ExplorePage() {
                   type="button"
                   className="btn-icon sm canvas-collapse-btn"
                   aria-label="收起右侧画布"
-                  title="收起右侧画布"
+                  data-tip="收起右侧画布"
                   onClick={() => setCanvasCollapsed(true)}
                 >
                   <ChevronRight size={15} aria-hidden="true" />

@@ -53,7 +53,7 @@ function NavItem({ route, count, dot, warn, onNavigate }: NavItemProps) {
         navigateHub(route);
         onNavigate();
       }}
-      title={meta.label}
+      data-tip={meta.label}
     >
       {meta.index ? <span className="loop-nav__index">{meta.index}</span> : null}
       <Icon size={17} aria-hidden="true" className="loop-nav__icon" />
@@ -88,7 +88,7 @@ function SidebarCycle() {
   return (
     <div
       className="loop-side-cycle"
-      title="按本周任务完成率计算，数据来自本地 Core"
+      data-tip="按本周任务完成率计算，数据来自本地 Core"
       aria-label={`本周闭环 ${rate}%`}
     >
       <div className="loop-side-cycle__head">
@@ -146,7 +146,7 @@ function Brand({ onNavigate }: { onNavigate: () => void }) {
             strokeLinecap="round"
           />
         </svg>
-        <span className="loop-brand__live" title={statusTitle} data-online={health?.ok ? 'true' : 'false'} />
+        <span className="loop-brand__live" data-tip={statusTitle} data-online={health?.ok ? 'true' : 'false'} />
       </span>
       <span className="loop-brand__text">
         <strong>Loop</strong>
@@ -250,7 +250,7 @@ export function Sidebar({ onNavigate, inert = false }: SidebarProps) {
                   key={plugin.id}
                   type="button"
                   className="loop-nav__item"
-                  title={plugin.description ?? plugin.name}
+                  data-tip={plugin.description ?? plugin.name}
                   onClick={() => {
                     navigateSpace(plugin.id);
                     onNavigate();

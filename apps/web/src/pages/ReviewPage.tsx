@@ -328,7 +328,7 @@ export function ReviewPage() {
                       <i
                         key={day.key}
                         className={`hm-cell hm-lv${day.level}`}
-                        title={`${day.key} · ${Math.round(day.minutes)} 分钟`}
+                        data-tip={`${day.key} · ${Math.round(day.minutes)} 分钟`}
                       />
                     ))
                   )}

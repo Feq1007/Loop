@@ -222,40 +222,107 @@ function deriveOrbitState(
   return { index: 0, route: 'explore', label: '探索与设计', detail: '从闪念开始' };
 }
 
+const DM_BATCH = 8;
+const DM_DUR = 36;
+const DM_SWITCH = 18;
+const DM_LANES = 2;
+
 function FlashDanmaku({
   ideas,
   onOpen,
+  onDismiss,
 }: {
   ideas: Task[];
   onOpen: (idea: Task) => void;
+  onDismiss: (idea: Task) => void;
 }) {
+  const [page, setPage] = useState(0);
+  const previousCount = useRef(ideas.length);
+  const pageCount = Math.max(Math.ceil(ideas.length / DM_BATCH), 1);
+  const safePage = Math.min(page, pageCount - 1);
+
+  // 与 demo 的 renderDanmaku 对齐：每批 8 条、18s 轮换；新闪念到达时切到它所在的批次。
+  useEffect(() => {
+    if (ideas.length > previousCount.current) {
+      setPage(Math.floor((ideas.length - 1) / DM_BATCH));
+    } else if (ideas.length < previousCount.current) {
+      setPage((current) => Math.min(current, Math.max(Math.ceil(ideas.length / DM_BATCH) - 1, 0)));
+    }
+    previousCount.current = ideas.length;
+  }, [ideas.length]);
+
+  useEffect(() => {
+    if (pageCount <= 1) return;
+    const timer = window.setTimeout(() => {
+      setPage((current) => (current + 1) % pageCount);
+    }, DM_SWITCH * 1000);
+    return () => window.clearTimeout(timer);
+  }, [pageCount, page, safePage]);
+
   if (ideas.length === 0) return null;
+
+  const batch = ideas.slice(safePage * DM_BATCH, (safePage + 1) * DM_BATCH);
+  const perLane = Math.max(Math.ceil(batch.length / DM_LANES), 1);
 
   return (
     <Portal>
-      <div className="loop-danmaku-layer" aria-label="闪念流星弹幕">
-        {ideas.map((idea, index) => (
-          <button
-            key={idea.id}
-            type="button"
-            className="loop-dm-comet"
-            style={
-              {
-                '--lane-top': `${(index % 2) * 34}px`,
-                '--dm-dur': `${20 + index * 3}s`,
-                '--dm-delay': `${index * 4}s`,
-                '--hue': LOOP_HUES[index % LOOP_HUES.length],
-              } as CSSProperties
-            }
-            title={idea.title}
-            onClick={() => onOpen(idea)}
-          >
-            <span className="loop-dm-dot" aria-hidden="true" />
-            <span className="loop-dm-tag">闪念</span>
-            <span className="loop-dm-text">{idea.title}</span>
-            <span className="loop-dm-cta">去澄清</span>
-          </button>
-        ))}
+      <div className="danmaku-layer" aria-label="闪念流星弹幕">
+        {batch.map((idea, index) => {
+          const lane = index % DM_LANES;
+          const laneIndex = Math.floor(index / DM_LANES);
+          const phase = (laneIndex + (lane ? 0.5 : 0)) / perLane;
+          const delaySec = -(phase * DM_DUR + 0.6);
+          const hue = LOOP_HUES[(safePage * DM_BATCH + index) % LOOP_HUES.length];
+          const tags = idea.tagsJson.length > 0 ? idea.tagsJson : ['闪念'];
+          const style = {
+            '--lane-top': `${4 + lane * 34}px`,
+            '--dm-dur': `${DM_DUR}s`,
+            '--dm-delay': `${delaySec.toFixed(1)}s`,
+            '--hue': hue,
+          } as CSSProperties;
+          return (
+            <div
+              key={idea.id}
+              className="dm-comet"
+              role="button"
+              tabIndex={0}
+              style={style}
+              onClick={() => onOpen(idea)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onOpen(idea);
+                }
+              }}
+            >
+              <span className="dm-dot" aria-hidden="true" />
+              <span className="dm-tags">
+                {tags.map((tag, tagIndex) => (
+                  <span
+                    key={`${tag}-${tagIndex}`}
+                    className="tag-chip dm-tag-chip"
+                    style={{ '--hue': hue, '--i': tagIndex } as CSSProperties}
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </span>
+              <span className="dm-text">{idea.title}</span>
+              <span className="dm-cta">去探索 →</span>
+              <button
+                type="button"
+                className="dm-close"
+                aria-label={`忽略此闪念：${idea.title}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onDismiss(idea);
+                }}
+              >
+                ×
+              </button>
+            </div>
+          );
+        })}
       </div>
     </Portal>
   );
@@ -369,7 +436,7 @@ function Orbit({
                   } as CSSProperties
                 }
                 aria-label={`${meta.index} ${meta.label}`}
-                title={`${meta.index} ${meta.label}${isNow ? ` · ${state.detail}` : ''}`}
+                data-tip={`${meta.index} ${meta.label}${isNow ? ` · ${state.detail}` : ''}`}
                 onClick={() => onNavigate(route)}
               >
                 <Icon size={20} aria-hidden="true" />
@@ -751,7 +818,7 @@ export function TodayPage() {
   const failedReads = tasksQuery.isError || timeQuery.isError || calendarQuery.isError;
   const tasksError = tasksQuery.isError ? readErrorMessage(tasksQuery.error) : null;
   const ideas = useMemo(
-    () => tasks.filter((task) => task.status === 'inbox').slice(0, 4),
+    () => tasks.filter((task) => task.status === 'inbox'),
     [tasks]
   );
   const showDanmaku =
@@ -929,6 +996,41 @@ export function TodayPage() {
     }
   };
 
+  const dismissIdea = async (idea: Task) => {
+    try {
+      await api.updateTask(idea.id, { status: 'canceled' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+        queryClient.invalidateQueries({ queryKey: ['global-search'] }),
+      ]);
+      pushToast({
+        title: '已收起闪念',
+        body: `「${
+          idea.title.length > 18 ? `${idea.title.slice(0, 18)}…` : idea.title
+        }」已从弹幕收起。`,
+        tone: 'info',
+        actionLabel: '撤销',
+        durationMs: 6500,
+        onAction: () => {
+          void (async () => {
+            try {
+              await api.updateTask(idea.id, { status: 'inbox' });
+              await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+                queryClient.invalidateQueries({ queryKey: ['global-search'] }),
+              ]);
+              pushToast({ title: '已恢复闪念', body: idea.title, tone: 'ok' });
+            } catch (error) {
+              pushToast({ title: '恢复闪念失败', body: readErrorMessage(error), tone: 'err' });
+            }
+          })();
+        },
+      });
+    } catch (error) {
+      pushToast({ title: '收起闪念失败', body: readErrorMessage(error), tone: 'err' });
+    }
+  };
+
   const studioPlugins = plugins
     .filter((plugin) => plugin.id === 'dev-studio' || plugin.id === 'video-studio')
     .slice(0, 2);
@@ -939,6 +1041,7 @@ export function TodayPage() {
         <FlashDanmaku
           ideas={ideas}
           onOpen={() => navigateHub('explore')}
+          onDismiss={dismissIdea}
         />
       ) : null}
 
@@ -993,7 +1096,7 @@ export function TodayPage() {
                 type="submit"
                 className="loop-composer__send"
                 aria-label="记下这个闪念"
-                title="记下这个闪念（会进入 01 探索与设计）"
+                data-tip="记下这个闪念（会进入 01 探索与设计）"
                 disabled={!composer.trim() || submitting}
               >
                 <ArrowUp size={20} aria-hidden="true" />
@@ -1229,7 +1332,7 @@ export function TodayPage() {
                         if (timerTaskId === task.id) void stopTimer(true);
                         else void startTimer(task);
                       }}
-                      title={timerTaskId ? '已有正在进行的专注计时' : '开始专注计时'}
+                      data-tip={timerTaskId ? '已有正在进行的专注计时' : '开始专注计时'}
                     >
                       {timerTaskId === task.id ? '停止并记录' : '开始专注'}
                     </button>
