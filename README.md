@@ -9,7 +9,7 @@
 - 主线分支：`refactor/v3.5-unified`
 - 重构前快照：`backup/pre-phase0-20261218`（只读回溯）
 - 当前里程碑：`Phase 1`（后端领域大收敛与唯一契约落地）与 `Phase 2`（Loop 设计系统工程化与 React 底座重铸）均已完成；Phase 2 已交付 React 19 + Vite Web SPA、Loop 设计系统、Hub & Spoke AppShell、全局搜索与同源 Core 托管；Phase 2 后用户验收指出的最新 Loop 设计偏差已由 [REQ-20261219-05](<docs/requirements/REQ-20261219-05-loop-latest-design-fidelity/README.md>) 纠偏，外壳与默认「今日」页按 12 月 18 日最新 demo 重做并接入真实 API；重构长期目标见 [重构总计划](<docs/refactor/refactoring_master_plan.md>)，第一阶段执行规格见 [Phase 0 执行规格](<docs/refactor/phase0_spec.md>)
-- 当前阶段：`Phase 2` 与最新设计基线纠偏已完成；正式 `Phase 3`（个人主控台 6 大核心闭环全真接入）尚未整体展开，纠偏中已前置交付真实数据「今日」页；后续按总计划从 01 探索与设计开始逐页推进。旧 Phase 2 需求见 [REQ-20261219-04](<docs/requirements/REQ-20261219-04-phase2-react-shell/README.md>) / [Phase 2 Exit Gate](<docs/requirements/REQ-20261219-04-phase2-react-shell/phase2-exit-gate.md>)，最新视觉证据见 [REQ-20261219-05](<docs/requirements/REQ-20261219-05-loop-latest-design-fidelity/README.md>)
+- 当前阶段：`Phase 0`–`Phase 3` 已按 [重构总计划](<docs/refactor/refactoring_master_plan.md>) 完成。Phase 3（个人主控台 6 大核心闭环全真接入）见 [REQ-20261219-07](<docs/requirements/REQ-20261219-07-phase3-hub-closed-loops/README.md>)：六个 Hub 页面接入真实 API、会话消息支持 SSE 流式、全局快收集 `Alt+N`、专注计时与 Proposal 审批可用；Phase 2 与最新视觉基线证据见 [REQ-20261219-04](<docs/requirements/REQ-20261219-04-phase2-react-shell/README.md>) / [REQ-20261219-05](<docs/requirements/REQ-20261219-05-loop-latest-design-fidelity/README.md>)。下一步为 Phase 4（Spoke 流程插件体系与垂直工坊落地）。
 - 现行技术底座：TypeScript Core（Fastify + Drizzle + SQLite WAL）+ Python AI Worker（FastAPI + LangGraph）+ React 19 Web SPA（Vite + TanStack Query + Zustand，Phase 2 与最新设计纠偏均已完成）
 
 > 设计规范与需求规则的唯一入口见文末「文档」；禁止从 `docs/archive/` 或 `legacy/` 读取旧实现作为现行依据。
@@ -99,7 +99,7 @@ npm run verify
 
 - 安全负向测试：`apps/server/tests/phase0-security-and-boot.test.ts`、`apps/ai-worker/tests/test_phase0_security.py`
 - 测试**禁止**读写 `data/workbench.db` 或污染 `vault_sandbox/`
-- Phase 1/2 已补齐共享契约、Core 领域/迁移/主闭环测试与 Web Vitest；Phase 2 历史证据见 [Phase 2 Exit Gate](<docs/requirements/REQ-20261219-04-phase2-react-shell/phase2-exit-gate.md>)，最新 Loop 设计基线的排查、纠偏范围、截图与性能证据见 [REQ-20261219-05](<docs/requirements/REQ-20261219-05-loop-latest-design-fidelity/README.md>)。
+- Phase 1/2/3 已补齐共享契约、Core 领域/迁移/主闭环测试与 Web Vitest；Phase 2 历史证据见 [Phase 2 Exit Gate](<docs/requirements/REQ-20261219-04-phase2-react-shell/phase2-exit-gate.md>)，最新 Loop 设计基线的排查、纠偏范围、截图与性能证据见 [REQ-20261219-05](<docs/requirements/REQ-20261219-05-loop-latest-design-fidelity/README.md>)，Phase 3 的六页截图、流式对话与门禁结果见 [REQ-20261219-07](<docs/requirements/REQ-20261219-07-phase3-hub-closed-loops/README.md>)。
 
 ## 文档
 
