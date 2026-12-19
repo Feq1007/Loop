@@ -46,6 +46,10 @@ import {
   LinkTaskToGoalInputSchema,
   LinkTaskToGoalResponseSchema,
   MemoryListResponseSchema,
+  McpResourceResponseSchema,
+  McpRpcResponseSchema,
+  McpToolEndpointResponseSchema,
+  McpToolsResponseSchema,
   MemoryResponseSchema,
   OrchestratorEventsResponseSchema,
   OrchestratorRunTreeResponseSchema,
@@ -93,6 +97,8 @@ import {
   SteerRunResponseSchema,
   TokenVerifyInputSchema,
   TokenVerifyResponseSchema,
+  ToolGatewayInvokeInputSchema,
+  ToolGatewayResponseSchema,
   ScheduleCommitResponseSchema,
   ScheduleProposalResponseSchema,
   SessionAttachmentResponseSchema,
@@ -1544,11 +1550,7 @@ export async function registerRoutes(app: FastifyInstance) {
 
   // Agent OS v2.0 统一 Tool Gateway（强制 CapabilityToken 鉴权 + R2/R3 写入自动拦截转 Proposal）
   app.post('/api/v1/tool-gateway/invoke', async (req, reply) => {
-    const body = (req.body || {}) as {
-      token?: string;
-      toolName?: string;
-      args?: Record<string, unknown>;
-    };
+    const body = ToolGatewayInvokeInputSchema.parse(req.body ?? {});
     const headerToken = String(req.headers['x-capability-token'] || '');
     const token = headerToken || body.token || '';
     if (!token) {
@@ -1562,7 +1564,7 @@ export async function registerRoutes(app: FastifyInstance) {
       toolName: body.toolName,
       args: body.args || {},
     });
-    return reply.code(res.httpStatus).send(res);
+    return reply.code(res.httpStatus).send(ToolGatewayResponseSchema.parse(res));
   });
 
   // ==========================================
@@ -1625,13 +1627,13 @@ export async function registerRoutes(app: FastifyInstance) {
   // --- Workbench MCP Server（必须携带内部密钥或合法 CapabilityToken） ---
   app.get('/mcp/tools', async (req, reply) => {
     if (!resolveMcpAuth(req.headers)) return reply.code(401).send({ error: 'UNAUTHORIZED' });
-    return { tools: listMcpTools() };
+    return McpToolsResponseSchema.parse({ tools: listMcpTools() });
   });
 
   app.get('/mcp/resources', async (req, reply) => {
     if (!resolveMcpAuth(req.headers)) return reply.code(401).send({ error: 'UNAUTHORIZED' });
     const { uri } = req.query as { uri: string };
-    return { ok: true, uri, data: readMcpResource(uri) };
+    return McpResourceResponseSchema.parse({ ok: true, uri, data: readMcpResource(uri) });
   });
 
   app.post('/mcp/tools/:name', async (req, reply) => {
@@ -1647,13 +1649,15 @@ export async function registerRoutes(app: FastifyInstance) {
         toolName: name,
         args: (req.body || {}) as Record<string, unknown>,
       });
-      return reply.code(res.httpStatus).send(res);
+      return reply.code(res.httpStatus).send(McpToolEndpointResponseSchema.parse(res));
     }
     try {
       const out = await invokeMcpTool(name, (req.body || {}) as Record<string, unknown>);
-      return out;
+      return McpToolEndpointResponseSchema.parse(out);
     } catch (err) {
-      return reply.code(400).send({ ok: false, error: (err as Error).message });
+      return reply.code(400).send(
+        McpToolEndpointResponseSchema.parse({ ok: false, error: (err as Error).message })
+      );
     }
   });
 
@@ -1667,9 +1671,13 @@ export async function registerRoutes(app: FastifyInstance) {
       });
     }
     const rpc = req.body as { id?: string | number; method: string; params?: any };
+    const rpcOk = (id: string | number | undefined, result: unknown) =>
+      McpRpcResponseSchema.parse({ jsonrpc: '2.0', id, result });
+    const rpcErr = (id: string | number | undefined, code: number, message: string) =>
+      McpRpcResponseSchema.parse({ jsonrpc: '2.0', id, error: { code, message } });
     try {
       if (rpc.method === 'tools/list') {
-        return { jsonrpc: '2.0', id: rpc.id, result: { tools: listMcpTools() } };
+        return rpcOk(rpc.id, { tools: listMcpTools() });
       }
       if (rpc.method === 'tools/call') {
         if (auth.kind === 'capability') {
@@ -1679,36 +1687,22 @@ export async function registerRoutes(app: FastifyInstance) {
             args: rpc.params.arguments || {},
           });
           if (!out.ok) {
-            return {
-              jsonrpc: '2.0',
-              id: rpc.id,
-              error: { code: out.httpStatus, message: out.error },
-            };
+            return rpcErr(rpc.id, out.httpStatus, out.error);
           }
-          return {
-            jsonrpc: '2.0',
-            id: rpc.id,
-            result: { content: [{ type: 'text', text: JSON.stringify(out) }] },
-          };
+          return rpcOk(rpc.id, { content: [{ type: 'text', text: JSON.stringify(out) }] });
         }
         const res = await invokeMcpTool(rpc.params.name, rpc.params.arguments || {});
-        return {
-          jsonrpc: '2.0',
-          id: rpc.id,
-          result: { content: [{ type: 'text', text: JSON.stringify(res.data) }] },
-        };
+        return rpcOk(rpc.id, { content: [{ type: 'text', text: JSON.stringify(res.data) }] });
       }
       if (rpc.method === 'resources/read') {
         const data = readMcpResource(rpc.params.uri);
-        return {
-          jsonrpc: '2.0',
-          id: rpc.id,
-          result: { contents: [{ uri: rpc.params.uri, text: JSON.stringify(data) }] },
-        };
+        return rpcOk(rpc.id, {
+          contents: [{ uri: rpc.params.uri, text: JSON.stringify(data) }],
+        });
       }
-      return { jsonrpc: '2.0', id: rpc.id, error: { code: -32601, message: `Unknown method: ${rpc.method}` } };
+      return rpcErr(rpc.id, -32601, `Unknown method: ${rpc.method}`);
     } catch (err) {
-      return { jsonrpc: '2.0', id: rpc.id, error: { code: -32000, message: (err as Error).message } };
+      return rpcErr(rpc.id, -32000, (err as Error).message);
     }
   });
 

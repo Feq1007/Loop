@@ -15,4 +15,5 @@ export * from './contracts/runs.js';
 export * from './contracts/orchestrator.js';
 export * from './contracts/approvals.js';
 export * from './contracts/system.js';
+export * from './contracts/mcp.js';
 export * from './plugin-manifest.js';
