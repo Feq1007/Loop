@@ -261,6 +261,11 @@ export function Sidebar({ onNavigate, inert = false }: SidebarProps) {
                 </button>
               ))
             )}
+            <div className="loop-nav__label">
+              <span>设计系统</span>
+              <span className="loop-nav__label-line" aria-hidden="true" />
+            </div>
+            <NavItem route="motion" onNavigate={onNavigate} />
           </nav>
           <SidebarCycle />
         </>

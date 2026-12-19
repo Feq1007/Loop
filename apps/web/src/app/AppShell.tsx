@@ -29,6 +29,7 @@ import { ExplorePage } from '../pages/ExplorePage';
 import { ExecutePage } from '../pages/ExecutePage';
 import { GoalsPage } from '../pages/GoalsPage';
 import { MemoryPage } from '../pages/MemoryPage';
+import { MotionAtlasPage } from '../pages/MotionAtlasPage';
 import { ReviewPage } from '../pages/ReviewPage';
 import { SchedulePage } from '../pages/SchedulePage';
 import { TodayPage } from '../pages/TodayPage';
@@ -41,7 +42,15 @@ import '../pages/shell-pages.css';
 const DIALOG_SELECTOR =
   '[role="dialog"], .loop-copilot, .loop-menu, .loop-toast-region, .loop-dialog-overlay';
 
-const FULL_PAGE_ROUTES = new Set(['explore', 'goals', 'schedule', 'execute', 'review', 'memory']);
+const FULL_PAGE_ROUTES = new Set([
+  'explore',
+  'goals',
+  'schedule',
+  'execute',
+  'review',
+  'memory',
+  'motion',
+]);
 
 function renderPage(location: AppLocation) {
   if (location.kind !== 'hub') {
@@ -62,6 +71,8 @@ function renderPage(location: AppLocation) {
       return <ReviewPage />;
     case 'memory':
       return <MemoryPage />;
+    case 'motion':
+      return <MotionAtlasPage />;
     case 'system':
       return <SystemStatusPage />;
     default:

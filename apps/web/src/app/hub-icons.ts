@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Brain, CalendarDays, Compass, Home, Target, Timer } from 'lucide-react';
+import { Activity, BarChart3, Brain, CalendarDays, Compass, Home, Sparkles, Target, Timer } from 'lucide-react';
 import type { HubRoute } from './routes';
 
 export const HUB_ROUTE_ICONS = {
@@ -10,4 +10,5 @@ export const HUB_ROUTE_ICONS = {
   review: BarChart3,
   memory: Brain,
   system: Activity,
+  motion: Sparkles,
 } satisfies Record<HubRoute, unknown>;

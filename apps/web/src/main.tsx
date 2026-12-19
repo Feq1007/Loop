@@ -18,6 +18,11 @@ import './pages/hub-pages.css';
 import './pages/hub-intent.css';
 import './pages/hub-responsive.css';
 import './pages/hub-extra.css';
+// 动效图谱演示所需的 demo 样式（AI 建议 / 时间记录 / 时间字段 / 图标库，已清洗硬编码色值）。
+import './pages/hub-ai-deck.css';
+import './pages/hub-time-records.css';
+import './pages/hub-time-fields.css';
+import './pages/hub-icons.css';
 import { applyAppearance, initialMotion, initialTheme } from './design-system';
 import { App } from './App';
 

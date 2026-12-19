@@ -1,0 +1,125 @@
+/* Phase 3 动效图谱：demo 未提供的少量演示辅助样式（只使用 tokens，不新增 @keyframes） */
+.motion-atlas-glow {
+  display: grid;
+  width: 100%;
+  min-height: 120px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background:
+    radial-gradient(
+      120px circle at var(--mx, 50%) var(--my, 50%),
+      color-mix(in srgb, var(--c-explore) 26%, transparent),
+      transparent 72%
+    ),
+    var(--surface-2);
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  transition: background var(--d-2) var(--ease-out);
+}
+
+.motion-atlas-tip-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.motion-atlas-tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 6;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 11px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.motion-atlas-drawer-demo {
+  position: relative;
+  width: 100%;
+  min-height: 48px;
+  overflow: hidden;
+}
+
+.motion-atlas-drawer-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.motion-atlas-drawer {
+  display: flex;
+  width: 68%;
+  height: 100%;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--s-4);
+  border-left: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+  transform: translateX(100%);
+  transition: transform var(--d-3) var(--ease-out);
+  pointer-events: auto;
+}
+
+.motion-atlas-drawer.is-open {
+  transform: none;
+}
+
+.motion-atlas-shared {
+  display: flex;
+  width: 100%;
+  min-height: 120px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: var(--s-5);
+  border: 1px solid color-mix(in srgb, var(--c-explore) 35%, var(--line));
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--c-explore) 8%, var(--surface));
+  animation: loop-pop-in var(--d-3) var(--ease-spring) both;
+}
+
+.motion-atlas-shared b {
+  font-family: var(--font-display);
+  font-size: var(--t-lg);
+}
+
+.motion-atlas-shared small {
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+
+.motion-atlas-atlas-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 0 0 var(--s-4);
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+}
+
+.motion-atlas-check {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+}
+
+.motion-atlas-check > span {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}

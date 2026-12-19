@@ -7,6 +7,7 @@ export const HUB_ROUTES = [
   'review',
   'memory',
   'system',
+  'motion',
 ] as const;
 
 export const HUB_LOOP_ROUTES = [
@@ -89,6 +90,13 @@ export const HUB_ROUTE_META: Record<HubRoute, HubRouteMeta> = {
     pageTitle: '系统状态',
     description: '本地 Core、AI Worker、插件与实时的真实状态。',
     hue: 'var(--ink-3)',
+  },
+  motion: {
+    index: null,
+    label: '动效图谱',
+    pageTitle: '动效图谱',
+    description: '32 种动效 · 每一种都在产品里有真实落点。',
+    hue: 'var(--ink)',
   },
 };
 
