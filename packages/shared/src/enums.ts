@@ -11,6 +11,9 @@ export type ClosureStatus = (typeof CLOSURE_STATUSES)[number];
 export const CLOSURE_TYPES = ['check', 'file', 'link', 'note'] as const;
 export type ClosureType = (typeof CLOSURE_TYPES)[number];
 
+export const TIME_ENTRY_SOURCES = ['timer', 'manual', 'import'] as const;
+export type TimeEntrySource = (typeof TIME_ENTRY_SOURCES)[number];
+
 export function isClosureType(value: unknown): value is ClosureType {
   return typeof value === 'string' && (CLOSURE_TYPES as readonly string[]).includes(value);
 }

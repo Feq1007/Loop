@@ -6,7 +6,7 @@ import { db } from '../db/index.js';
 import { acceptanceCriteria, aiSessions, tasks } from '../db/schema.js';
 import { config, isInsideDir, nowIso, sanitizeFolderPart } from '../config.js';
 import { createPluginRecord } from './plugin-record-service.js';
-import { tagBillFastLane } from './fast-lane-service.js';
+import { tagBillText } from './bill-tagging.js';
 import {
   addAcceptanceEvidence,
   createIdeaTask,
@@ -115,7 +115,7 @@ export function parseAlipayOrWechatCsv(
     const item = (cols[idxItem] || '').replace(/^"|"$/g, '').trim();
     const rawCat = (cols[idxCat] || '').replace(/^"|"$/g, '').trim();
 
-    const tagged = tagBillFastLane({ text: `${merchant} ${item} ${rawCat} ${amount}元` });
+    const tagged = tagBillText({ text: `${merchant} ${item} ${rawCat} ${amount}元` });
     const category =
       rawCat && !['商户消费', '扫二维码付款', '转账', '/', '其他'].includes(rawCat)
         ? rawCat

@@ -10,10 +10,13 @@ import {
   CompleteTaskClosureInputSchema,
   CreateIdeaTaskInputSchema,
   CreateTaskInputSchema,
+  DeleteTaskResponseSchema,
   PromoteIdeaTaskInputSchema,
   PromoteIdeaTaskResponseSchema,
   SaveTaskMarkdownArtifactInputSchema,
   TaskResponseSchema,
+  TypedTaskClosureInputSchema,
+  TypedTaskClosureResponseSchema,
   UpdateTaskInputSchema,
 } from '@workplatform/shared';
 import {
@@ -24,6 +27,8 @@ import {
   addAcceptanceEvidence,
   saveTaskMarkdownArtifact,
   completeTaskClosure,
+  submitTypedTaskClosure,
+  softDeleteTask,
   getTaskDetail,
   listTasks,
 } from '../domain/task-service.js';
@@ -84,7 +89,7 @@ import {
   runDevSandboxTestsAndSubmitMergeGate,
   executeApprovedDevMerge,
 } from '../domain/dev-sandbox-service.js';
-import { classifyCaptureFastLane, tagBillFastLane } from '../domain/fast-lane-service.js';
+import { tagBillText } from '../domain/bill-tagging.js';
 import {
   importWealthBillFile,
   crystallizeIdeaFromSession,
@@ -318,23 +323,6 @@ export async function registerRoutes(app: FastifyInstance) {
     return { data: listPlanVersions(15) };
   });
 
-  // --- M3 快通道 Fast Lane (<2s 无状态分类与账单打标) ---
-  app.post('/api/v1/fast-lane/classify', async (req, reply) => {
-    const body = (req.body || {}) as { text?: string };
-    if (!body.text || !body.text.trim()) {
-      return reply.code(400).send({ error: 'TEXT_REQUIRED' });
-    }
-    return { data: classifyCaptureFastLane({ text: body.text }) };
-  });
-
-  app.post('/api/v1/fast-lane/bill-tag', async (req, reply) => {
-    const body = (req.body || {}) as { text?: string };
-    if (!body.text || !body.text.trim()) {
-      return reply.code(400).send({ error: 'TEXT_REQUIRED' });
-    }
-    return { data: tagBillFastLane({ text: body.text }) };
-  });
-
   // --- M2 主动阻塞哨兵与零幻觉 SQL 行动复盘 ---
   app.get('/api/v1/sentinel/alerts', async () => {
     return { data: evaluateSentinelAlerts() };
@@ -510,7 +498,7 @@ export async function registerRoutes(app: FastifyInstance) {
       rawText?: string;
     };
     try {
-      const tagged = body.rawText ? tagBillFastLane({ text: body.rawText }) : null;
+      const tagged = body.rawText ? tagBillText({ text: body.rawText }) : null;
       const amount = body.amount ?? tagged?.amount;
       if (amount === undefined || amount === null || Number.isNaN(Number(amount)) || Number(amount) <= 0) {
         return reply.code(400).send({ error: 'VALID_AMOUNT_REQUIRED' });
@@ -1055,6 +1043,32 @@ export async function registerRoutes(app: FastifyInstance) {
       idempotencyKey: (req.headers['idempotency-key'] as string) || `cls_${ulid()}`,
     });
     return TaskResponseSchema.parse({ data: task });
+  });
+
+  app.post('/api/v1/tasks/:id/closure-proof', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = TypedTaskClosureInputSchema.parse(req.body ?? {});
+    try {
+      const result = submitTypedTaskClosure({
+        taskId: id,
+        closureType: body.closureType,
+        proofValue: body.proofValue,
+        note: body.note,
+        idempotencyKey: (req.headers['idempotency-key'] as string) || `clp_${ulid()}`,
+      });
+      return TypedTaskClosureResponseSchema.parse({ data: result });
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.delete('/api/v1/tasks/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return DeleteTaskResponseSchema.parse({ data: softDeleteTask(id) });
+    } catch (err) {
+      return reply.code(404).send({ error: (err as Error).message });
+    }
   });
 
   app.get('/api/v1/vault/file', async (req, reply) => {

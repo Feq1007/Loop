@@ -41,7 +41,6 @@ import {
   runDevSandboxTestsAndSubmitMergeGate,
   executeApprovedDevMerge,
 } from '../domain/dev-sandbox-service.js';
-import { classifyCaptureFastLane, tagBillFastLane } from '../domain/fast-lane-service.js';
 
 export type RiskLevel = 'R0' | 'R1' | 'R2' | 'R3';
 
@@ -486,24 +485,6 @@ const TOOLS: McpToolDef[] = [
       idempotencyKey: z.string().min(1),
     }),
     handler: (i) => executeApprovedDevMerge(i),
-  },
-  {
-    name: 'workbench.fast_lane.classify',
-    description: '快通道 (<2s) 无状态结构化意图分类与工时/精力估算',
-    riskLevel: 'R0',
-    schema: z.object({
-      text: z.string().min(1),
-    }),
-    handler: (i) => classifyCaptureFastLane(i),
-  },
-  {
-    name: 'workbench.fast_lane.bill_tag',
-    description: '快通道 (<2s) 账单文本自动分类与金额提取',
-    riskLevel: 'R0',
-    schema: z.object({
-      text: z.string().min(1),
-    }),
-    handler: (i) => tagBillFastLane(i),
   },
 ];
 

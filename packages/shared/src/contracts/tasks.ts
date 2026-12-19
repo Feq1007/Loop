@@ -182,6 +182,39 @@ export const SaveTaskMarkdownArtifactInputSchema = z.object({
   artifactType: z.string().optional(),
 });
 
+export const TypedTaskClosureInputSchema = z.object({
+  closureType: z.enum(CLOSURE_TYPES).default('check'),
+  proofValue: z.string().optional(),
+  note: z.string().optional(),
+});
+
+export const ClosureProofSchema = z
+  .object({
+    type: z.enum(CLOSURE_TYPES),
+    value: z.string(),
+    note: z.string(),
+    time: z.string(),
+  })
+  .strict();
+
+export const TypedTaskClosureResponseSchema = ApiDataSchema(
+  z
+    .object({
+      task: TaskSchema,
+      proof: ClosureProofSchema,
+    })
+    .strict()
+);
+
+export const DeleteTaskResponseSchema = ApiDataSchema(
+  z
+    .object({
+      deleted: z.literal(true),
+      taskId: z.string(),
+    })
+    .strict()
+);
+
 export const TaskResponseSchema = ApiDataSchema(TaskSchema);
 
 export const PromoteIdeaTaskResponseSchema = ApiDataSchema(

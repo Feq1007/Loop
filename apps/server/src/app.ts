@@ -4,7 +4,8 @@ import { ERROR_CODES, WorkPlatformError } from '@workplatform/shared';
 import { config, corsHeadersForOrigin, isOriginAllowed } from './config.js';
 import { initDatabase } from './db/index.js';
 import { registerRoutes } from './routes/api.js';
-import { registerLoopRoutes } from './routes/loop-api.js';
+import { registerAuthRoutes } from './routes/auth.js';
+import { registerTimeEntryRoutes } from './routes/time-entries.js';
 import { discoverPlugins } from './plugins/plugin-host.js';
 import {
   hasValidBearerAuth,
@@ -96,6 +97,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   });
 
   await registerRoutes(app);
-  registerLoopRoutes(app);
+  registerAuthRoutes(app);
+  registerTimeEntryRoutes(app);
   return app;
 }

@@ -8,6 +8,7 @@ import {
   acceptanceCriteria,
   acceptanceEvidence,
   artifacts,
+  scheduleAllocations,
 } from '../db/schema.js';
 import { CATEGORY_MAP, config, isInsideDir, nowIso, sanitizeFolderPart } from '../config.js';
 import { appendDomainEventTx, broadcastSse } from './events.js';
@@ -571,6 +572,120 @@ export function completeTaskClosure(input: {
 
   broadcastSse('task.completed', { task: updated });
   return updated;
+}
+
+export function submitTypedTaskClosure(input: {
+  taskId: string;
+  closureType: ClosureType;
+  proofValue?: string;
+  note?: string;
+  idempotencyKey?: string;
+}) {
+  const task = db.select().from(tasks).where(eq(tasks.id, input.taskId)).get();
+  if (!task) throw new Error(`Task not found: ${input.taskId}`);
+
+  const proofValue =
+    (input.proofValue || '').trim() ||
+    (input.closureType === 'check' ? '直接勾选闭环' : '');
+  if (!proofValue) throw new Error('CLOSURE_PROOF_REQUIRED');
+
+  let criteriaList = db
+    .select()
+    .from(acceptanceCriteria)
+    .where(eq(acceptanceCriteria.taskId, task.id))
+    .all();
+  if (criteriaList.length === 0) {
+    const cid = `crt_${ulid()}`;
+    const ts = nowIso();
+    db.insert(acceptanceCriteria)
+      .values({
+        id: cid,
+        taskId: task.id,
+        criteriaVersion: 1,
+        kind: input.closureType,
+        title: task.goalNote || '达成任务验收标准',
+        required: true,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .run();
+    criteriaList = db
+      .select()
+      .from(acceptanceCriteria)
+      .where(eq(acceptanceCriteria.taskId, task.id))
+      .all();
+  }
+
+  const proofSummary = input.note
+    ? `${proofValue} · 备注：${input.note}`
+    : proofValue;
+
+  addAcceptanceEvidence({
+    taskId: task.id,
+    criteriaId: criteriaList[0].id,
+    evidenceType: input.closureType,
+    evidenceRef: proofValue,
+    summary: proofSummary,
+    source: 'user',
+    idempotencyKey: input.idempotencyKey ? `${input.idempotencyKey}:evidence` : undefined,
+  });
+
+  completeTaskClosure({
+    taskId: task.id,
+    closureSummary: proofSummary,
+    autoAcceptPendingCriteria: true,
+    actorType: 'user',
+    idempotencyKey: input.idempotencyKey ? `${input.idempotencyKey}:closure` : undefined,
+  });
+
+  const current = db.select().from(tasks).where(eq(tasks.id, task.id)).get()!;
+  const prevMeta =
+    current.metaJson && typeof current.metaJson === 'object' && !Array.isArray(current.metaJson)
+      ? current.metaJson
+      : {};
+  const proof = {
+    type: input.closureType,
+    value: proofValue,
+    note: input.note?.trim() || '',
+    time: nowIso(),
+  };
+
+  const updated = db.transaction((tx) => {
+    tx.update(tasks)
+      .set({
+        metaJson: {
+          ...prevMeta,
+          progressPct: 100,
+          closureType: input.closureType,
+          closureProof: proof,
+        },
+        progress: '100%',
+        closureType: input.closureType,
+        version: current.version + 1,
+        updatedAt: nowIso(),
+      })
+      .where(and(eq(tasks.id, task.id), eq(tasks.version, current.version)))
+      .run();
+    return tx.select().from(tasks).where(eq(tasks.id, task.id)).get()!;
+  });
+
+  broadcastSse('task.updated', { task: updated });
+  return { task: updated, proof };
+}
+
+export function softDeleteTask(taskId: string) {
+  const row = db.select().from(tasks).where(eq(tasks.id, taskId)).get();
+  if (!row) throw new Error(`Task not found: ${taskId}`);
+  const ts = nowIso();
+  db.transaction((tx) => {
+    tx.update(tasks)
+      .set({ deletedAt: ts, updatedAt: ts, version: row.version + 1 })
+      .where(eq(tasks.id, taskId))
+      .run();
+    tx.delete(scheduleAllocations).where(eq(scheduleAllocations.taskId, taskId)).run();
+  });
+  broadcastSse('task.deleted', { taskId });
+  return { deleted: true as const, taskId };
 }
 
 export function createCategoryTask(input: {

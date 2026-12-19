@@ -20,10 +20,25 @@ afterAll(async () => {
 });
 
 describe('Phase 1 removed legacy routes', () => {
-  it('no longer exposes workflow or growth endpoints but keeps proposals', async () => {
+  it('no longer exposes legacy loop/fast-lane endpoints but keeps core routes', async () => {
     for (const url of ['/api/v1/workflows', '/api/v1/growth/dimensions']) {
       const res = await app!.inject({ method: 'GET', url });
       expect(res.statusCode).toBe(404);
+    }
+    const legacyGets = ['/api/v1/loop/bootstrap', '/api/v1/explore/suggestions'];
+    for (const url of legacyGets) {
+      const res = await app!.inject({ method: 'GET', url });
+      expect(res.statusCode).toBe(404);
+    }
+    const legacyPosts = ['/api/v1/flashes', '/api/v1/fast-lane/classify'];
+    for (const url of legacyPosts) {
+      const res = await app!.inject({ method: 'POST', url, payload: {} });
+      expect(res.statusCode).toBe(404);
+    }
+
+    for (const url of ['/api/v1/time-entries', '/api/v1/auth/users', '/api/v1/proposals']) {
+      const res = await app!.inject({ method: 'GET', url });
+      expect(res.statusCode).toBe(200);
     }
     const proposals = await app!.inject({ method: 'GET', url: '/api/v1/proposals' });
     expect(proposals.statusCode).toBe(200);

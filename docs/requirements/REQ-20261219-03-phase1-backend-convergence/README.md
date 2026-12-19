@@ -5,12 +5,12 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a 已完成；Slice 1.2e/1.3b 待开始；Phase 1 尚未完成） |
+| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a、1.3b 已完成；Slice 1.2e/1.3c 待开始；Phase 1 尚未完成） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
 | 来源 | 用户指令「开始phase1」；目标来自 [重构总计划 Phase 1](<../../refactor/refactoring_master_plan.md#phase-1--后端领域大收敛与唯一契约落地>) |
-| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
+| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
 
 ### 1. 需求背景
 
@@ -54,7 +54,8 @@ Phase 1 拆为以下切片（逐片 `npm run verify` + commit）：
    - **1.2e（后续）**：确认表集计数口径后，评估删除 goal_stages/milestones/plans/plan_versions（4 张），把核心业务表冻结到约 18 张，并生成后续迁移。
 3. **Slice 1.3 · REST 契约与路由收敛**
    - **1.3a（已完成）**：`packages/shared` 建立 API 契约底座（error/envelope + Task/AcceptanceCriteria/AcceptanceEvidence/Artifact 资源与输入/响应 Schema）；Fastify 接入统一 ZodError/WorkPlatformError handler；Tasks 的 create/update/idea/promote/closure/evidence/artifact 写接口改用共享 Schema 校验并校验响应；详见 [Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)；
-   - **1.3b（后续）**：删除 `loop-api.ts`、`loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`（`workflow-engine.ts` 已在 1.2a 删除），补齐核心 explore/time/review 等路由并扩大 contract 覆盖；
+   - **1.3b（已完成）**：删除 `loop-api.ts`、`loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`；把 `time_entries` 读写与 typed closure 迁入核心（`time-entry-service.ts` + `/api/v1/time-entries`、`/api/v1/tasks/:id/closure-proof`），保留 `DELETE /api/v1/tasks/:id` 与 auth 路由；bill 打标保留在 `bill-tagging.ts` 服务账单导入；fast-lane REST/MCP 工具下线；详见 [Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)；
+   - **1.3c（后续）**：扩大目标端点 shared contract 覆盖、GET 零写入与幂等/日期修复，并补齐 explore/review 等核心路由；
    - 按领域重组路由，统一 Zod 请求校验、响应契约、全局 ErrorHandler、Idempotency-Key、UTC/IANA 日期、FTS5 正确性与 GET 零写入；
    - 删除对应旧页面耦合接口，目标约 50 个端点。
 4. **Slice 1.4 · AI 运行时与异步链路统一**
@@ -124,6 +125,14 @@ Slice 1.3a 实测（2026-12-19）：
 - `app.ts` 注册统一 error handler：ZodError → 400 `VALIDATION_ERROR` + issues 路径/消息；WorkPlatformError → 映射状态；其他保持 `{error: message}`；
 - `npm run verify`：`ALL GREEN`；TS Vitest 31/31（7 个文件）、Python 14/14；api.ts `req.body as any` baseline 仍为 12/12（PATCH 原形式为 `(req.body || {}) as any`，不计入该规则；无新增白名单）。
 
+Slice 1.3b 实测（2026-12-19）：
+
+- 删除 `routes/loop-api.ts`、`services/loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`，移除 app.ts 的 registerLoopRoutes；旧 Loop/bootstrap/flashes/explore/fast-lane 端点均返回 404；
+- 新增核心 `time-entry-service.ts` + `routes/time-entries.ts`：`GET/POST /api/v1/time-entries` 经 shared Schema 校验并更新任务 actualMinutes；新增 `submitTypedTaskClosure` + `POST /api/v1/tasks/:id/closure-proof`、`softDeleteTask` + `DELETE /api/v1/tasks/:id`；auth 四个路由迁移到 `routes/auth.ts`；
+- 新增 `phase1-core-time-closure.test.ts` 5 个用例、更新 legacy-routes 测试；fast-lane 从 REST 与 MCP 工具移除；`bill-tagging.ts` 承接账单导入打标；
+- `npm run verify`：`ALL GREEN`；TS Vitest 36/36（8 个文件）、Python 14/14；guardrails：api.ts baseline 12/12，loop-api 白名单随文件删除；
+- 表数不变（35 张）；旧 `loop-*` 路径将由 Phase 2 新 UI 按保留的核心域 API 重建。
+
 Phase 1 其余验收用例（设计冻结，待后续切片实现）：
 
 | 用例 | 内容 | 证据 |
@@ -132,7 +141,7 @@ Phase 1 其余验收用例（设计冻结，待后续切片实现）：
 | TC-P1-11 | GET 零写入 | 集成测试对比请求前后 SQLite `total_changes()` / 事件表增量 |
 | TC-P1-12 | 响应契约 100% | 所有保留端点响应经 `packages/shared` Zod 校验 |
 | TC-P1-13 | MCP R2/R3 闸门 | 外部 Token 写操作产生 Proposal；批准后原子执行；未批准不写业务表 |
-| TC-P1-14 | 旧引擎删除 | 1.2a 已删除 workflow-engine、growth-assessment-service 与对应 7 表；loop-api/loop-workbench/explore-flow/fast-lane/graphs/media_runner 待后续切片 |
+| TC-P1-14 | 旧引擎删除 | 1.2a 已删除 workflow-engine、growth-assessment-service 与对应 7 表；1.3b 已删除 loop-api/loop-workbench/explore-flow/fast-lane；graphs/media_runner 待 Slice 1.4 |
 
 ### 6. 验收标准
 
@@ -190,7 +199,14 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
   - [`api.ts`](<../../../apps/server/src/routes/api.ts>) 的 Tasks create/update/idea/promote/closure/evidence/artifact 写接口改用 shared Schema 校验请求并校验响应；
   - 新增 [`phase1-task-contracts.test.ts`](<../../../apps/server/tests/phase1-task-contracts.test.ts>) 4 个用例；`npm run verify` 退出码 0，TS Vitest 31/31（7 个文件）、Python 14/14；api.ts `req.body as any` baseline 保持 12/12（无新增白名单）；
   - Slice 1.3a 提交：`refactor(phase1): add shared task contracts and API validation`。
-- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.3b（删除 loop API/旧服务、补齐核心 explore/time/review 路由并扩大 contract 覆盖），表集候选 1.2e 暂缓待口径确认。
+- **Slice 1.3b 已完成**：
+  - 删除 `routes/loop-api.ts`、`services/loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`；`app.ts` 不再注册 Loop 路由；
+  - 迁移核心能力：`time-entry-service.ts` + `routes/time-entries.ts`（time_entries 读写、更新任务 actualMinutes）；`task-service.ts` 增加 `submitTypedTaskClosure` 与 `softDeleteTask`，新路由 `/tasks/:id/closure-proof`、`DELETE /tasks/:id` 并接入 shared Schema；auth 四个路由拆到 `routes/auth.ts`；
+  - 账单打标保留为纯函数 `bill-tagging.ts`；capture fast-lane REST 路由与 MCP `workbench.fast_lane.*` 工具下线；
+  - 新测试 `phase1-core-time-closure.test.ts` 5 个用例；legacy-routes 测试断言旧 Loop/fast-lane 404、核心 time/auth/proposals 200；
+  - 验证：`npm run verify` 退出码 0，TS Vitest 36/36（8 个文件）、Python 14/14；`req.body as any` baseline 12/12，loop-api 白名单已删除；
+  - Slice 1.3b 提交：`refactor(phase1): remove loop parallel backend`。
+- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.3c（contract 覆盖/GET 零写入/幂等与日期修复），随后 Slice 1.4 AI Runtime 统一。
 
 ### 8. 风险与未决
 
