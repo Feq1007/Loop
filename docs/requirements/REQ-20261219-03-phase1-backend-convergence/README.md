@@ -5,12 +5,12 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-03 |
-| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a、1.3b、1.3c、1.3d、1.3e、1.3f、1.3g、1.3h、1.3i、1.3j、1.3k、1.3l、1.3m、1.3n、1.4a、1.4b、1.5a 已完成；Slice 1.2e/1.4c 待开始；Phase 1 尚未完成） |
+| 状态 | 开发中（Slice 1.1、1.2a、1.2b、1.2c、1.2d、1.3a、1.3b、1.3c、1.3d、1.3e、1.3f、1.3g、1.3h、1.3i、1.3j、1.3k、1.3l、1.3m、1.3n、1.4a、1.4b、1.4c、1.5a 已完成；Slice 1.2e 待裁决；日期收口与最终 Exit Gate 进行中） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
 | 提出日期 | 2026-12-19 |
 | 来源 | 用户指令「开始phase1」；目标来自 [重构总计划 Phase 1](<../../refactor/refactoring_master_plan.md#phase-1--后端领域大收敛与唯一契约落地>) |
-| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)、[Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)、[Slice 1.4b 计划](<plan-slice-1.4b-runtime-hardening.md>)、[Slice 1.3c 计划](<plan-slice-1.3c-idempotency-get-zero-writes.md>)、[Slice 1.3d 计划](<plan-slice-1.3d-goal-schedule-contracts.md>)、[Slice 1.3e 计划](<plan-slice-1.3e-memory-review-contracts.md>)、[Slice 1.3f 计划](<plan-slice-1.3f-proposal-contracts.md>)、[Slice 1.3g 计划](<plan-slice-1.3g-session-parse-contracts.md>)、[Slice 1.3h 计划](<plan-slice-1.3h-runtime-registry-contracts.md>)、[Slice 1.3i 计划](<plan-slice-1.3i-runtime-runs-contracts.md>)、[Slice 1.3j 计划](<plan-slice-1.3j-orchestrator-contracts.md>)、[Slice 1.3k 计划](<plan-slice-1.3k-core-misc-contracts.md>)、[Slice 1.3l 计划](<plan-slice-1.3l-mcp-toolgateway-contracts.md>)、[Slice 1.3m 计划](<plan-slice-1.3m-plugins-mobile-dev-sentinel-contracts.md>)、[Slice 1.3n 计划](<plan-slice-1.3n-knowledge-ideas-chat-contracts.md>)、[Slice 1.5a 计划](<plan-slice-1.5a-main-loop-integration.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
+| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)、[Slice 1.2a 计划](<plan-slice-1.2a-remove-legacy-workflow-growth.md>)、[Slice 1.2b 计划](<plan-slice-1.2b-approvals-unification.md>)、[Slice 1.2c 计划](<plan-slice-1.2c-core-schema-fields.md>)、[Slice 1.2d 计划](<plan-slice-1.2d-remove-delegations.md>)、[Slice 1.3a 计划](<plan-slice-1.3a-shared-task-contracts.md>)、[Slice 1.3b 计划](<plan-slice-1.3b-remove-loop-services.md>)、[Slice 1.4a 计划](<plan-slice-1.4a-remove-worker-graphs.md>)、[Slice 1.4b 计划](<plan-slice-1.4b-runtime-hardening.md>)、[Slice 1.3c 计划](<plan-slice-1.3c-idempotency-get-zero-writes.md>)、[Slice 1.3d 计划](<plan-slice-1.3d-goal-schedule-contracts.md>)、[Slice 1.3e 计划](<plan-slice-1.3e-memory-review-contracts.md>)、[Slice 1.3f 计划](<plan-slice-1.3f-proposal-contracts.md>)、[Slice 1.3g 计划](<plan-slice-1.3g-session-parse-contracts.md>)、[Slice 1.3h 计划](<plan-slice-1.3h-runtime-registry-contracts.md>)、[Slice 1.3i 计划](<plan-slice-1.3i-runtime-runs-contracts.md>)、[Slice 1.3j 计划](<plan-slice-1.3j-orchestrator-contracts.md>)、[Slice 1.3k 计划](<plan-slice-1.3k-core-misc-contracts.md>)、[Slice 1.3l 计划](<plan-slice-1.3l-mcp-toolgateway-contracts.md>)、[Slice 1.3m 计划](<plan-slice-1.3m-plugins-mobile-dev-sentinel-contracts.md>)、[Slice 1.3n 计划](<plan-slice-1.3n-knowledge-ideas-chat-contracts.md>)、[Slice 1.4c 计划](<plan-slice-1.4c-parse-http-hardening.md>)、[Slice 1.5a 计划](<plan-slice-1.5a-main-loop-integration.md>)（后续切片计划随切片创建）；表集盘点见 [schema-inventory.md](<schema-inventory.md>) |
 
 ### 1. 需求背景
 
@@ -67,7 +67,8 @@ Phase 1 拆为以下切片（逐片 `npm run verify` + commit）：
    - **1.3l（已完成）**：MCP tools/resources/JSON-RPC 与 ToolGateway 响应契约；`/mcp/*` 与 `/api/v1/tool-gateway/invoke` 成功响应接入校验；
    - **1.3m（已完成）**：插件宿主/记录/财富账本、移动端 home/devices/attachments、assets、Dev Sandbox、Sentinel 输入输出契约；对应路由接入校验；
    - **1.3n（已完成）**：Knowledge、Crystallize、MigrationReport、VaultFile 与 SessionChat 共享契约；对应路由接入校验；移除 `ideas/crystallize` 的 `as any` 输入；
-   - **下一步（后续）**：Slice 1.4c（httpx、parse 清理/格式）与 UTC/IANA 日期收口；
+   - **1.4c（已完成）**：Worker 共享 httpx 连接池与 lifespan 关闭、ffmpeg 抽帧线程化、ASR 临时 wav 清理、PDF/DOCX/XLSX 标准库文档提取；
+   - **下一步（后续）**：UTC/IANA 日期收口、表集口径裁决与最终 Exit Gate；
    - 按领域重组路由，统一 Zod 请求校验、响应契约、全局 ErrorHandler、Idempotency-Key、UTC/IANA 日期、FTS5 正确性与 GET 零写入；
    - 删除对应旧页面耦合接口，目标约 50 个端点。
 4. **Slice 1.4 · AI 运行时与异步链路统一**
@@ -252,6 +253,14 @@ Slice 1.3n 实测（2026-12-19）：
 - 新测试 `phase1-knowledge-ideas-chat-contracts.test.ts` 3 个用例：知识入库/概览/检索、Idea crystallize/vault file/migration scan、chat fast_lane/parse_task；
 - `npm run verify` ALL GREEN；TS Vitest 69/69（23 个文件）、Python 19/19。
 
+Slice 1.4c 实测（2026-12-19）：
+
+- 新增 `apps/ai-worker/app/http_client.py`（按 timeout/trust_env/headers 池化，`http_client_scope` 不关闭共享 client，lifespan 关闭）；Worker 6 处 AsyncClient 改为共享池，手动逐跳 SSRF 校验不变；
+- `_extract_keyframes` 经 `asyncio.to_thread`；`_maybe_asr` finally 删除 `audio_16k.wav`；
+- 新增 `app/parse/documents.py`：DOCX/XLSX 标准库提取、PDF 基础 Tj/TJ/FlateDecode 提取；`runner` 分类并分发 pdf/docx/xlsx；
+- Python 测试 19→25：新增 `test_http_client_and_documents.py` 4 用例，`test_parse_runner.py` 新增 ASR 清理与抽帧线程化 2 用例；
+- `npm run verify` ALL GREEN；TS Vitest 69/69（23 个文件）、Python 25/25。
+
 Slice 1.5a 实测（2026-12-19）：
 
 - 新增 `phase1-main-loop-integration.test.ts` 1 个端到端用例：闪念捕获 → session 临时空间上传附件 + parse-job（workspaceKind=session_temp）→ 模拟 worker job completed → confirm-idea → promote 到 `05_开发计划` → create goal + link task → schedule propose/commit → time-entry → typed closure（file）→ review/generate + confirm memory + scope 检索 → registerOnly runtime run + CapabilityToken ToolGateway（只读执行、R2 写 Proposal 审批后执行、R3 写 Proposal 拦截拒绝）；
@@ -408,7 +417,12 @@ Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基
   - 覆盖 knowledge、ideas、migration、vault/file 与 session messages 路由；
   - 新测试 `phase1-knowledge-ideas-chat-contracts.test.ts` 3 个用例；`npm run verify` ALL GREEN，TS 69/69（23 个文件）、Python 19/19；
   - Slice 1.3n 提交：`refactor(phase1): add knowledge ideas chat contracts`。
-- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.4c（httpx、parse 清理/格式）与 UTC/IANA 日期收口，随后最终 Exit Gate。
+- **Slice 1.4c 已完成**：
+  - Worker 共享 httpx 连接池与 lifespan 关闭；ffmpeg 抽帧线程化；ASR wav finally 清理；
+  - PDF/DOCX/XLSX 标准库基础文档提取并接入 parse 分发；旧 `.doc/.ppt/.pptx` 仍明确不可用；
+  - Python 测试 19→25；`npm run verify` ALL GREEN，TS 69/69（23 个文件）、Python 25/25；
+  - Slice 1.4c 提交：`refactor(phase1): pool worker http and parse documents`。
+- 原始目标与 Phase 0 提交保持只读/不变；下一片：UTC/IANA 日期收口、表集口径裁决与最终 Exit Gate。
 
 ### 8. 风险与未决
 

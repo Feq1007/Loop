@@ -8,6 +8,7 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from pydantic import BaseModel
 
 from .config import CHECKPOINT_DB_PATH, INTERNAL_SECRET, LLM_MODE, TS_CORE_URL
+from .http_client import close_http_clients
 from .parse import execute_content_parse_job
 from .runtime.engine import (
     execute_unified_run,
@@ -21,7 +22,10 @@ from .runtime.engine import (
 async def lifespan(_app: FastAPI):
     async with AsyncSqliteSaver.from_conn_string(str(CHECKPOINT_DB_PATH)) as checkpointer:
         init_unified_runtime_graph(checkpointer)
-        yield
+        try:
+            yield
+        finally:
+            await close_http_clients()
 
 
 app = FastAPI(

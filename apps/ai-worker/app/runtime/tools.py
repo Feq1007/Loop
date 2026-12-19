@@ -15,6 +15,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 import httpx
 
 from ..config import RUNTIME_FETCH_ALLOWLIST, VAULT_ROOT
+from ..http_client import http_client_scope
 from ..mcp_client import WorkbenchMcpClient
 
 VIDEO_PLATFORM_HOSTS = (
@@ -372,9 +373,8 @@ class RuntimeToolExecutor:
         max_chars = int(args.get("maxChars") or 8000)
         parsed = _assert_safe_url(url)
         use_proxy = (parsed.hostname or "").lower() not in RUNTIME_FETCH_ALLOWLIST
-        async with httpx.AsyncClient(
+        async with http_client_scope(
             timeout=20.0,
-            follow_redirects=False,
             trust_env=use_proxy,
             headers={"User-Agent": "WorkPlatformAI-v3-Runtime/3.6"},
         ) as client:
@@ -452,9 +452,8 @@ class RuntimeToolExecutor:
         # 路径 B：通用 HTTP 流式下载（文档 / PDF / HTML / 图片 / Markdown / JSON 等）
         if downloaded_path is None:
             use_proxy = host not in RUNTIME_FETCH_ALLOWLIST
-            async with httpx.AsyncClient(
+            async with http_client_scope(
                 timeout=60.0,
-                follow_redirects=False,
                 trust_env=use_proxy,
                 headers={"User-Agent": "WorkPlatformAI-v3-Runtime/3.6"},
             ) as client:
@@ -591,9 +590,8 @@ class RuntimeToolExecutor:
         if not query:
             return {"ok": False, "error": "EMPTY_QUERY"}
         try:
-            async with httpx.AsyncClient(
+            async with http_client_scope(
                 timeout=15.0,
-                follow_redirects=False,
                 headers={"User-Agent": "Mozilla/5.0 WorkPlatformAI-v3"},
             ) as client:
                 resp = await _get_with_safe_redirects(
@@ -803,7 +801,7 @@ class RuntimeToolExecutor:
             parsed = _assert_safe_url(url)
             use_proxy = (parsed.hostname or "").lower() not in RUNTIME_FETCH_ALLOWLIST
             headers = {str(k): _interp(str(v)) for k, v in (cfg.get("headers") or {}).items()}
-            async with httpx.AsyncClient(timeout=20.0, trust_env=use_proxy) as client:
+            async with http_client_scope(timeout=20.0, trust_env=use_proxy) as client:
                 if method == "GET":
                     resp = await client.get(url, params=args, headers=headers)
                 else:

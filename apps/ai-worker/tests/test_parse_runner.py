@@ -139,5 +139,61 @@ class MediaParserTests(unittest.IsolatedAsyncioTestCase):
                 runner.MAX_PARSE_DOWNLOAD_BYTES = old_limit
 
 
+class ParserHardeningTests(unittest.IsolatedAsyncioTestCase):
+    async def test_asr_removes_temporary_wav(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            media = root / "voice.mp3"
+            media.write_bytes(b"fake-audio")
+
+            def fake_extract(_ffmpeg, _media, wav_path):
+                Path(wav_path).write_bytes(b"wav")
+                return True
+
+            with patch.object(
+                runner, "_resolve_executable", return_value="/usr/bin/ffmpeg"
+            ), patch.object(
+                runner, "_extract_audio_16k", side_effect=fake_extract
+            ), patch(
+                "app.parse.media_cli._invoke_sensevoice_cli",
+                return_value={"lines": ["hello asr"]},
+            ):
+                text, warnings = await runner._maybe_asr(media, root, {"asr": True})
+            self.assertEqual(text, "hello asr")
+            self.assertEqual(warnings, [])
+            self.assertFalse((root / "audio_16k.wav").exists())
+
+    async def test_video_keyframes_run_through_to_thread(self):
+        calls = []
+
+        async def fake_to_thread(fn, *args, **kwargs):
+            calls.append(getattr(fn, "__name__", ""))
+            return fn(*args, **kwargs)
+
+        def fake_keyframes(*args, **kwargs):
+            return None, []
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            job_dir = root / "job_test"
+            source_dir = job_dir / "source"
+            source_dir.mkdir(parents=True)
+            with patch.object(runner, "VAULT_ROOT", root), patch.object(
+                runner, "_maybe_asr", new=AsyncMock(return_value=(None, []))
+            ), patch.object(
+                runner, "_extract_keyframes", new=fake_keyframes
+            ), patch.object(runner.asyncio, "to_thread", side_effect=fake_to_thread):
+                await runner._parse_video(
+                    "job_test",
+                    job_dir,
+                    source_dir,
+                    None,
+                    {"type": "url", "url": "https://example.invalid/video"},
+                    "video",
+                    {"asr": False, "ffmpeg": True, "yt_dlp": True, "ocr": True},
+                )
+        self.assertIn("fake_keyframes", calls)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -32,7 +32,9 @@ from ..config import (
     SENSEVOICE_MODEL_PATH,
     VAULT_ROOT,
 )
+from ..http_client import http_client_scope
 from ..mcp_client import WorkbenchMcpClient
+from .documents import extract_document_text
 from ..runtime.tools import (
     VIDEO_PLATFORM_HOSTS,
     _assert_safe_url,
@@ -282,7 +284,13 @@ def _classify_content(source_type: str, content_type: str, path: Optional[Path])
         or ext in {".txt", ".md", ".markdown", ".json", ".csv", ".log", ".xml", ".yaml", ".yml"}
     ):
         return "text"
-    if ext in {".pdf", ".docx", ".doc", ".xlsx", ".ppt", ".pptx"}:
+    if ext == ".pdf" or ctype == "application/pdf":
+        return "pdf"
+    if ext == ".docx" or "wordprocessingml.document" in ctype:
+        return "docx"
+    if ext == ".xlsx" or "spreadsheetml.sheet" in ctype:
+        return "xlsx"
+    if ext in {".doc", ".ppt", ".pptx"}:
         raise ParseJobError(
             "PARSER_UNAVAILABLE",
             f"当前未配置 {ext} 文档解析依赖，暂无法解析该类型（后续可在解析器配置中启用）",
@@ -296,9 +304,8 @@ async def _download_http_simple(url: str, target_dir: Path) -> Dict[str, Any]:
     host = (parsed.hostname or "").lower()
     use_proxy = host not in RUNTIME_FETCH_ALLOWLIST
     current_url = url
-    async with httpx.AsyncClient(
+    async with http_client_scope(
         timeout=120.0,
-        follow_redirects=False,
         trust_env=use_proxy,
         headers={"User-Agent": "WorkPlatformAI-v3-Parse/1.0"},
     ) as client:
@@ -588,6 +595,11 @@ async def _maybe_asr(media_path: Optional[Path], job_dir: Path, caps: Dict[str, 
         return "\n".join(lines), []
     except Exception as exc:
         return None, [f"本地 ASR 转写失败: {str(exc)[:200]}"]
+    finally:
+        try:
+            wav_path.unlink(missing_ok=True)
+        except Exception:
+            pass
 
 
 def _render_markdown(
@@ -678,7 +690,9 @@ async def _parse_video(
     if not full_text.strip() and not timed_text.strip():
         warnings.append("未获取到字幕或可用的 ASR 转写，视频内容初步分析将受限于元信息/关键帧")
 
-    keyframes_dir, kf_warnings = _extract_keyframes(media, job_dir, caps)
+    keyframes_dir, kf_warnings = await asyncio.to_thread(
+        _extract_keyframes, media, job_dir, caps
+    )
     warnings.extend(kf_warnings)
 
     transcript_path = job_dir / "transcript.json"
@@ -778,6 +792,42 @@ async def _parse_text_or_html(
     }
 
 
+async def _parse_document(
+    path: Path,
+    content_type: str,
+    source: Dict[str, Any],
+    caps: Dict[str, bool],
+) -> Dict[str, Any]:
+    warnings: List[str] = []
+    try:
+        kind, full_text = await asyncio.to_thread(extract_document_text, path)
+    except Exception as exc:
+        raise ParseJobError("PARSE_FAILED", f"文档解析失败: {str(exc)[:200]}", retryable=False)
+    if not full_text.strip():
+        warnings.append("未提取到可读文本（可能为扫描件、加密文档或复杂字体编码）")
+    if len(full_text) >= TEXT_PREVIEW_LIMIT:
+        warnings.append(f"文档超过 {TEXT_PREVIEW_LIMIT} 字符，结果仅保留前段内容")
+    title = path.stem
+    metadata = {
+        "标题": title,
+        "文件": path.name,
+        "类型": content_type or kind,
+        "大小(字节)": path.stat().st_size,
+        "链接": source.get("url"),
+    }
+    body = full_text[:TEXT_PREVIEW_LIMIT]
+    markdown = _render_markdown(kind, title, source, metadata, body, warnings, caps)
+    return {
+        "title": title,
+        "markdown": markdown,
+        "metadata": metadata,
+        "warnings": warnings,
+        "capabilities": caps,
+        "sourceType": kind,
+        "extra": {"document": {"format": kind, "charCount": len(full_text)}},
+    }
+
+
 async def _ocr_with_umi(path: Path) -> Dict[str, Any]:
     if not _umi_ocr_available():
         raise ParseJobError(
@@ -790,7 +840,7 @@ async def _ocr_with_umi(path: Path) -> Dict[str, Any]:
         "base64": raw_b64,
         "options": {"data.format": "dict", "tbpu.parser": "multi_para"},
     }
-    async with httpx.AsyncClient(timeout=60.0, trust_env=False) as client:
+    async with http_client_scope(timeout=60.0, trust_env=False) as client:
         resp = await client.post(UMI_OCR_URL, json=payload)
         resp.raise_for_status()
         body = resp.json()
@@ -1023,6 +1073,10 @@ async def _execute_content_parse_job_impl(job_id: str, task_id: str, params: Dic
             if not media_path:
                 raise ParseJobError("PARSE_FAILED", "文本类来源缺少可读取文件")
             parsed = await _parse_text_or_html(media_path, ctype, source, caps)
+        elif kind in ("pdf", "docx", "xlsx"):
+            if not media_path:
+                raise ParseJobError("PARSE_FAILED", "文档来源缺少可读取文件")
+            parsed = await _parse_document(media_path, ctype, source, caps)
         elif kind == "image":
             if not media_path:
                 raise ParseJobError("PARSE_FAILED", "图片来源缺少可读取文件")
