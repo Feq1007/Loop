@@ -26,3 +26,4 @@
 - Phase 2 视觉纠偏：用户验收指出的最新 Loop 设计偏差已由 [`REQ-20261219-05`](../requirements/REQ-20261219-05-loop-latest-design-fidelity/README.md) 修复；外壳、默认「今日」页与交互入口按最新 demo 重做，真实数据与空态均已验证。正式 Phase 3 仍未整体展开。
 - Phase 2 前端复核遗留：已由 [`REQ-20261219-06`](../requirements/REQ-20261219-06-frontend-review-fixes/README.md) 修复误导文案、占位页跳转、不可达设计系统页、搜索 DTO 重复定义与时间构成 key；未新增接口与共享契约变更。
 - Phase 3：已完成（REQ-20261219-07）——六个 Hub 页面已替换占位并接入真实 API；会话消息支持 `Accept: text/event-stream` 流式（统一 Runtime 步骤 + assistant 消息），全局快收集改为 `Alt+N`，专注计时、分级闭环、目标就地编辑、无冲突排期、复盘/记忆、副驾驶与 Proposal 审批均落地；尚未整体展开 Phase 4。
+- Phase 3 运维修复：`ORIGIN_NOT_ALLOWED`（Vite 实际地址 `http://127.0.0.1:5173` 被旧 `.env` 白名单漏掉）已由 [`REQ-20261219-08`](../requirements/REQ-20261219-08-vite-dev-origin-allowlist/README.md) 修复：`config.ts` 显式兜底放行本机 5173 开发源，未知 Origin 仍 403。
