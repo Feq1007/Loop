@@ -11,9 +11,6 @@ import {
   AgentRunListResponseSchema,
   AgentRunResponseSchema,
   AgentRunStepResponseSchema,
-  ApprovalDecisionInputSchema,
-  ApprovalListResponseSchema,
-  ApprovalResponseSchema,
   ArchiveArtifactInputSchema,
   ArtifactResponseSchema,
   AssetListResponseSchema,
@@ -176,7 +173,6 @@ import {
   getTaskDetail,
   listTasks,
 } from '../domain/task-service.js';
-import { listApprovals, decideApproval } from '../domain/approval-service.js';
 import {
   searchMemories,
   confirmMemory,
@@ -1130,26 +1126,6 @@ export async function registerRoutes(app: FastifyInstance) {
     return VaultFileResponseSchema.parse({
       data: { relPath, content: fs.readFileSync(full, 'utf-8') },
     });
-  });
-
-  // --- 审批流 API ---
-  app.get('/api/v1/approvals', async (req) => {
-    const { status } = req.query as { status?: string };
-    return ApprovalListResponseSchema.parse({ data: listApprovals(status) });
-  });
-
-  app.post('/api/v1/approvals/:id/decide', async (req) => {
-    const { id } = req.params as { id: string };
-    const body = ApprovalDecisionInputSchema.parse(req.body ?? {});
-    const row = await decideApproval({
-      approvalId: id,
-      decision: body.decision,
-      userDecision: {
-        selectedOption: body.selectedOption,
-        comment: body.comment || '',
-      },
-    });
-    return ApprovalResponseSchema.parse({ data: row });
   });
 
   // --- 记忆库 API ---

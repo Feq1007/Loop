@@ -1,4 +1,4 @@
-# Phase 1 路由共享契约覆盖审计（2026-12-19，HEAD `505cdb9`）
+# Phase 1 路由共享契约覆盖审计（2026-12-19，含 1.3p 旧 approvals 路由移除）
 
 ## 审计方法
 
@@ -16,19 +16,20 @@
 
 | 文件/类别 | 路由数 | 经 Schema.parse | 说明 |
 | --- | ---: | ---: | --- |
-| `api.ts` JSON handler | 113 | 113 | 含 `/api/v1/*` 与 `/mcp/*`、ToolGateway |
+| `api.ts` JSON handler | 111 | 111 | 含 `/api/v1/*` 与 `/mcp/*`、ToolGateway |
 | `api.ts` 非 JSON | 4 | — | `/`、`/assets/*`、`events/stream`、`vault/stream` |
 | `auth.ts` | 4 | 4 | users/me/login/logout |
 | `time-entries.ts` | 2 | 2 | list/create |
-| **JSON API 合计** | **119** | **119** | **100%** |
+| **JSON API 合计** | **117** | **117** | **100%** |
 
 ## 结论
 
-- 审计时 **119/119** 个 JSON API 路由处理器均接入 `packages/shared` Schema 校验；
+- 审计时 **117/117** 个 JSON API 路由处理器均接入 `packages/shared` Schema 校验；
 - `reqBodyAsAny` 白名单已从 `api.ts 9` 清零并删除该规则；
 - 残余的非 JSON 路由均为显式排除项，不返回业务 JSON 响应。
 
 ## 限制
 
 - 本审计是“Schema 接入覆盖率”检查，不等于所有嵌套字段均为严格 schema；复杂控制面（如 snapshot/handle/runtime 内部结构、部分 MCP resource 数据）使用 `z.unknown()` 作为扩展位，稳定字段仍按 shared Schema 校验；
-- 主闭环与各领域的行为正确性由 Vitest/Python 测试覆盖；详见 [Phase 1 Exit Gate 报告](<phase1-exit-gate.md>)。
+- Slice 1.2e 已删除 4 张候选表，Slice 1.3p 已移除旧 `/api/v1/approvals` 兼容路由；
+- 主闭环与各领域的行为正确性由 Vitest/Python 测试覆盖；详见 [Phase 1 Exit Gate 报告](<phase1-exit-gate.md>)（该报告为 1.2e/1.3p 前的阶段性版本，收尾时更新）。

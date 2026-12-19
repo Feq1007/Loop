@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
-  ApprovalListResponseSchema,
-  ApprovalResponseSchema,
   AuthLogoutResponseSchema,
   AuthMeResponseSchema,
   AuthUsersResponseSchema,
@@ -79,37 +77,6 @@ describe('Phase 1 task read, dependency, approval and system contracts', () => {
     });
     expect(invalid.statusCode).toBe(400);
     expect(ValidationErrorSchema.parse(invalid.json()).error).toBe('VALIDATION_ERROR');
-  });
-
-  it('validates approval list and decide responses', async () => {
-    const task = await createTask('approval contract task');
-    const approvalService = await import('../src/domain/approval-service.js');
-    const pending = approvalService.createPendingApproval({
-      workerThreadId: 'rt_contract_approval',
-      capability: 'contract.test',
-      riskLevel: 'R2',
-      targetType: 'task',
-      targetId: task.id,
-      expectedVersion: task.version,
-      title: 'Contract approval',
-      cardSchema: { options: [{ id: 'approve', title: 'Approve' }] },
-      paramsSnapshot: { taskId: task.id },
-      idempotencyKey: 'phase1-approval-contract',
-    });
-
-    const list = await app!.inject({ method: 'GET', url: '/api/v1/approvals?status=pending' });
-    expect(list.statusCode).toBe(200);
-    expect(ApprovalListResponseSchema.parse(list.json()).data.some((a) => a.id === pending.id)).toBe(true);
-
-    const decided = await app!.inject({
-      method: 'POST',
-      url: `/api/v1/approvals/${pending.id}/decide`,
-      payload: { decision: 'approved', selectedOption: 'approve', comment: 'contract yes' },
-    });
-    expect(decided.statusCode).toBe(200);
-    const decidedBody = ApprovalResponseSchema.parse(decided.json()).data;
-    expect(decidedBody.status).toBe('approved');
-    expect(decidedBody.userDecisionJson).toEqual({ selectedOption: 'approve', comment: 'contract yes' });
   });
 
   it('validates health, auth read/logout and internal worker event responses', async () => {
