@@ -54,14 +54,28 @@ const parsedOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
+const serverPort = Number(process.env.SERVER_PORT || 3891);
+
+/**
+ * 同源 ES module / CSS 请求也会携带 Origin。即使 .env 覆盖了 ALLOWED_ORIGINS，
+ * 也必须把本机 Core 自身的显式 origin 加入白名单；不是反射任意 Origin。
+ */
+const ownOrigins = [
+  `http://127.0.0.1:${serverPort}`,
+  `http://localhost:${serverPort}`,
+  `http://[::1]:${serverPort}`,
+];
+const allowedOrigins = Array.from(
+  new Set([...(parsedOrigins.length > 0 ? parsedOrigins : defaultOrigins), ...ownOrigins])
+);
 
 export const config = {
   host: process.env.SERVER_HOST || '127.0.0.1',
-  port: Number(process.env.SERVER_PORT || 3891),
+  port: serverPort,
   authToken: process.env.WORKPLATFORM_AUTH_TOKEN || '',
   internalSecret: resolveProcessSecret('WORKPLATFORM_INTERNAL_SECRET'),
   capabilityTokenSecret: resolveProcessSecret('WORKPLATFORM_CAP_TOKEN_SECRET'),
-  allowedOrigins: parsedOrigins.length > 0 ? parsedOrigins : defaultOrigins,
+  allowedOrigins,
   dbPath: resolveFromRoot(process.env.WORKBENCH_DB_PATH || './data/workbench.db'),
   vaultRoot: resolveFromRoot(process.env.VAULT_ROOT || './vault_sandbox'),
   vaultProjectionMode: parseProjectionMode(process.env.VAULT_PROJECTION_MODE),

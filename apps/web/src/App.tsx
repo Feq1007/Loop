@@ -1,5 +1,5 @@
-import { DesignSystemPage } from './pages/DesignSystemPage';
+import { AppShell } from './app/AppShell';
 
 export function App() {
-  return <DesignSystemPage />;
+  return <AppShell />;
 }

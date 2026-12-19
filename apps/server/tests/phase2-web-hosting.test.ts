@@ -50,6 +50,24 @@ describe('Phase 2 same-origin React hosting', () => {
     expect(CoreHealthResponseSchema.parse(health.json()).webUiMode).toBe('react-spa');
   });
 
+  it('allows the Core own origin for module script requests but still rejects unknown origins', async () => {
+    const own = await app!.inject({
+      method: 'GET',
+      url: '/',
+      headers: { origin: 'http://127.0.0.1:3891' },
+    });
+    expect(own.statusCode).toBe(200);
+    expect(own.headers['access-control-allow-origin']).toBe('http://127.0.0.1:3891');
+
+    const unknown = await app!.inject({
+      method: 'GET',
+      url: '/',
+      headers: { origin: 'http://evil.example' },
+    });
+    expect(unknown.statusCode).toBe(403);
+    expect(unknown.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
   it('returns an explicit WEB_UI_NOT_BUILT error instead of a legacy fallback', async () => {
     const original = configModule!.config.webDistDir;
     configModule!.config.webDistDir = path.join(env.rootDir, 'missing-web-dist');

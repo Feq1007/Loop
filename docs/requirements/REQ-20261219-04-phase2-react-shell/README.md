@@ -5,7 +5,7 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261219-04 |
-| 状态 | 开发中（Slice 2.2 完成；AppShell 待开始） |
+| 状态 | 开发中（Slice 2.3 完成；全库搜索与 Exit Gate 待开始） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/web`、`apps/server`（同源静态托管/健康响应）、`packages/shared`（健康枚举）、`scripts/`、`docs/` |
 | 提出日期 | 2026-12-19 |
@@ -68,23 +68,23 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
 
 | 用例 | 内容 | 方式 | 输入与预期 | 结果 |
 |---|---|---|---|---|
-| TC-P2-01 | 全量门禁 | 命令 | `npm run verify` 退出码 0；shared → guardrails → web → server → python 全部通过 | 进行中（2.2 通过：Web 8/8、TS 74/74（25 文件）、Python 25/25；guardrails OK） |
-| TC-P2-02 | Web 构建产物 | 命令 | `npm --prefix apps/web run build` 生成 `apps/web/dist/index.html` 与 assets | 通过（Vite 5.4.21；2.2 产物 index-IxYNyENK.js / 371.74 kB） |
+| TC-P2-01 | 全量门禁 | 命令 | `npm run verify` 退出码 0；shared → guardrails → web → server → python 全部通过 | 进行中（2.3 通过：Web 19/19、TS 75/75（25 文件）、Python 25/25；guardrails OK） |
+| TC-P2-02 | Web 构建产物 | 命令 | `npm --prefix apps/web run build` 生成 `apps/web/dist/index.html` 与 assets | 通过（Vite 5.4.21；2.3 产物 index-CInKdTPP.js / 410.55 kB） |
 | TC-P2-03 | 同源托管 | Core 测试 | 存在 dist 时 `GET /` 返回 React 入口、`/assets/*` 可读、SPA 深链回退；缺失 dist 时返回 503 `WEB_UI_NOT_BUILT` | 通过（phase2-web-hosting.test.ts 2/2） |
 | TC-P2-04 | 旧静态清除 | guardrails | `apps/web/js`、`apps/web/css`、`apps/server/public/index.html` 不存在；扫描不到假数据/旧 `innerHTML` | 通过（guardrails 含 webLegacyPrototype，未新增白名单） |
 | TC-P2-05 | 令牌对比度 | Vitest（Node） | 浅/深主题关键文本令牌对对应表面 ≥ 4.5:1；`prefers-reduced-motion` 规则存在 | 通过（tokens.test.ts 4/4；明暗 × 8 文本 × 5 表面 + 按钮前景） |
 | TC-P2-06 | 硬编码/未消毒 HTML | guardrails | `apps/web/src` 扫描 0 命中（`tokens.css` 允许令牌色值） | 通过（guardrails OK；仅 corsReflection 1/1 允许） |
-| TC-P2-07 | SSE 安全与解析 | Vitest（Node） | SSE URL 不含 token 查询参数；跨 chunk/多行 data 正确解析；事件失效缓存 key 正确 | 待执行 |
+| TC-P2-07 | SSE 安全与解析 | Vitest（Node） | SSE URL 不含 token 查询参数；跨 chunk/多行 data 正确解析；事件失效缓存 key 正确 | 通过（sse.test.ts 7/7；另在真实 Core 上验证 proposal.created 实时 Toast/缓存刷新） |
 | TC-P2-08 | 三档动效 | 浏览器/手动 | 完整/克制/关闭三档切换后核心交互可用；系统 reduced-motion 下装饰动效停止 | 部分通过（设计系统页三档 + reduced-motion 已验证；最终以 AppShell Exit Gate 为准） |
-| TC-P2-09 | 响应式 | 浏览器/手动 | 1440、1200、≤780 三档明暗主题无横向溢出、无遮挡、无文字截断 | 部分通过（设计系统页 1440 明/暗 + 780 浅色截图；1200 与 AppShell 待最终） |
+| TC-P2-09 | 响应式 | 浏览器/手动 | 1440、1200、≤780 三档明暗主题无横向溢出、无遮挡、无文字截断 | 进行中（AppShell 1440/1200/780 实测 `scrollWidth == clientWidth`；暗色与最终 Exit Gate 待 2.5） |
 | TC-P2-10 | 空闲性能 | 浏览器/手动 | 静止 10 秒后无持续 rAF/Canvas 重绘，CPU < 1% | 待执行 |
-| TC-P2-11 | 真实数据搜索与通知 | 浏览器/手动 | 造真实 task/goal/memory 后 Cmd+K 可搜索到；通知中心展示真实 pending proposal | 待执行 |
+| TC-P2-11 | 真实数据搜索与通知 | 浏览器/手动 | 造真实 task/goal/memory 后 Cmd+K 可搜索到；通知中心展示真实 pending proposal | 进行中（通知中心与 SSE 实时刷新已验证；全库数据搜索待 2.4） |
 
 ### 6. 验收标准
 
 - [x] `apps/web` 为 React 19 + Vite + TypeScript + TanStack Query + Zustand 工程，旧静态原型与 `apps/server/public/index.html` 已删除；
 - [x] Core 同源托管 `apps/web/dist`，缺失构建时显式报错；
-- [ ] 设计系统令牌、组件、三档动效、系统 reduced-motion、静止停帧 Canvas 全部落地；
+- [x] 设计系统令牌、组件、三档动效、系统 reduced-motion、静止停帧 Canvas 全部落地；
 - [ ] AppShell 含空间切换、面包屑、Cmd+K 搜索、主题/动效、通知、SSE 桥；
 - [ ] 明暗主题、1440/1200/≤780 响应式、WCAG AA；无硬编码色值、无未消毒 `innerHTML`；
 - [ ] 空闲 CPU < 1%，真实数据接口与 SSE 接入无 Mock；
@@ -117,6 +117,21 @@ Phase 2 拆为 5 个切片，逐片验证与提交：
   - 三档切换得到 `data-motion=reduced/off`；模拟 `prefers-reduced-motion: reduce` 并清 localStorage 重载后得到 `data-motion=off`，`animation-duration` 约 `1e-06s`。
   - 截图证据：[浅色 1440](<artifacts/slice-2.2-light-1440.png>)、[深色 1440](<artifacts/slice-2.2-dark-1440.png>)、[浅色 780](<artifacts/slice-2.2-light-780.png>)。
 - 本切片提交：`refactor(phase2): establish loop design system`（最终 hash 在收口记录回填）。
+
+**Slice 2.3 实测（2026-12-19，Hub & Spoke AppShell）**
+
+- 新增 `api/client.ts`（`CoreHealthSchema` / `PluginListResponseSchema` / `ProposalListResponseSchema` 解析）、`api/sse-bridge.ts`（fetch stream + Bearer 头）、`stores/ui-store.ts`（主题/动效/路由/SSE/Toast/Token）、`app/routes.ts` 与 AppShell 组件：`Sidebar`、`WorkspaceSwitcher`、`Topbar`、`NotificationsMenu`、`PointerField`、`CommandPalette`、`AuthTokenDialog`。
+- 页面支架：`OverviewPage`（真实 health/plugins/pending proposals）、`SystemStatusPage`、`ModulePlaceholder`、`SpokePlaceholder`；所有数据来自真实 API，无假任务、假日程与假计数。
+- 修复同源托管关键缺陷：`.env` 的 `ALLOWED_ORIGINS` 曾不包含 Core 3891，导致同源 ES module/CSS 请求携带 Origin 时被 403。`config.ts` 现在总是把由 `SERVER_PORT` 显式生成的本机 Core origin 纳入白名单（非反射任意 Origin）；新增测试验证 own origin 放行、未知 Origin 拒绝。
+- PointerField 仅在挂载/尺寸/主题/指针变化时绘制单帧，静止不保留 rAF；SSE 桥使用 fetch + Authorization，无 `?token=`；pending 查询使用规范状态 `pending_approval`。
+- 实测：`npm run verify` ALL GREEN；Web Vitest **19/19（4 文件）**（routes 4、sse 7、tokens 4、motion 4）；TS Core **75/75（25 文件）**；Python **25/25**；guardrails 仅 `corsReflection 1/1`。
+- 真实浏览器证据（本机 Chrome + 临时 SQLite/Vault 的 Core 3891 与 Worker 8001；未触碰 `data/`）：
+  - 同源打开控制台 0 console error；导航「01 探索与设计」→ `#/hub/explore`，Ctrl+K 输入「记忆」回车 → `#/hub/memory`；通知菜单显示真实 `task.create` proposal；工作空间切换至 `video-studio` 显示真实 manifest 权限标签；系统状态页显示 Core/AI Worker/SSE/远程鉴权 metric。
+  - 主题按钮切到 dark，动效菜单切到 reduced；auth token 对话框保存后 localStorage 值更新并出现「访问令牌已更新」Toast；随后清除 token 重载。
+  - 通过浏览器内 POST 创建第二条真实 proposal 后，SSE 推送「新的待决策提案」Toast 且通知计数 2；说明事件桥与 Query 缓存刷新链路工作。
+  - 1440/1200/780 三档 `document.documentElement.scrollWidth == clientWidth`、`.loop-view` 无横向溢出（1200 时 `.loop-view` client/scroll 均 916，780 均 692）。
+  - 截图证据：[AppShell 浅色 1440](<artifacts/slice-2.3-light-1440.png>)。
+- 本切片提交：`refactor(phase2): rebuild loop app shell`（最终 hash 在收口记录回填）。
 
 ### 8. 风险与未决
 

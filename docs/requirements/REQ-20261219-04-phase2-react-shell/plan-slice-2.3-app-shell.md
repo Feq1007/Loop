@@ -35,15 +35,15 @@
 
 ## Tasks
 
-- [ ] **Task 1：API 与 SSE 基础设施**
+- [x] **Task 1：API 与 SSE 基础设施**
   - `client.ts`：`request`/`requestData`；`getHealth` 经 `CoreHealthSchema`、`listPlugins` 经 `PluginListResponseSchema`、`listPendingProposals` 经 `ProposalListResponseSchema`；支持 `Authorization: Bearer` 与 `Idempotency-Key`；`GET` 不带幂等头；错误解析 `{error}`；不得回退 mock。
   - `sse-bridge.ts`：`startSseBridge(queryClient)` 使用 `fetch('/api/v1/events/stream', { headers: { Accept: 'text/event-stream', Authorization } })`；消费 `ReadableStream`，解析 `event:`/`data:`/`id:`，处理 `connected`、断开重连（退避）；**URL 不含 token**。
   - 导出纯函数 `parseSseFrames`/`invalidateForEvent` 供测试；按事件类型最小粒度 invalidate（task/proposal/plan/goal/memory/session/job/plugin/runtime/sentinel/time_entry 等）。
   - 连接/断开更新 store 的 `sseConnected`；对 proposal.created、content.parse_ready/failed 等推送真实 Toast。
-- [ ] **Task 2：Store 与路由**
+- [x] **Task 2：Store 与路由**
   - `ui-store.ts`：theme（light/dark）、motion（full/reduced/off）、authToken、sseConnected、toasts、activeSpaceId、route、paletteOpen、quickCaptureOpen；localStorage 恢复主题/动效/token；`navigate` 与 hash 同步；`pushToast` 支持 action 撤销；默认遵循系统配色与 reduced-motion。
   - `routes.ts`：纯函数解析/生成 `#/hub/<route>` 与 `#/spaces/<pluginId>`；Hub 路由：today/explore/goals/schedule/execute/review/memory/system；未知路由回到 today。测试覆盖。
-- [ ] **Task 3：AppShell**
+- [x] **Task 3：AppShell**
   - `AppShell`：应用外观（data-theme/data-motion）、初始化 SSE、hashchange 监听、快捷键 Cmd/Ctrl+K（本切片打开占位命令面板入口，完整搜索在 2.4）。
   - `Sidebar`：品牌、WorkspaceSwitcher、Hub 导航（7 个模块 + 系统状态）与真实空间信息；活动项可键盘访问；不伪造数据。
   - `WorkspaceSwitcher`：Hub + 来自 `/api/v1/plugins` 的真实 Spoke；加载/错误态；切换后路由到 Hub 或 Spoke；无插件时只显示 Hub。
@@ -52,11 +52,11 @@
   - `AuthTokenDialog`：仅在需要远程访问时设置 Bearer token，不实现假多用户登录；保存后重连 SSE。
   - `ToastRegion`：接入 store 与撤销按钮。
   - 真实 `health`/`plugins` 查询，错误用 Toast/内联错误；不显示 Mock 数据。
-- [ ] **Task 4：页面支架与验证**
+- [x] **Task 4：页面支架与验证**
   - `OverviewPage`：系统状态、插件列表、模块入口；全部来自真实 API，加载用 Skeleton，错误显式展示。
   - `ModulePlaceholder`/`SpokePlaceholder`：明确“Phase 3/4 接入”，不填充假计数；Spoke 显示真实 manifest 名称/描述。
   - `npm run verify` ALL GREEN；提交 `refactor(phase2): rebuild loop app shell`。
-- [ ] **Task 5：文档回写**
+- [x] **Task 5：文档回写**
   - 需求 README 更新本切片实施记录与测试证据。
 
 ## Acceptance
