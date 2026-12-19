@@ -217,6 +217,17 @@ for (const file of yamlFiles) {
 }
 failures.push(...checkAllowlisted('deadlockInterruptBefore', deadlockMatches));
 
+// 10. 启动期不得再用 raw CREATE/ALTER TABLE 拼凑 schema（统一走 Drizzle 迁移）
+const dbBootstrapPath = path.join(ROOT, 'apps', 'server', 'src', 'db', 'index.ts');
+if (fs.existsSync(dbBootstrapPath)) {
+  const text = fs.readFileSync(dbBootstrapPath, 'utf8');
+  if (/\b(?:CREATE\s+(?:TABLE|INDEX|UNIQUE\s+INDEX|VIRTUAL\s+TABLE)|ALTER\s+TABLE)\b/i.test(text)) {
+    failures.push(
+      'startupSchemaSql: apps/server/src/db/index.ts 不得包含 raw CREATE/ALTER TABLE；请使用 Drizzle 迁移'
+    );
+  }
+}
+
 if (failures.length > 0) {
   console.error('\n[guardrails] FAILED');
   for (const failure of failures) console.error(`  - ${failure}`);

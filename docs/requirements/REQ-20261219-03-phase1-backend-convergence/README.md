@@ -1,0 +1,128 @@
+# REQ-20261219-03 Phase 1：后端领域大收敛与唯一契约落地
+
+### 0. 元信息
+
+| 字段 | 内容 |
+|---|---|
+| 需求编号 | REQ-20261219-03 |
+| 状态 | 开发中（Slice 1.1 已完成；Slice 1.2 待开始；Phase 1 尚未完成） |
+| 优先级 | P0 |
+| 涉及模块 | `apps/server`（数据库/领域/路由/契约/测试）、`packages/shared`、`apps/ai-worker`、`scripts/guardrails.mjs`、`docs/requirements/` |
+| 提出日期 | 2026-12-19 |
+| 来源 | 用户指令「开始phase1」；目标来自 [重构总计划 Phase 1](<../../refactor/refactoring_master_plan.md#phase-1--后端领域大收敛与唯一契约落地>) |
+| 执行计划 | [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)（后续切片计划随切片创建） |
+
+### 1. 需求背景
+
+Phase 0 已完成止血、清仓和 AI 防跑偏工程铁笼。当前后端仍保留大量历史并行实现：44 张表、131+39 个路由注册、多套 AI 引擎、启动期 24 条 `ALTER TABLE` 拼凑迁移，以及绕过 `packages/shared` 的临时请求体形状。按照重构总计划，Phase 1 必须把后端收敛为干净、单一、类型安全的 TS Core + Python Worker 底座，之后 Phase 2+ 才有稳定的唯一契约可迁移前端和插件。
+
+### 2. 场景
+
+1. **主闭环**：闪念/链接 → 01 探索与异步解析 → 确认立项建 Goal/Task → 02/03 排期 → 04 计时执行 → 分级闭环证明 → 05 复盘 → 06 记忆沉淀与按 Scope 检索；
+2. **外部 Agent 协作**：DeepSeek Harness / Antigravity / VS Code 经 MCP 与 ToolGateway 读写，R2/R3 写操作必须生成 Proposal；
+3. **开发与测试**：新建/升级数据库必须走正式 Drizzle 迁移；测试在独立临时 SQLite/Vault 中验证，不污染 `data/`；
+4. **契约一致性**：请求/响应由 `packages/shared` Zod Schema 定义和校验，改字段时前后端同时联动报错；
+5. **旧代码清理**：删除为 Loop 静态原型另起的平行 API/服务与旧 AI 引擎，只保留核心域与统一运行时。
+
+### 3. 约束
+
+- 按重构总计划 Phase 1 范围执行：数据库收敛、REST 契约/路由统一、AI 运行时 8 合 1、Outbox/MCP 加固与集成测试；不夹带 Phase 2 前端重写或 Phase 3+ 新业务功能；
+- 共享契约先在 `packages/shared` 定义，再改后端与测试；不得绕过共享包私造字段；
+- 阶段完成后，每个切片必须 `npm run verify` 通绿、工作区干净、独立提交；
+- 测试使用独立临时 SQLite/Vault；禁止把测试数据写入 `data/workbench.db`；
+- 生产默认不注册 Mock/LocalProcess 假执行器；不得引入静默 fallback、无鉴权写路径或新的 `LEGACY_ALLOWLIST` 项；
+- 原始重构总计划/Phase 0 规格保持只读，不修改其内容；Phase 0 四个切片提交不改写；
+- Phase 1 期间会删除 `loop-api.ts`、`loop-workbench-service.ts` 及旧前端耦合接口；Loop 静态前端在 Phase 2 迁移前将不再完整可用，这是总计划已确认的过渡，不擅自保留平行后端口子；
+- 现有 `data/workbench.db` 是开发数据；总计划已确认 Phase 1 采用正式迁移并可在确认后干净重建，任何数据清理都要先备份。
+
+### 4. 方案
+
+Phase 1 拆为以下切片（逐片 `npm run verify` + commit）：
+
+1. **Slice 1.1 · Drizzle 正式迁移底座（本次开始）**
+   - 安装 Drizzle Kit，新增 `apps/server/drizzle.config.ts` 与根脚本；
+   - 从 `schema.ts` 生成正式基线迁移到 `apps/server/drizzle/`，补齐无法由 Drizzle 表达的 FTS5 虚拟表；
+   - `db/index.ts` 删除启动期 `CREATE TABLE`/`ALTER TABLE` 拼凑迁移，改用 `migrate()` + 现有种子逻辑；
+   - 基线迁移的 CREATE 语句采用幂等形式（兼容已存在同名表但无迁移日志的本地库）；
+   - 新增 Vitest 迁移测试与守卫（禁止启动期 raw schema SQL）；
+   - 详见 [Slice 1.1 计划](<plan-slice-1.1-drizzle-baseline.md>)。
+2. **Slice 1.2 · 领域表收敛**
+   - 目标核心表集（在切片计划中逐表确定并评审）约 18 张：保留任务/目标/排期/计时/探索/消息/记忆/资产/知识/Proposal/能力令牌等核心实体；
+   - 统一 `approvals → proposals`，补齐 `closure_type`、`time_entries`、`explore_topics` 与外键链路；
+   - 删除 growth/ workflow/ delegations 等旧表及对应服务/路由引用；
+   - 生成第二个正式迁移；提供一次性迁移/重建方案；更新服务与测试。
+3. **Slice 1.3 · REST 契约与路由收敛**
+   - 删除 `loop-api.ts`、`loop-workbench-service.ts`、`explore-flow-service.ts`、`fast-lane-service.ts`、`workflow-engine.ts`；
+   - 按领域重组路由，统一 Zod 请求校验、响应契约、全局 ErrorHandler、Idempotency-Key、UTC/IANA 日期、FTS5 正确性与 GET 零写入；
+   - 删除对应旧页面耦合接口，目标约 50 个端点。
+4. **Slice 1.4 · AI 运行时与异步链路统一**
+   - 删除 `apps/ai-worker/app/graphs/*`、`media_runner.py`；统一 `runtime/engine.py` 与 `parse/runner.py`；
+   - 修复 `time.monotonic()` 持久化、httpx 连接池、配置版本缓存、异步解析并行/信号量/临时空间清理、PDF/DOCX/Excel 解析；
+   - Outbox 退避超时与 Workbench MCP R2/R3 闸门加固。
+5. **Slice 1.5 · Phase 1 集成验收**
+   - Vitest 全主闭环集成测试（捕获→解析→立项→排期→计时→闭环证明→复盘→记忆→MCP R2 审批）；
+   - 响应 100% 符合 shared Schema；GET 零 DB 写入；
+   - `npm run verify` 全绿；回写 Phase 1 完整实施记录与风险。
+
+### 5. 测试用例
+
+整体验收用例在 Slice 1.5 完成后必须全部通过；各切片的最小测试见对应切片计划。当前阶段（Slice 1.1）的目标用例：
+
+| 用例 | 内容 | 方式 | 预期 |
+|---|---|---|---|
+| TC-P1-01 | 全新临时 SQLite 初始化 | Vitest | 通过 Drizzle 迁移建出基线表、FTS 表与迁移日志；建任务/写事件可用 |
+| TC-P1-02 | 启动重试幂等 | Vitest | 重复 `initDatabase()` 不抛错、种子记忆不重复 |
+| TC-P1-03 | FTS 基线 | Vitest | `memories_fts`、`document_chunks_fts` 存在；种子记忆可检索 |
+| TC-P1-04 | 启动期 DDL 清除 | guardrails + 代码审查 | `apps/server/src/db/index.ts` 无 raw CREATE/ALTER；`npm run verify` 通过 |
+| TC-P1-05 | 旧库兼容性（手工） | 复制现有 DB 后跑迁移 | 已有同名表时基线幂等通过，迁移日志建立（如发现 schema 不一致，记录并转入 Slice 1.2 处理） |
+| TC-P1-06 | 共享门禁 | `npm run verify` | 共享构建、guardrails、tsc、Vitest、Python compileall/unittest 全部通过 |
+
+Slice 1.1 实测（2026-12-19）：
+
+- TC-P1-01 / TC-P1-02 / TC-P1-03：新迁移测试 `phase1-migrations.test.ts` 3 个用例通过（全新库迁移、重复启动、基线 SQL 重放）；
+- TC-P1-04：`apps/server/src/db/index.ts` 已无 raw CREATE/ALTER；新增启动期 DDL guardrail；`guardrails` 通过；
+- TC-P1-05：旧库副本迁移手工验证通过，`__drizzle_migrations=1`、`tasks=0`、`memories=1`、`memories_fts=1`（使用副本，不动真实 `data/`）；
+- TC-P1-06：`npm run verify` 退出码 0，`ALL GREEN`；TS Vitest 17/17（3 个文件）、Python unittest 14/14。
+
+Phase 1 其余验收用例（设计冻结，待后续切片实现）：
+
+| 用例 | 内容 | 证据 |
+|---|---|---|
+| TC-P1-10 | 全主闭环集成 | Vitest API/Service 集成测试，覆盖捕获→解析→立项→排期→计时→闭环→复盘→记忆 |
+| TC-P1-11 | GET 零写入 | 集成测试对比请求前后 SQLite `total_changes()` / 事件表增量 |
+| TC-P1-12 | 响应契约 100% | 所有保留端点响应经 `packages/shared` Zod 校验 |
+| TC-P1-13 | MCP R2/R3 闸门 | 外部 Token 写操作产生 Proposal；批准后原子执行；未批准不写业务表 |
+| TC-P1-14 | 旧引擎删除 | 仓库不再存在 loop-api/loop-workbench/explore-flow/fast-lane/workflow-engine/graphs/media_runner 引用 |
+
+### 6. 验收标准
+
+Phase 1 整体 Exit Gate（来自重构总计划）：
+
+- Vitest 后端集成测试覆盖全主闭环（闪念 → 探索+异步解析临时隔离 → 确认立项建 Goal/Task → 排期 → 计时 → 分级闭环证明 → 确定性复盘 → 记忆沉淀与按 Scope 检索 → 外部 MCP 读写与 R2 审批门控）；
+- `GET` 请求零数据库写入；
+- API 响应 100% 契合 `packages/shared` Schema；
+- `npm run verify` 退出码 0；
+- 目标表约 18 张、旧引擎/平行服务/旧表去除，共享契约与迁移工具落盘；
+- 所有切片独立提交，需求文档、计划、测试证据与风险回写完整。
+
+Slice 1.1 的最小验收：正式迁移工具链可用；全新 DB 与已有基线库均能通过迁移启动；启动期 `CREATE/ALTER TABLE` 拼凑迁移删除；迁移测试与 guardrails 通过。
+
+### 7. 实施记录与验证
+
+- 2026-12-19：建立本需求文件夹与 Phase 1 切片计划；开始 Slice 1.1（Drizzle 迁移底座）。
+- **Slice 1.1 已完成**：
+  - 安装 `drizzle-kit@0.30.6`（0.31.11 要求更新版本 drizzle-orm，当前 drizzle-orm 0.38.4 使用兼容的 0.30.6）；新增 `apps/server/drizzle.config.ts` 与 `db:generate` 脚本；
+  - 生成正式基线 [`apps/server/drizzle/0000_phase1_baseline.sql`](<../../../apps/server/drizzle/0000_phase1_baseline.sql>)（44 张表、15 个唯一索引、45 个普通索引），追加 `memories_fts`/`document_chunks_fts` FTS5 虚拟表，并将 CREATE 语句统一为 `IF NOT EXISTS`；
+  - [`apps/server/src/db/index.ts`](<../../../apps/server/src/db/index.ts>) 删除启动期手写 DDL/24 条 ALTER，改为 `migrate(db, ...)` + 现有记忆种子；新增 `phase1-migrations.test.ts` 与启动期 DDL guardrail；
+  - 验证：`npm run verify` 退出码 0，TS Vitest 17/17（3 个文件）、Python 14/14；旧库副本迁移验证通过；真实 `data/` 未写，迁移前数据备份在 `10_工具目录/phase1-backups/data-20261219-082649.zip`（gitignored）；
+  - Slice 1.1 提交：`feat(phase1): add drizzle migration baseline`（本次提交）。
+- 原始目标与 Phase 0 提交保持只读/不变；下一片：Slice 1.2 领域表收敛。
+
+### 8. 风险与未决
+
+- **表集规模**：`~18 张` 是架构目标，不是精确表名清单；Slice 1.2 必须先固定逐表去留并更新本需求 README 与计划，不可边写边猜。
+- **旧库兼容**：基线迁移采用幂等 CREATE 以兼容现有开发库，但旧库若存在列/约束差异，仍需在 Slice 1.2 的正式收敛迁移中处理；旧库复核结果要记录。
+- **过渡期前端**：删除 loop API/loop-workbench 后，当前 Loop 静态前端在 Phase 2 完成前会缺接口；这是总计划安排的过渡状态，不作为 Phase 1 阻断项保留平行后端。
+- **数据安全**：任何 `data/` 重建/清理必须先备份到仓库外并记录；测试只使用临时库。
+- **工作量大**：Phase 1 涉及 44 表、170+ 路由与多套 AI 引擎；必须按切片计划逐片提交，不跨切片夹带，不跳过验证。
+- **跨端契约**：响应 Schema 落地后 `apps/web` 尚为静态旧原型，Phase 2 迁移时需按 shared 契约对齐，不在 Phase 1 顺手重写。
