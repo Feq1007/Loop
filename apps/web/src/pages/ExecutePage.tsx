@@ -13,6 +13,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { ExternalAgentHandoffDialog } from '../components/ExternalAgentHandoffDialog';
+import { TaskJumpCapsules, resolveTaskJumpTargets } from '../components/TaskJumpCapsules';
 import { ClosureProofDialog, SegmentedControl, SkeletonGroup } from '../design-system';
 import {
   endOfLocalDay,
@@ -189,7 +191,6 @@ const PRIORITY_LABEL: Record<string, string> = { all: '全部优先级', high: '
 export function ExecutePage() {
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
-  const navigateSpace = useUiStore((state) => state.navigateSpace);
   const [filters, setFilters] = useState<ExecuteFilters>({
     scope: 'all',
     status: 'all',
@@ -198,6 +199,7 @@ export function ExecutePage() {
     search: '',
   });
   const [proofTask, setProofTask] = useState<Task | null>(null);
+  const [handoffTask, setHandoffTask] = useState<Task | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -212,9 +214,23 @@ export function ExecutePage() {
     staleTime: 30_000,
   });
   const pluginsQuery = useQuery({ queryKey: ['plugins'], queryFn: api.listPlugins, staleTime: 30_000 });
+  const goalsQuery = useQuery({ queryKey: ['goals'], queryFn: api.listGoals, staleTime: 30_000 });
+  const sessionsQuery = useQuery({
+    queryKey: ['sessions', 'history', 'jump'],
+    queryFn: () => api.listSessionHistory(100),
+    staleTime: 30_000,
+  });
+  const calendarQuery = useQuery({
+    queryKey: ['calendar', 'all', 'jump'],
+    queryFn: () => api.getCalendarWindow(),
+    staleTime: 30_000,
+  });
 
   const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
   const dependencies = useMemo(() => dependenciesQuery.data ?? [], [dependenciesQuery.data]);
+  const goals = useMemo(() => goalsQuery.data ?? [], [goalsQuery.data]);
+  const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data]);
+  const allocations = useMemo(() => calendarQuery.data ?? [], [calendarQuery.data]);
   const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
   const blockedIds = useMemo(
     () => new Set(tasks.filter((task) => isBlockedTask(task, taskById, dependencies)).map((task) => task.id)),
@@ -286,6 +302,9 @@ export function ExecutePage() {
     void tasksQuery.refetch();
     void dependenciesQuery.refetch();
     void pluginsQuery.refetch();
+    void goalsQuery.refetch();
+    void sessionsQuery.refetch();
+    void calendarQuery.refetch();
   };
 
   const isPending = tasksQuery.isPending || dependenciesQuery.isPending;
@@ -469,7 +488,7 @@ export function ExecutePage() {
           filtered.map((task) => {
             const blocked = blockedIds.has(task.id);
             const progress = taskProgress(task);
-            const plugin = task.ownerPluginId && pluginIds.has(task.ownerPluginId) ? task.ownerPluginId : null;
+            const jumpTargets = resolveTaskJumpTargets(task, goals, sessions, allocations, pluginIds);
             const canStart = task.status === 'todo' || task.status === 'inbox';
             return (
               <article
@@ -530,6 +549,11 @@ export function ExecutePage() {
                         ))}
                       </div>
                     ) : null}
+                    <TaskJumpCapsules
+                      task={task}
+                      targets={jumpTargets}
+                      onHandoff={(selected) => setHandoffTask(selected)}
+                    />
                   </div>
                   <div className="task-right">
                     <div className="task-prog" aria-label={`进度 ${progress}%`}>
@@ -561,15 +585,6 @@ export function ExecutePage() {
                         <Check size={12} aria-hidden="true" /> 已闭环
                       </span>
                     )}
-                    {plugin ? (
-                      <button
-                        type="button"
-                        className="btn btn-ghost sm"
-                        onClick={() => navigateSpace(plugin)}
-                      >
-                        工坊 <Link2 size={12} aria-hidden="true" />
-                      </button>
-                    ) : null}
                   </div>
                 </div>
                 {task.status === 'done' && task.closureSummary ? (
@@ -593,6 +608,11 @@ export function ExecutePage() {
         onClose={() => setProofTask(null)}
         defaultType={proofTask?.closureType ?? 'check'}
         onSubmit={submitProof}
+      />
+
+      <ExternalAgentHandoffDialog
+        task={handoffTask}
+        onClose={() => setHandoffTask(null)}
       />
     </section>
   );

@@ -79,18 +79,21 @@ export function listGoals() {
 
   return allGoals.map((g) => {
     const links = allLinks.filter((l) => l.goalId === g.id);
+    const linkedTaskIds: string[] = [];
     let totalWeight = 0;
     let doneWeight = 0;
     for (const l of links) {
       const t = taskMap.get(l.taskId);
       if (!t || t.deletedAt) continue;
+      linkedTaskIds.push(l.taskId);
       totalWeight += l.weight;
       if (t.status === 'done') doneWeight += l.weight;
     }
     const progressPct = totalWeight > 0 ? Math.round((doneWeight / totalWeight) * 100) : 0;
     return {
       ...publicGoal(g),
-      linkedTaskCount: links.length,
+      linkedTaskCount: linkedTaskIds.length,
+      linkedTaskIds,
       progressPct,
     };
   });

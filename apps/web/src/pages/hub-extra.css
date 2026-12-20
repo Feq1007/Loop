@@ -40,3 +40,173 @@
   color: var(--err);
   font-size: var(--t-xs);
 }
+
+.task-jump-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.task-jump-row.is-compact {
+  margin-top: 6px;
+  gap: 5px;
+}
+
+.task-jump-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--d-1) var(--ease-out), border-color var(--d-1) var(--ease-out), color var(--d-1) var(--ease-out);
+}
+
+.task-jump-capsule:hover {
+  background: var(--surface-3);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.task-jump-capsule.is-agent {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line-2));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.task-jump-capsule.is-agent:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.handoff-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.handoff-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.handoff-meta dt {
+  font-size: 11px;
+  color: var(--ink-3);
+  margin-bottom: 2px;
+}
+
+.handoff-meta dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
+  word-break: break-all;
+}
+
+.handoff-prompt-label {
+  font-size: var(--t-xs);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.handoff-prompt {
+  width: 100%;
+  min-height: 220px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.handoff-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+.sched-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.sched-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+
+.sched-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sched-edit-field > span {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.sched-edit-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.sched-edit-conflicts {
+  padding: var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: var(--t-xs);
+}
+
+.sched-edit-conflicts ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}
+
+.sched-edit-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--line);
+}
+
+.cal-event.is-editable {
+  cursor: pointer;
+  text-align: left;
+}
+
+.cal-event.is-editable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .sched-edit-grid {
+    grid-template-columns: 1fr;
+  }
+}

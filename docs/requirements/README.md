@@ -54,6 +54,7 @@
 | REQ-20261219-11 | [查看](REQ-20261219-11-motion-atlas-production-sync/README.md) | 动效图谱更新同步到生产组件（首页弹幕/时间条/Tab/骨架屏/提示气泡） | 已完成（首页弹幕多标签+收起/撤销等） | 2026-12-19 |
 | REQ-20261219-12 | [查看](REQ-20261219-12-memory-dialog-actions/README.md) | 记忆纠正与删除改用弹窗动效 | 已完成（设计系统 Dialog · loop-fade-in + loop-pop-in） | 2026-12-20 |
 | REQ-20261220-01 | [查看](REQ-20261220-01-segmented-control-motion/README.md) | 分段控件滑动动效（图谱第 33 项 · 全站 .seg 统一） | 已完成（SegmentedControl · seg-ink · 11 处迁移） | 2026-12-20 |
+| REQ-20261220-02 | [查看](REQ-20261220-02-phase3-closure-handoff-schedule/README.md) | Phase 3 收口切片 A：外部 Agent MCP 交接、全链路互跳胶囊与日程编辑 | 已完成（handoff + CONTEXT.md + 互跳胶囊 + 日程编辑/移回待排期 + 隔离 E2E 通过） | 2026-12-20 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

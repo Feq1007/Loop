@@ -43,6 +43,7 @@ import {
   CreateSessionInputSchema,
   CreateTaskInputSchema,
   DeleteMemoryResponseSchema,
+  DeleteScheduleAllocationResponseSchema,
   DeleteTaskResponseSchema,
   ExecutorListResponseSchema,
   dateKeyInTimeZone,
@@ -143,11 +144,14 @@ import {
   SessionSpaceResponseSchema,
   TaskDependencyListResponseSchema,
   TaskDetailResponseSchema,
+  TaskHandoffResponseSchema,
   TaskListResponseSchema,
   TaskResponseSchema,
   UploadSessionAttachmentInputSchema,
   TypedTaskClosureInputSchema,
   TypedTaskClosureResponseSchema,
+  UpdateScheduleAllocationInputSchema,
+  UpdateScheduleAllocationResponseSchema,
   UpdateRunStatusInputSchema,
   UpdateRuntimeAgentInputSchema,
   UpdateRuntimeSkillInputSchema,
@@ -222,7 +226,10 @@ import {
   commitPlanVersion,
   listPlanVersions,
   getCalendarWindow,
+  updateScheduleAllocation,
+  deleteScheduleAllocation,
 } from '../domain/scheduler-service.js';
+import { buildExternalAgentHandoff } from '../domain/vault-projector.js';
 import { evaluateSentinelAlerts, runSentinelSweep } from '../domain/sentinel-service.js';
 import { aggregateActionReview, generateActionReview } from '../domain/review-service.js';
 import {
@@ -482,6 +489,21 @@ export async function registerRoutes(app: FastifyInstance) {
   app.get('/api/v1/calendar/window', async (req) => {
     const q = req.query as { start?: string; end?: string };
     return CalendarWindowResponseSchema.parse({ data: getCalendarWindow(q.start, q.end) });
+  });
+
+  app.patch('/api/v1/schedule/allocations/:id', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = UpdateScheduleAllocationInputSchema.parse(req.body ?? {});
+    return UpdateScheduleAllocationResponseSchema.parse({
+      data: updateScheduleAllocation(id, body),
+    });
+  });
+
+  app.delete('/api/v1/schedule/allocations/:id', async (req) => {
+    const { id } = req.params as { id: string };
+    return DeleteScheduleAllocationResponseSchema.parse({
+      data: deleteScheduleAllocation(id),
+    });
   });
 
   app.get('/api/v1/plans/versions', async () => {
@@ -1127,6 +1149,13 @@ export async function registerRoutes(app: FastifyInstance) {
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
+  });
+
+  app.post('/api/v1/tasks/:id/handoff', async (req) => {
+    const { id } = req.params as { id: string };
+    return TaskHandoffResponseSchema.parse({
+      data: buildExternalAgentHandoff(id),
+    });
   });
 
   app.delete('/api/v1/tasks/:id', async (req, reply) => {

@@ -266,6 +266,22 @@ export const TaskListResponseSchema = ApiDataSchema(z.array(TaskSchema));
 export const TaskDetailResponseSchema = ApiDataSchema(TaskDetailSchema);
 export const TaskDependencyListResponseSchema = ApiDataSchema(z.array(TaskDependencySchema));
 
+export const TaskHandoffSchema = z
+  .object({
+    taskId: z.string(),
+    displayCode: z.string(),
+    title: z.string(),
+    vaultPath: z.string(),
+    contextPath: z.string(),
+    mcpEndpoint: z.string(),
+    handoffPrompt: z.string(),
+    projectedAt: z.string(),
+  })
+  .strict();
+
+export const TaskHandoffResponseSchema = ApiDataSchema(TaskHandoffSchema);
+
+export type TaskHandoff = z.infer<typeof TaskHandoffSchema>;
 export type CreateTaskInput = z.infer<typeof CreateTaskInputSchema>;
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInputSchema>;
 export type CompleteTaskClosureInput = z.infer<typeof CompleteTaskClosureInputSchema>;

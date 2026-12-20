@@ -73,6 +73,7 @@ export const GoalDetailSchema = z
 
 export const GoalListItemSchema = GoalSchema.extend({
   linkedTaskCount: z.number().int(),
+  linkedTaskIds: z.array(z.string()),
   progressPct: z.number().int(),
 }).strict();
 

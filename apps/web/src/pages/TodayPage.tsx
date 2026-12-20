@@ -33,6 +33,8 @@ import {
 import { api } from '../api/client';
 import { ProposalPreviewDialog } from '../app/ProposalPreviewDialog';
 import { HUB_LOOP_ROUTES, HUB_ROUTE_META, type HubLoopRoute } from '../app/routes';
+import { ExternalAgentHandoffDialog } from '../components/ExternalAgentHandoffDialog';
+import { TaskJumpCapsules, resolveTaskJumpTargets } from '../components/TaskJumpCapsules';
 import { Portal, SegmentedControl } from '../design-system';
 import { prefersReducedMotion } from '../design-system/motion';
 import {
@@ -708,6 +710,7 @@ export function TodayPage() {
   const [submitting, setSubmitting] = useState(false);
   const [taskFilter, setTaskFilter] = useState<'all' | 'todo' | 'doing'>('all');
   const [previewProposal, setPreviewProposal] = useState<Proposal | null>(null);
+  const [handoffTask, setHandoffTask] = useState<Task | null>(null);
   const [timerTaskId, setTimerTaskId] = useState<string | null>(null);
   const [timerStartedAt, setTimerStartedAt] = useState<number | null>(null);
   const [timerNow, setTimerNow] = useState(() => Date.now());
@@ -754,6 +757,16 @@ export function TodayPage() {
     queryFn: api.listGoals,
     staleTime: 30_000,
   });
+  const sessionsQuery = useQuery({
+    queryKey: ['sessions', 'history', 'jump'],
+    queryFn: () => api.listSessionHistory(100),
+    staleTime: 30_000,
+  });
+  const allAllocationsQuery = useQuery({
+    queryKey: ['calendar', 'all', 'jump'],
+    queryFn: () => api.getCalendarWindow(),
+    staleTime: 30_000,
+  });
   const memoriesQuery = useQuery({
     queryKey: ['memories', ''],
     queryFn: () => api.listMemories(''),
@@ -766,7 +779,13 @@ export function TodayPage() {
   const proposals = proposalQuery.data ?? [];
   const plugins = pluginsQuery.data ?? [];
   const goals = goalsQuery.data ?? [];
+  const sessions = sessionsQuery.data ?? [];
+  const allAllocations = allAllocationsQuery.data ?? [];
   const memories = memoriesQuery.data ?? [];
+  const validPluginIds = useMemo(
+    () => new Set(plugins.map((plugin) => plugin.id)),
+    [plugins]
+  );
 
   const openTasks = useMemo(() => tasks.filter(isOpenTask), [tasks]);
   const openToday = useMemo(
@@ -1307,6 +1326,12 @@ export function TodayPage() {
                       </span>
                       <span className="loop-today-priority">P{task.priority}</span>
                     </div>
+                    <TaskJumpCapsules
+                      task={task}
+                      compact
+                      targets={resolveTaskJumpTargets(task, goals, sessions, allAllocations, validPluginIds)}
+                      onHandoff={(selected) => setHandoffTask(selected)}
+                    />
                   </div>
                   {timerTaskId === task.id ? <span className="pill warn">专注中</span> : null}
                   {isOpenTask(task) ? (
@@ -1403,6 +1428,11 @@ export function TodayPage() {
       <ProposalPreviewDialog
         proposal={previewProposal}
         onClose={() => setPreviewProposal(null)}
+      />
+
+      <ExternalAgentHandoffDialog
+        task={handoffTask}
+        onClose={() => setHandoffTask(null)}
       />
     </div>
   );

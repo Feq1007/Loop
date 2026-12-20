@@ -1,6 +1,14 @@
 import { ulid } from 'ulid';
-import { and, desc, eq } from 'drizzle-orm';
-import { addDaysToDateKey, dateKeyInTimeZone, zonedDateTimeToUtcIso } from '@workplatform/shared';
+import { and, desc, eq, ne } from 'drizzle-orm';
+import {
+  addDaysToDateKey,
+  dateKeyInTimeZone,
+  ERROR_CODES,
+  WorkPlatformError,
+  zonedDateTimeToUtcIso,
+  type ScheduleAllocationConflict,
+  type UpdateScheduleAllocationInput,
+} from '@workplatform/shared';
 import { db } from '../db/index.js';
 import {
   tasks,
@@ -451,4 +459,164 @@ export function getCalendarWindow(startAt?: string, endAt?: string) {
     if (endAt && a.startAt > endAt) return false;
     return true;
   });
+}
+
+export function updateScheduleAllocation(
+  allocationId: string,
+  patch: UpdateScheduleAllocationInput
+): {
+  allocation: typeof scheduleAllocations.$inferSelect;
+  conflicts: ScheduleAllocationConflict[];
+} {
+  const current = db
+    .select()
+    .from(scheduleAllocations)
+    .where(eq(scheduleAllocations.id, allocationId))
+    .get();
+  if (!current) {
+    throw new WorkPlatformError(
+      ERROR_CODES.NOT_FOUND,
+      `SCHEDULE_ALLOCATION_NOT_FOUND: ${allocationId}`,
+      404
+    );
+  }
+
+  const nextStartAt = patch.startAt ?? current.startAt;
+  const nextEndAt = patch.endAt ?? current.endAt;
+  const startMs = Date.parse(nextStartAt);
+  const endMs = Date.parse(nextEndAt);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    throw new WorkPlatformError(
+      ERROR_CODES.VALIDATION_ERROR,
+      'INVALID_ALLOCATION_RANGE: endAt must be later than startAt',
+      400
+    );
+  }
+
+  const nextStartIso = new Date(startMs).toISOString();
+  const nextEndIso = new Date(endMs).toISOString();
+  const timeChanged = nextStartIso !== current.startAt || nextEndIso !== current.endAt;
+
+  const others = db
+    .select()
+    .from(scheduleAllocations)
+    .where(ne(scheduleAllocations.id, allocationId))
+    .all();
+  const allTasks = db.select().from(tasks).all();
+  const taskMap = new Map(allTasks.map((t) => [t.id, t]));
+
+  const conflicts: ScheduleAllocationConflict[] = others
+    .filter((other) => other.startAt < nextEndIso && nextStartIso < other.endAt)
+    .map((other) => ({
+      allocationId: other.id,
+      taskId: other.taskId,
+      title: other.title || taskMap.get(other.taskId)?.title || '已排期任务',
+      startAt: other.startAt,
+      endAt: other.endAt,
+    }));
+
+  const ts = nowIso();
+  const updated = db.transaction((tx) => {
+    tx.update(scheduleAllocations)
+      .set({
+        startAt: nextStartIso,
+        endAt: nextEndIso,
+        locked: patch.locked ?? current.locked,
+        title: patch.title !== undefined ? patch.title : current.title,
+        note: patch.note !== undefined ? patch.note : current.note,
+      })
+      .where(eq(scheduleAllocations.id, allocationId))
+      .run();
+
+    if (timeChanged) {
+      const task = tx.select().from(tasks).where(eq(tasks.id, current.taskId)).get();
+      if (task) {
+        tx.update(tasks)
+          .set({ rescheduleCount: task.rescheduleCount + 1, updatedAt: ts })
+          .where(eq(tasks.id, task.id))
+          .run();
+      }
+    }
+
+    appendDomainEventTx(tx, {
+      aggregateType: 'schedule_allocation',
+      aggregateId: allocationId,
+      aggregateVersion: 1,
+      eventType: 'schedule.allocation_updated',
+      actorType: 'user',
+      actorId: 'user',
+      payload: {
+        allocationId,
+        taskId: current.taskId,
+        startAt: nextStartIso,
+        endAt: nextEndIso,
+        timeChanged,
+        conflictCount: conflicts.length,
+      },
+    });
+
+    return tx
+      .select()
+      .from(scheduleAllocations)
+      .where(eq(scheduleAllocations.id, allocationId))
+      .get()!;
+  });
+
+  broadcastSse('schedule.allocation_updated', {
+    allocationId,
+    taskId: current.taskId,
+    startAt: nextStartIso,
+    endAt: nextEndIso,
+  });
+
+  return { allocation: updated, conflicts };
+}
+
+export function deleteScheduleAllocation(allocationId: string): {
+  deleted: true;
+  allocationId: string;
+  taskId: string;
+} {
+  const current = db
+    .select()
+    .from(scheduleAllocations)
+    .where(eq(scheduleAllocations.id, allocationId))
+    .get();
+  if (!current) {
+    throw new WorkPlatformError(
+      ERROR_CODES.NOT_FOUND,
+      `SCHEDULE_ALLOCATION_NOT_FOUND: ${allocationId}`,
+      404
+    );
+  }
+
+  db.transaction((tx) => {
+    tx.delete(scheduleAllocations)
+      .where(eq(scheduleAllocations.id, allocationId))
+      .run();
+
+    appendDomainEventTx(tx, {
+      aggregateType: 'schedule_allocation',
+      aggregateId: allocationId,
+      aggregateVersion: 1,
+      eventType: 'schedule.allocation_removed',
+      actorType: 'user',
+      actorId: 'user',
+      payload: {
+        allocationId,
+        taskId: current.taskId,
+      },
+    });
+  });
+
+  broadcastSse('schedule.allocation_removed', {
+    allocationId,
+    taskId: current.taskId,
+  });
+
+  return {
+    deleted: true,
+    allocationId,
+    taskId: current.taskId,
+  };
 }

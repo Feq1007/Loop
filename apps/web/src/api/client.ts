@@ -15,6 +15,7 @@ import {
   CreateTaskInputSchema,
   CreateTimeEntryInputSchema,
   DeleteMemoryResponseSchema,
+  DeleteScheduleAllocationResponseSchema,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
   KnowledgeSearchResponseSchema,
@@ -50,6 +51,7 @@ import {
   SessionSpaceResponseSchema,
   TaskDetailResponseSchema,
   TaskDependencyListResponseSchema,
+  TaskHandoffResponseSchema,
   TaskListResponseSchema,
   TaskResponseSchema,
   TimeEntryListResponseSchema,
@@ -57,6 +59,8 @@ import {
   TypedTaskClosureInputSchema,
   TypedTaskClosureResponseSchema,
   UpdateGoalInputSchema,
+  UpdateScheduleAllocationInputSchema,
+  UpdateScheduleAllocationResponseSchema,
   UpdateTaskInputSchema,
   UploadSessionAttachmentInputSchema,
 } from '@workplatform/shared';
@@ -80,6 +84,7 @@ import type {
   SendMessageInput,
   TypedTaskClosureInput,
   UpdateGoalInput,
+  UpdateScheduleAllocationInput,
   UpdateTaskInput,
   UploadSessionAttachmentInput,
 } from '@workplatform/shared';
@@ -243,6 +248,13 @@ export const api = {
       `/api/v1/tasks/${encodeURIComponent(id)}/closure`,
       (raw) => TaskResponseSchema.parse(raw),
       { method: 'POST', body: CompleteTaskClosureInputSchema.parse(input) }
+    ),
+
+  prepareTaskHandoff: (id: string) =>
+    requestData(
+      `/api/v1/tasks/${encodeURIComponent(id)}/handoff`,
+      (raw) => TaskHandoffResponseSchema.parse(raw),
+      { method: 'POST' }
     ),
 
   listDependencies: () =>
@@ -441,6 +453,20 @@ export const api = {
       CalendarWindowResponseSchema.parse(raw)
     );
   },
+
+  updateScheduleAllocation: (id: string, input: UpdateScheduleAllocationInput) =>
+    requestData(
+      `/api/v1/schedule/allocations/${encodeURIComponent(id)}`,
+      (raw) => UpdateScheduleAllocationResponseSchema.parse(raw),
+      { method: 'PATCH', body: UpdateScheduleAllocationInputSchema.parse(input) }
+    ),
+
+  deleteScheduleAllocation: (id: string) =>
+    requestData(
+      `/api/v1/schedule/allocations/${encodeURIComponent(id)}`,
+      (raw) => DeleteScheduleAllocationResponseSchema.parse(raw),
+      { method: 'DELETE' }
+    ),
 
   getReviewMetrics: (window: { startDate?: string; endDate?: string } = {}) => {
     const params = new URLSearchParams();

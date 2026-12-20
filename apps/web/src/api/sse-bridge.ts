@@ -86,6 +86,7 @@ export function invalidationKeysForEvent(
   if (
     eventType.startsWith('task.') ||
     eventType.startsWith('goal.') ||
+    eventType.startsWith('schedule.') ||
     eventType.startsWith('memory.') ||
     eventType.startsWith('session.') ||
     eventType.startsWith('parse_job.') ||
@@ -113,10 +114,11 @@ export function invalidationKeysForEvent(
     if (taskId) add(['task', taskId]);
   } else if (eventType === 'goal.created' || eventType === 'goal.updated') {
     add(['goals']);
-  } else if (eventType === 'plan.committed') {
+  } else if (eventType === 'plan.committed' || eventType.startsWith('schedule.')) {
     add(['plans']);
     add(['calendar']);
     add(['tasks']);
+    add(['review-metrics']);
   } else if (eventType.startsWith('memory.')) {
     add(['memories']);
     add(['review-metrics']);

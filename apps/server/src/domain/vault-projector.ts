@@ -1,9 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { eq } from 'drizzle-orm';
+import { eq, inArray, and } from 'drizzle-orm';
+import { ERROR_CODES, WorkPlatformError, type TaskHandoff } from '@workplatform/shared';
 import { db } from '../db/index.js';
-import { tasks, acceptanceCriteria, acceptanceEvidence, artifacts } from '../db/schema.js';
-import { config, isInsideDir } from '../config.js';
+import {
+  tasks,
+  acceptanceCriteria,
+  acceptanceEvidence,
+  artifacts,
+  goals,
+  goalTasks,
+  memories,
+} from '../db/schema.js';
+import { config, isInsideDir, nowIso } from '../config.js';
 
 function atomicWrite(filePath: string, content: string) {
   const dir = path.dirname(filePath);
@@ -49,6 +58,24 @@ export function projectTaskToVault(taskId: string) {
   }
 
   const artifactList = db.select().from(artifacts).where(eq(artifacts.taskId, taskId)).all();
+
+  const goalLinks = db.select().from(goalTasks).where(eq(goalTasks.taskId, taskId)).all();
+  const linkedGoals = goalLinks
+    .map((link) => db.select().from(goals).where(eq(goals.id, link.goalId)).get())
+    .filter((g): g is NonNullable<typeof g> => Boolean(g));
+
+  const memoryScopes = task.ownerPluginId ? ['global', task.ownerPluginId] : ['global'];
+  const relevantMemories = db
+    .select()
+    .from(memories)
+    .where(
+      and(
+        eq(memories.confirmationStatus, 'user_confirmed'),
+        inArray(memories.scope, memoryScopes)
+      )
+    )
+    .all()
+    .slice(0, 5);
 
   const readme = [
     `# ${task.displayCode} · ${task.title}`,
@@ -96,11 +123,32 @@ export function projectTaskToVault(taskId: string) {
     `task_id: ${task.id}`,
     `category: ${task.categoryDir}`,
     `status: ${task.status}`,
+    `closure_type: ${task.closureType}`,
     `version: ${task.version}`,
     `vault_path: ${task.vaultPath}`,
+    task.ownerPluginId ? `owner_plugin: ${task.ownerPluginId}` : '',
     '',
     '## Goal',
     task.goalNote || task.title,
+    '',
+    '## Linked Goals',
+    ...(linkedGoals.length
+      ? linkedGoals.map((g) => `- ${g.title} (\`${g.id}\`)`)
+      : ['- None']),
+    '',
+    '## Acceptance Criteria',
+    ...(criteriaList.length
+      ? criteriaList.map((c) => {
+          const evs = evidenceByCriteria.get(c.id) || [];
+          const accepted = evs.some((e) => e.verificationStatus === 'accepted');
+          return `- [${accepted ? 'x' : ' '}] ${c.title} (\`${c.kind}\`)`;
+        })
+      : ['- None']),
+    '',
+    '## Confirmed Memories',
+    ...(relevantMemories.length
+      ? relevantMemories.map((m) => `- [${m.scope}/${m.type}] ${m.content}`)
+      : ['- None']),
     '',
     '## References',
     ...(task.referencesJson?.length
@@ -115,8 +163,57 @@ export function projectTaskToVault(taskId: string) {
       ? artifactList.map((a) => `- [${a.artifactType}] ${a.title}: ${a.vaultPath}`)
       : ['- None']),
     '',
-  ].join('\n');
+  ]
+    .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+    .join('\n');
 
   atomicWrite(path.join(fullDir, 'README.md'), readme);
   atomicWrite(path.join(fullDir, 'CONTEXT.md'), contextMd);
+}
+
+/**
+ * 为外部 Agent（Antigravity / Claude Code / DeepSeek Harness 等）生成标准 MCP 交接包。
+ * 严禁在 prompt 中嵌入任何真实密钥值。
+ */
+export function buildExternalAgentHandoff(taskId: string): TaskHandoff {
+  const task = db.select().from(tasks).where(eq(tasks.id, taskId)).get();
+  if (!task || task.deletedAt) {
+    throw new WorkPlatformError(ERROR_CODES.NOT_FOUND, `TASK_NOT_FOUND: ${taskId}`, 404);
+  }
+
+  projectTaskToVault(taskId);
+
+  const normalizedVaultPath = task.vaultPath.replaceAll('\\', '/').replace(/\/+$/, '');
+  const contextPath = `${normalizedVaultPath}/CONTEXT.md`;
+  const mcpEndpoint = `http://127.0.0.1:${config.port}/mcp`;
+  const projectedAt = nowIso();
+
+  const handoffPrompt = [
+    `请通过 WorkPlatform MCP 接力执行以下任务：`,
+    `- task_id: ${task.id}`,
+    `- display_code: ${task.displayCode}`,
+    `- title: ${task.title}`,
+    `- category: ${task.categoryDir}`,
+    `- closure_type: ${task.closureType}`,
+    `- CONTEXT.md: ${contextPath}`,
+    `- MCP Endpoint: ${mcpEndpoint}`,
+    ``,
+    `鉴权说明：调用 MCP 时请在请求头携带 \`X-Capability-Token\`（或受信任环境的 \`X-Internal-Secret\`），请勿在日志或产出中记录密钥值。`,
+    ``,
+    `建议调用流程：`,
+    `1. [R0] 读取上下文与约束：阅读上述 CONTEXT.md，或调用 \`workbench.tasks.list\` / \`workbench.memory.search\``,
+    `2. [R1] 上报中间进度、产物与证据：调用 \`workbench.tasks.update_progress\`、\`workbench.artifacts.register\`、\`workbench.tasks.add_evidence\``,
+    `3. [R2/R3] 提交闭环或审批提案：调用 \`workbench.tasks.complete_closure\` 或 \`workbench.approvals.submit_proposal\`（写操作受 ToolGateway 审批闸门保护）`,
+  ].join('\n');
+
+  return {
+    taskId: task.id,
+    displayCode: task.displayCode,
+    title: task.title,
+    vaultPath: normalizedVaultPath,
+    contextPath,
+    mcpEndpoint,
+    handoffPrompt,
+    projectedAt,
+  };
 }

@@ -321,6 +321,8 @@ export function GoalsPage() {
   const pushToast = useUiStore((state) => state.pushToast);
   const navigateHub = useUiStore((state) => state.navigateHub);
   const setActiveSessionId = useUiStore((state) => state.setActiveSessionId);
+  const activeGoalId = useUiStore((state) => state.activeGoalId);
+  const setActiveGoalId = useUiStore((state) => state.setActiveGoalId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<GoalFilter>('all');
   const [search, setSearch] = useState('');
@@ -354,6 +356,12 @@ export function GoalsPage() {
     enabled: Boolean(activeId),
   });
   const detail = detailQuery.data ?? null;
+
+  useEffect(() => {
+    if (!activeGoalId) return;
+    setSelectedId(activeGoalId);
+    setActiveGoalId(null);
+  }, [activeGoalId, setActiveGoalId]);
 
   useEffect(() => {
     setEditing(false);

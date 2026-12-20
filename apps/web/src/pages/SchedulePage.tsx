@@ -1,14 +1,17 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Lock,
   Sparkles,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { Dialog } from '../design-system';
 import {
   endOfLocalWeek,
   errorMessage,
@@ -70,6 +73,58 @@ export function weekNumberFor(date: Date): number {
   return Math.ceil((days + start.getDay() + 1) / 7);
 }
 
+export function computeWeekOffsetForDate(isoDate: string, now = new Date()): number {
+  const target = new Date(isoDate);
+  if (Number.isNaN(target.getTime())) return 0;
+  const currentWeekStart = startOfLocalWeek(now);
+  const targetWeekStart = startOfLocalWeek(target);
+  return Math.round((targetWeekStart.getTime() - currentWeekStart.getTime()) / (7 * 86_400_000));
+}
+
+export function findLocalAllocationConflicts(
+  editingId: string,
+  nextStartIso: string,
+  nextEndIso: string,
+  allocations: Allocation[],
+  taskById: Map<string, Task>
+): Array<{ id: string; title: string; startAt: string; endAt: string }> {
+  const startMs = Date.parse(nextStartIso);
+  const endMs = Date.parse(nextEndIso);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return [];
+  return allocations
+    .filter((item) => item.id !== editingId)
+    .filter((item) => {
+      const otherStart = Date.parse(item.startAt);
+      const otherEnd = Date.parse(item.endAt);
+      return otherStart < endMs && startMs < otherEnd;
+    })
+    .map((item) => ({
+      id: item.id,
+      title: item.title || taskById.get(item.taskId)?.title || '已排期任务',
+      startAt: item.startAt,
+      endAt: item.endAt,
+    }));
+}
+
+function toLocalDateInput(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function toLocalTimeInput(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function combineLocalDateTime(dateStr: string, timeStr: string): string | null {
+  if (!dateStr || !timeStr) return null;
+  const parsed = new Date(`${dateStr}T${timeStr}:00`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
+}
+
 export interface PlacedAllocation {
   allocation: Allocation;
   top: number;
@@ -95,10 +150,27 @@ export function placeAllocations(allocation: Allocation): {
 export function SchedulePage() {
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
+  const activeScheduleDate = useUiStore((state) => state.activeScheduleDate);
+  const setActiveScheduleDate = useUiStore((state) => state.setActiveScheduleDate);
   const [weekOffset, setWeekOffset] = useState(0);
   const [proposal, setProposal] = useState<ScheduleProposal | null>(null);
-  const [busy, setBusy] = useState<'propose' | 'commit' | null>(null);
+  const [busy, setBusy] = useState<'propose' | 'commit' | 'save' | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editingAllocation, setEditingAllocation] = useState<Allocation | null>(null);
+  const [editDate, setEditDate] = useState('');
+  const [editStartTime, setEditStartTime] = useState('');
+  const [editEndTime, setEditEndTime] = useState('');
+  const [editLocked, setEditLocked] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editNote, setEditNote] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!activeScheduleDate) return;
+    setWeekOffset(computeWeekOffsetForDate(activeScheduleDate));
+    setProposal(null);
+    setActiveScheduleDate(null);
+  }, [activeScheduleDate, setActiveScheduleDate]);
 
   const now = new Date();
   const anchor = useMemo(() => addDays(new Date(), weekOffset * 7), [weekOffset]);
@@ -204,6 +276,87 @@ export function SchedulePage() {
       });
     } catch (cause) {
       setError(errorMessage(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const openEditAllocation = (allocation: Allocation) => {
+    setEditingAllocation(allocation);
+    setEditDate(toLocalDateInput(allocation.startAt));
+    setEditStartTime(toLocalTimeInput(allocation.startAt));
+    setEditEndTime(toLocalTimeInput(allocation.endAt));
+    setEditLocked(allocation.locked);
+    setEditTitle(allocation.title ?? '');
+    setEditNote(allocation.note ?? '');
+    setEditError(null);
+  };
+
+  const editStartIso = combineLocalDateTime(editDate, editStartTime);
+  const editEndIso = combineLocalDateTime(editDate, editEndTime);
+  const localConflicts = useMemo(() => {
+    if (!editingAllocation || !editStartIso || !editEndIso) return [];
+    return findLocalAllocationConflicts(
+      editingAllocation.id,
+      editStartIso,
+      editEndIso,
+      allocations,
+      taskById
+    );
+  }, [allocations, editEndIso, editStartIso, editingAllocation, taskById]);
+
+  const saveAllocation = async () => {
+    if (!editingAllocation || busy) return;
+    if (!editStartIso || !editEndIso) {
+      setEditError('请填写合法的日期与开始/结束时间。');
+      return;
+    }
+    if (Date.parse(editEndIso) <= Date.parse(editStartIso)) {
+      setEditError('结束时间必须晚于开始时间。');
+      return;
+    }
+    setBusy('save');
+    setEditError(null);
+    try {
+      const result = await api.updateScheduleAllocation(editingAllocation.id, {
+        startAt: editStartIso,
+        endAt: editEndIso,
+        locked: editLocked,
+        title: editTitle.trim() || null,
+        note: editNote.trim() || null,
+      });
+      await invalidate();
+      setEditingAllocation(null);
+      pushToast({
+        title: result.conflicts.length > 0 ? '日程已更新（存在时间重叠）' : '日程已更新',
+        body:
+          result.conflicts.length > 0
+            ? `与 ${result.conflicts.length} 条既有日程重叠`
+            : `${formatClock(result.allocation.startAt)} – ${formatClock(result.allocation.endAt)}`,
+        tone: result.conflicts.length > 0 ? 'warn' : 'ok',
+      });
+    } catch (cause) {
+      setEditError(errorMessage(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const removeAllocation = async () => {
+    if (!editingAllocation || busy) return;
+    setBusy('delete');
+    setEditError(null);
+    try {
+      await api.deleteScheduleAllocation(editingAllocation.id);
+      await invalidate();
+      setEditingAllocation(null);
+      pushToast({
+        title: '已移回待排期',
+        body: taskById.get(editingAllocation.taskId)?.title ?? editingAllocation.title ?? '任务',
+        tone: 'ok',
+      });
+    } catch (cause) {
+      setEditError(errorMessage(cause));
     } finally {
       setBusy(null);
     }
@@ -422,17 +575,22 @@ export function SchedulePage() {
                         ? CATEGORY_HUES[task.categoryDir] ?? 'var(--c-schedule)'
                         : 'var(--c-schedule)';
                       return (
-                        <div
+                        <button
                           key={allocation.id}
-                          className={`cal-event ${compact ? 'is-compact' : ''}`}
+                          type="button"
+                          className={`cal-event is-editable ${compact ? 'is-compact' : ''}`}
                           style={{ top, height, left: 4 + lane * 10, '--hue': hue } as CSSProperties}
-                          title={`${title} · ${formatClock(allocation.startAt)} – ${formatClock(allocation.endAt)}${allocation.locked ? ' · 已锁定' : ''}`}
+                          title={`${title} · ${formatClock(allocation.startAt)} – ${formatClock(allocation.endAt)}${allocation.locked ? ' · 已锁定' : ''}（点击编辑）`}
+                          onClick={() => openEditAllocation(allocation)}
                         >
-                          <b>{title}</b>
+                          <b>
+                            {allocation.locked ? <Lock size={10} aria-hidden="true" style={{ marginRight: 3, verticalAlign: 'middle' }} /> : null}
+                            {title}
+                          </b>
                           <small>
                             {formatClock(allocation.startAt)} – {formatClock(allocation.endAt)}
                           </small>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -453,6 +611,131 @@ export function SchedulePage() {
           <CalendarDays size={13} aria-hidden="true" style={{ verticalAlign: 'middle' }} /> 本周还没有日历分配。点击「无冲突排期」从待排期任务生成真实排期提案，再确认提交。
         </p>
       ) : null}
+
+      <Dialog
+        open={Boolean(editingAllocation)}
+        onClose={() => {
+          if (busy === 'save' || busy === 'delete') return;
+          setEditingAllocation(null);
+        }}
+        title="编辑日程安排"
+        description={
+          editingAllocation
+            ? taskById.get(editingAllocation.taskId)?.title ?? editingAllocation.title ?? editingAllocation.taskId
+            : undefined
+        }
+      >
+        <div className="sched-edit-form">
+          {editError ? (
+            <p className="hub-error-line" role="alert">
+              {editError}
+            </p>
+          ) : null}
+
+          <div className="sched-edit-grid">
+            <label className="sched-edit-field">
+              <span>日期</span>
+              <input
+                type="date"
+                className="loop-input"
+                value={editDate}
+                onChange={(event) => setEditDate(event.target.value)}
+              />
+            </label>
+            <label className="sched-edit-field">
+              <span>开始时间</span>
+              <input
+                type="time"
+                className="loop-input"
+                value={editStartTime}
+                onChange={(event) => setEditStartTime(event.target.value)}
+              />
+            </label>
+            <label className="sched-edit-field">
+              <span>结束时间</span>
+              <input
+                type="time"
+                className="loop-input"
+                value={editEndTime}
+                onChange={(event) => setEditEndTime(event.target.value)}
+              />
+            </label>
+          </div>
+
+          <label className="sched-edit-field">
+            <span>自定义标题（可选）</span>
+            <input
+              type="text"
+              className="loop-input"
+              value={editTitle}
+              placeholder="留空则显示任务标题"
+              onChange={(event) => setEditTitle(event.target.value)}
+            />
+          </label>
+
+          <label className="sched-edit-field">
+            <span>备注（可选）</span>
+            <textarea
+              className="loop-input"
+              rows={2}
+              value={editNote}
+              onChange={(event) => setEditNote(event.target.value)}
+            />
+          </label>
+
+          <label className="sched-edit-check">
+            <input
+              type="checkbox"
+              checked={editLocked}
+              onChange={(event) => setEditLocked(event.target.checked)}
+            />
+            锁定该时间块（自动排期时不被覆盖）
+          </label>
+
+          {localConflicts.length > 0 ? (
+            <div className="sched-edit-conflicts" role="status">
+              <b>检测到 {localConflicts.length} 条时间重叠：</b>
+              <ul>
+                {localConflicts.map((conflict) => (
+                  <li key={conflict.id}>
+                    {conflict.title}（{formatClock(conflict.startAt)} – {formatClock(conflict.endAt)}）
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          <div className="sched-edit-actions">
+            <button
+              type="button"
+              className="btn btn-ghost sm"
+              disabled={busy !== null}
+              onClick={() => void removeAllocation()}
+            >
+              <Trash2 size={13} aria-hidden="true" />
+              {busy === 'delete' ? '移除中…' : '移回待排期'}
+            </button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-ghost sm"
+                disabled={busy !== null}
+                onClick={() => setEditingAllocation(null)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary sm"
+                disabled={busy !== null}
+                onClick={() => void saveAllocation()}
+              >
+                {busy === 'save' ? '保存中…' : '保存修改'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </Dialog>
     </section>
   );
 }

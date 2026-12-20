@@ -93,6 +93,10 @@ export interface UiState {
   location: AppLocation;
   /** 快收集/搜索跳转到「探索与设计」时要选中的会话/课题 */
   activeSessionId: string | null;
+  /** 从任务胶囊跳转到「目标规划」时要选中的目标 */
+  activeGoalId: string | null;
+  /** 从任务胶囊跳转到「时间安排」时要定位到的日期（ISO 字符串） */
+  activeScheduleDate: string | null;
   paletteOpen: boolean;
   authDialogOpen: boolean;
   quickCaptureOpen: boolean;
@@ -109,6 +113,8 @@ export interface UiState {
   navigateHub: (route: HubRoute) => void;
   navigateSpace: (spaceId: string) => void;
   setActiveSessionId: (sessionId: string | null) => void;
+  setActiveGoalId: (goalId: string | null) => void;
+  setActiveScheduleDate: (isoDate: string | null) => void;
   syncLocation: () => void;
   setPaletteOpen: (open: boolean) => void;
   togglePalette: () => void;
@@ -132,6 +138,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   sseConnected: false,
   location: initialLocation(),
   activeSessionId: null,
+  activeGoalId: null,
+  activeScheduleDate: null,
   paletteOpen: false,
   authDialogOpen: false,
   quickCaptureOpen: false,
@@ -189,6 +197,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
 
   setActiveSessionId: (sessionId) => set({ activeSessionId: sessionId }),
+  setActiveGoalId: (goalId) => set({ activeGoalId: goalId }),
+  setActiveScheduleDate: (isoDate) => set({ activeScheduleDate: isoDate }),
 
   syncLocation: () => {
     if (typeof window === 'undefined') return;
