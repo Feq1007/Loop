@@ -24,10 +24,37 @@ const GITHUB_RESERVED_OWNERS = new Set([
 const VIDEO_PLATFORM_LABELS: Array<{ domains: string[]; label: string }> = [
   { domains: ['bilibili.com', 'b23.tv'], label: 'B站' },
   { domains: ['youtube.com', 'youtu.be'], label: 'YouTube' },
-  { domains: ['douyin.com', 'v.douyin.com'], label: '抖音' },
-  { domains: ['xiaohongshu.com', 'xhslink.com'], label: '小红书' },
   { domains: ['vimeo.com'], label: 'Vimeo' },
 ];
+
+const SOCIAL_PLATFORM_LABELS: Array<{ domains: string[]; label: string }> = [
+  { domains: ['douyin.com', 'v.douyin.com', 'iesdouyin.com'], label: '抖音' },
+  { domains: ['xiaohongshu.com', 'xhslink.com'], label: '小红书' },
+  { domains: ['x.com', 'twitter.com', 't.co'], label: 'X' },
+  { domains: ['weibo.com', 'm.weibo.cn'], label: '微博' },
+  { domains: ['okjike.com', 'jike.city'], label: '即刻' },
+];
+
+const ARTICLE_PLATFORM_LABELS: Array<{ domains: string[]; label: string }> = [
+  { domains: ['mp.weixin.qq.com'], label: '微信公众号' },
+  { domains: ['zhihu.com', 'zhuanlan.zhihu.com'], label: '知乎' },
+  { domains: ['arxiv.org'], label: 'arXiv' },
+  { domains: ['medium.com'], label: 'Medium' },
+  { domains: ['substack.com'], label: 'Substack' },
+  { domains: ['notion.so', 'notion.site'], label: 'Notion' },
+];
+
+function matchPlatformLabel(
+  host: string,
+  table: Array<{ domains: string[]; label: string }>
+): string | null {
+  for (const entry of table) {
+    if (entry.domains.some((d) => host === d || host.endsWith(`.${d}`))) {
+      return entry.label;
+    }
+  }
+  return null;
+}
 
 export const DEEP_TRIGGERS = [
   '搜索',
@@ -159,6 +186,17 @@ export function inferUrlHint(rawUrl: string): UrlHint {
     };
   }
 
+  const socialPlatform = matchPlatformLabel(host, SOCIAL_PLATFORM_LABELS);
+  if (socialPlatform) {
+    return {
+      url: rawUrl,
+      kind: 'social_post',
+      platform: socialPlatform,
+      host,
+      inferredSummary: `${socialPlatform} 分享内容（${host}）`,
+    };
+  }
+
   const videoPlatform = matchVideoPlatform(host);
   if (videoPlatform) {
     return {
@@ -167,6 +205,17 @@ export function inferUrlHint(rawUrl: string): UrlHint {
       platform: videoPlatform,
       host,
       inferredSummary: `${videoPlatform} 视频链接（${host}）`,
+    };
+  }
+
+  const articlePlatform = matchPlatformLabel(host, ARTICLE_PLATFORM_LABELS);
+  if (articlePlatform) {
+    return {
+      url: rawUrl,
+      kind: 'article',
+      platform: articlePlatform,
+      host,
+      inferredSummary: `${articlePlatform} 文章链接（${host}）`,
     };
   }
 
@@ -181,8 +230,15 @@ export function inferUrlHint(rawUrl: string): UrlHint {
 }
 
 function extractUserQuestion(content: string): string {
-  const withoutUrls = String(content || '').replace(/https?:\/\/[^\s<>"'\u3000）】》]+/gi, ' ');
+  const withoutUrls = String(content || '').replace(
+    /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/gi,
+    ' '
+  );
   return withoutUrls
+    .replace(
+      /(复制此链接[，,]?打开(Douyin|抖音)搜索[，,]?直接观看视频[！!]?|打开小红书[A-Za-z]*\s*查看.*|长按复制此条消息.*)/gi,
+      ' '
+    )
     .replace(/\s+/g, ' ')
     .replace(/^[\s:：,，。;；!！?？、\-—]+|[\s:：,，。;；!！?？、\-—]+$/g, '')
     .trim();
@@ -387,8 +443,14 @@ export function buildParseSupplementPrompt(input: {
   sourceLabel: string;
   parsedTitle: string;
   parsedExcerpt: string;
+  extractedKeywords?: string[];
+  ocrEngine?: string | null;
   hasPriorDiscussion: boolean;
 }): string {
+  const keywordsBlock =
+    input.extractedKeywords && input.extractedKeywords.length > 0
+      ? `\n提取关键词（${input.ocrEngine ? `OCR 引擎: ${input.ocrEngine}` : '内容解析'}）：${input.extractedKeywords.join('、')}\n`
+      : '';
   const excerptBlock = input.parsedExcerpt
     ? `\n解析结果核心摘录（供快速核对，完整内容请用 vault.read_file 读取）：\n---\n${input.parsedExcerpt}\n---\n`
     : '';
@@ -405,7 +467,7 @@ export function buildParseSupplementPrompt(input: {
 工作空间: ${input.workspacePath}
 解析结果文档（相对工作空间）: ${input.workspaceRelDoc}
 解析结果文档（Vault 相对路径）: ${input.resultDocPath}
-${excerptBlock}
+${keywordsBlock}${excerptBlock}
 ${contextLine}
 
 请仅使用 vault.read_file / vault.list_files / vault.write_file：

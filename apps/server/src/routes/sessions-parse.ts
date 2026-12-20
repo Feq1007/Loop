@@ -46,6 +46,7 @@ import {
   listSessions,
   promoteSessionToCategory,
   querySessionHistory,
+  readSessionSpaceFile,
   updateSession,
   uploadSessionAttachment,
 } from '../domain/session-service.js';
@@ -158,6 +159,34 @@ export function registerSessionParseRoutes(app: FastifyInstance) {
       return SessionSpaceResponseSchema.parse({ data: getSessionSpaceInfo(id) });
     } catch (err) {
       return reply.code(404).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/v1/sessions/:id/space/file', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { path: relPath } = req.query as { path?: string };
+    try {
+      const file = readSessionSpaceFile(id, relPath || '');
+      if (file.kind === 'binary' && file.buffer) {
+        return reply
+          .code(200)
+          .header('Content-Type', file.mimeType)
+          .header('Cache-Control', 'private, max-age=300')
+          .send(file.buffer);
+      }
+      return {
+        data: {
+          path: file.path,
+          mimeType: file.mimeType,
+          content: file.content ?? '',
+          truncated: Boolean(file.truncated),
+        },
+      };
+    } catch (err) {
+      if (err instanceof WorkPlatformError) {
+        return reply.code(err.httpStatus).send({ error: err.message });
+      }
+      return reply.code(400).send({ error: (err as Error).message });
     }
   });
 

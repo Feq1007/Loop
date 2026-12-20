@@ -39,6 +39,8 @@ import {
   ensureSessionSpace,
   getSessionSpaceAbs,
   getSessionSpaceRel,
+  isInsideSessionSpace,
+  isInsideTaskSpace,
   moveSessionSpaceToTask,
   resolveVaultRel,
   rollbackMoves,
@@ -79,9 +81,17 @@ function readParsedSummaryInfo(
   resultDocPath: string,
   resultJsonPath: string,
   fallbackSourceLabel: string
-): { parsedTitle: string; parsedExcerpt: string; sourceLabel: string } {
+): {
+  parsedTitle: string;
+  parsedExcerpt: string;
+  sourceLabel: string;
+  keywords: string[];
+  ocrEngine: string | null;
+} {
   let parsedTitle = '';
   let sourceLabel = fallbackSourceLabel;
+  let keywords: string[] = [];
+  let ocrEngine: string | null = null;
   if (resultJsonPath) {
     try {
       const jsonAbs = resolveVaultRel(resultJsonPath);
@@ -89,6 +99,14 @@ function readParsedSummaryInfo(
         const parsed = JSON.parse(fs.readFileSync(jsonAbs, 'utf-8')) as Record<string, unknown>;
         if (typeof parsed.title === 'string' && parsed.title.trim()) {
           parsedTitle = parsed.title.trim();
+        }
+        if (Array.isArray(parsed.keywords)) {
+          keywords = (parsed.keywords as unknown[])
+            .filter((k): k is string => typeof k === 'string' && k.trim().length > 0)
+            .slice(0, 12);
+        }
+        if (typeof parsed.ocrEngine === 'string' && parsed.ocrEngine.trim()) {
+          ocrEngine = parsed.ocrEngine.trim();
         }
         const src = (parsed.source || {}) as Record<string, unknown>;
         if (typeof src.url === 'string' && src.url.trim()) sourceLabel = src.url.trim();
@@ -124,7 +142,7 @@ function readParsedSummaryInfo(
     }
   }
 
-  return { parsedTitle, parsedExcerpt, sourceLabel };
+  return { parsedTitle, parsedExcerpt, sourceLabel, keywords, ocrEngine };
 }
 
 async function waitForActiveRunSettlement(
@@ -564,6 +582,56 @@ export function getSessionSpaceInfo(sessionId: string) {
   const abs = getSessionSpaceAbs(sessionId);
   const files = walkFiles(abs).slice(0, 200).map((f) => toVaultRel(f));
   return { sessionId, sessionSpacePath: rel, exists: fs.existsSync(abs), files };
+}
+
+export function readSessionSpaceFile(sessionId: string, relPath: string): {
+  kind: 'binary' | 'text';
+  path: string;
+  mimeType: string;
+  buffer?: Buffer;
+  content?: string;
+  truncated?: boolean;
+} {
+  const session = db.select().from(aiSessions).where(eq(aiSessions.id, sessionId)).get();
+  if (!session) {
+    throw new WorkPlatformError(ERROR_CODES.NOT_FOUND, 'SESSION_NOT_FOUND', 404);
+  }
+  const normalized = String(relPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!normalized || normalized.includes('..') || normalized.includes('\0')) {
+    throw new WorkPlatformError(ERROR_CODES.VALIDATION_ERROR, 'PATH_TRAVERSAL_BLOCKED', 403);
+  }
+  const task = session.taskId
+    ? db.select().from(tasks).where(eq(tasks.id, session.taskId)).get()
+    : null;
+  const inSession = isInsideSessionSpace(sessionId, normalized);
+  const inTask = task?.vaultPath ? isInsideTaskSpace(task.vaultPath, normalized) : false;
+  if (!inSession && !inTask) {
+    throw new WorkPlatformError(ERROR_CODES.VALIDATION_ERROR, 'PATH_OUTSIDE_SESSION_SPACE', 403);
+  }
+  const abs = resolveVaultRel(normalized);
+  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+    throw new WorkPlatformError(ERROR_CODES.NOT_FOUND, 'FILE_NOT_FOUND', 404);
+  }
+  const mimeType = guessMimeType(abs);
+  if (mimeType.startsWith('image/')) {
+    return {
+      kind: 'binary',
+      path: normalized,
+      mimeType,
+      buffer: fs.readFileSync(abs),
+    };
+  }
+  const MAX_PREVIEW_BYTES = 200 * 1024;
+  const raw = fs.readFileSync(abs);
+  const truncated = raw.length > MAX_PREVIEW_BYTES;
+  const textSlice = truncated ? raw.subarray(0, MAX_PREVIEW_BYTES) : raw;
+  return {
+    kind: 'text',
+    path: normalized,
+    mimeType,
+    content: textSlice.toString('utf-8'),
+    truncated,
+  };
 }
 
 function deriveIdeaTitle(detail: ReturnType<typeof getSessionDetail> & object): string {
@@ -1277,7 +1345,7 @@ export async function handleParseJobReady(jobId: string) {
   const waitedMs = await waitForActiveRunSettlement(job.sessionId);
   const detail = getSessionDetail(job.sessionId) || initialDetail;
 
-  const { parsedTitle, parsedExcerpt, sourceLabel } = readParsedSummaryInfo(
+  const { parsedTitle, parsedExcerpt, sourceLabel, keywords, ocrEngine } = readParsedSummaryInfo(
     resultDocPath,
     resultJsonPath,
     fallbackSourceLabel
@@ -1292,7 +1360,7 @@ export async function handleParseJobReady(jobId: string) {
     appendSessionMessage({
       sessionId: job.sessionId,
       role: 'system',
-      content: `后台解析已完成${parsedTitle ? `：《${parsedTitle}》` : ''}，正在结合刚才的探讨上下文进行实证核实与补充分析…`,
+      content: `后台解析已完成${parsedTitle ? `：《${parsedTitle}》` : ''}${keywords.length > 0 ? `（关键词：${keywords.slice(0, 6).join('、')}）` : ''}，正在结合刚才的探讨上下文进行实证核实与补充分析…`,
       meta: {
         channel: 'parse_task',
         parseEvent: 'ready',
@@ -1303,6 +1371,8 @@ export async function handleParseJobReady(jobId: string) {
         jobType: job.jobType,
         parsedTitle: parsedTitle || null,
         parsedExcerpt: parsedExcerpt || null,
+        keywords,
+        ocrEngine,
         sourceLabel: cleanSource || null,
       },
     });
@@ -1316,6 +1386,8 @@ export async function handleParseJobReady(jobId: string) {
     resultDocumentPath: resultDocPath,
     parsedTitle: parsedTitle || null,
     parsedExcerpt: parsedExcerpt ? parsedExcerpt.slice(0, 400) : null,
+    keywords,
+    ocrEngine,
     sourceLabel: sourceLabel || null,
   });
 
@@ -1361,6 +1433,8 @@ export async function handleParseJobReady(jobId: string) {
       sourceLabel,
       parsedTitle,
       parsedExcerpt,
+      extractedKeywords: keywords,
+      ocrEngine,
       hasPriorDiscussion,
     });
 

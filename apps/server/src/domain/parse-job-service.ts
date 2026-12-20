@@ -45,10 +45,12 @@ export interface ParseAttachmentInput {
 }
 
 export function extractUrls(content: string): string[] {
-  const matches = String(content || '').match(/https?:\/\/[^\s<>"'\u3000）】》]+/gi) || [];
+  // 匹配标准 URL 字符，在中文 App 分享文案的汉字/全角标点/空格前自动截断
+  const matches =
+    String(content || '').match(/https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/gi) || [];
   const out: string[] = [];
   for (const raw of matches) {
-    const cleaned = raw.replace(/[.,;:!?，。；：！？)\]}>]+$/g, '').trim();
+    const cleaned = raw.replace(/[.,;:!?)\]}'"]+$/g, '').trim();
     if (cleaned && !out.includes(cleaned)) out.push(cleaned);
   }
   return out;
@@ -397,6 +399,12 @@ export function parseJobSummary(job: typeof jobs.$inferSelect) {
     repoArchivePath: archivePath,
     repoArchiveBytes: typeof rawArchiveBytes === 'number' && Number.isFinite(rawArchiveBytes) ? Math.trunc(rawArchiveBytes) : null,
     repoArchiveFileCount: typeof rawArchiveFileCount === 'number' && Number.isFinite(rawArchiveFileCount) ? Math.trunc(rawArchiveFileCount) : null,
+    keywords: Array.isArray(r.keywords)
+      ? (r.keywords as unknown[]).filter((item): item is string => typeof item === 'string' && item.trim().length > 0).slice(0, 12)
+      : undefined,
+    ocrEngine: typeof r.ocrEngine === 'string' && r.ocrEngine.trim() ? r.ocrEngine.trim() : null,
+    parsedSummary: typeof r.summary === 'string' && r.summary.trim() ? r.summary.trim().slice(0, 300) : null,
+    sourceTitle: typeof r.title === 'string' && r.title.trim() ? r.title.trim().slice(0, 160) : null,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   };

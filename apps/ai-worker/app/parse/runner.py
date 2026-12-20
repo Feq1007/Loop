@@ -153,6 +153,10 @@ def _umi_ocr_available() -> bool:
     return bool(UMI_OCR_URL) and _http_port_open(UMI_OCR_URL)
 
 
+def _winrt_ocr_available() -> bool:
+    return os.name == "nt" and _resolve_executable("powershell") is not None
+
+
 def _capabilities() -> Dict[str, bool]:
     cli_exists = bool(SENSEVOICE_CLI_PATH) and (
         Path(SENSEVOICE_CLI_PATH).exists() or shutil.which(SENSEVOICE_CLI_PATH) is not None
@@ -160,13 +164,397 @@ def _capabilities() -> Dict[str, bool]:
     model_exists = bool(SENSEVOICE_MODEL_PATH) and Path(SENSEVOICE_MODEL_PATH).exists()
     umi_ocr = _umi_ocr_available()
     tesseract = _resolve_executable("tesseract") is not None
+    winrt_ocr = _winrt_ocr_available()
     return {
         "yt_dlp": _resolve_executable("yt-dlp") is not None,
         "ffmpeg": _resolve_executable("ffmpeg") is not None,
         "asr": bool(cli_exists and model_exists and ASR_MODE == "cli"),
-        "ocr": bool(umi_ocr or tesseract),
+        "ocr": bool(umi_ocr or tesseract or winrt_ocr),
         "umi_ocr": umi_ocr,
         "tesseract": tesseract,
+        "winrt_ocr": winrt_ocr,
+    }
+
+
+_KEYWORD_STOPWORDS = {
+    "the", "and", "for", "with", "this", "that", "from", "have", "your", "will", "about",
+    "http", "https", "www", "com", "org", "net", "html", "json", "true", "false", "null",
+    "none", "more", "click", "open", "share", "copy", "link", "page", "video", "post",
+    "我们", "你们", "他们", "这个", "那个", "什么", "怎么", "如何", "可以", "需要", "已经",
+    "一个", "一些", "进行", "通过", "使用", "支持", "实现", "功能", "内容", "信息", "问题",
+    "复制", "打开", "链接", "分享", "抖音", "小红书", "哔哩", "查看", "详情", "点击", "下载",
+    "直接", "这里", "就是", "还是", "因为", "所以", "如果", "虽然", "但是", "以及", "并且",
+    "关于", "当前", "自己", "大家", "一下", "看看", "觉得", "没有", "不是", "不会", "可能",
+}
+
+
+def _extract_keywords(
+    text: str,
+    title: str = "",
+    extra_tags: Optional[List[str]] = None,
+    limit: int = 10,
+) -> List[str]:
+    scores: Dict[str, int] = {}
+    display: Dict[str, str] = {}
+
+    def _add(raw_term: str, weight: int) -> None:
+        term = re.sub(r"^[\s#@【】《》\"'()\[\]{}:：,，。;；!！?？]+|[\s#@【】《》\"'()\[\]{}:：,，。;；!！?？]+$", "", str(raw_term or "").strip())
+        if not term or len(term) < 2 or len(term) > 28:
+            return
+        low = term.lower()
+        if low in _KEYWORD_STOPWORDS or term.isdigit():
+            return
+        if re.match(r"^https?://", low):
+            return
+        scores[low] = scores.get(low, 0) + weight
+        if low not in display:
+            display[low] = term
+
+    for tag in extra_tags or []:
+        _add(tag, 6)
+
+    combined_for_tags = f"{title}\n{text}"
+    for m in re.findall(r"#([^\s#@,，。；：！？\[\]()（）【】]{2,20})#?", combined_for_tags):
+        _add(m, 5)
+    for m in re.findall(r"【([^】]{2,18})】", combined_for_tags):
+        _add(m, 4)
+
+    for token in re.findall(r"[A-Za-z][A-Za-z0-9._+-]{2,22}", title):
+        _add(token, 4)
+    for token in re.findall(r"[A-Za-z][A-Za-z0-9._+-]{2,22}", text[:12000]):
+        _add(token, 2)
+
+    for phrase in re.findall(r"[\u4e00-\u9fff]{2,6}", title):
+        if phrase not in _KEYWORD_STOPWORDS:
+            _add(phrase, 4)
+
+    # 中文长串按常见标点切分后再提取 2-4 字候选短语频次（避免无分词库时的整句噪点）
+    for chunk in re.findall(r"[\u4e00-\u9fff]{2,}", text[:10000]):
+        if 2 <= len(chunk) <= 5 and chunk not in _KEYWORD_STOPWORDS:
+            _add(chunk, 2)
+        elif len(chunk) > 5:
+            # 取 2-4 字滑窗统计高频词组
+            for n in (2, 3, 4):
+                for i in range(0, min(len(chunk) - n + 1, 24)):
+                    sub = chunk[i : i + n]
+                    if sub not in _KEYWORD_STOPWORDS:
+                        scores[sub] = scores.get(sub, 0) + 1
+                        display.setdefault(sub, sub)
+
+    ranked = sorted(
+        scores.items(),
+        key=lambda kv: (-kv[1], -min(len(display[kv[0]]), 6), kv[0]),
+    )
+    out: List[str] = []
+    for key, score in ranked:
+        if score <= 0:
+            continue
+        term = display[key]
+        if any(term != kept and term in kept for kept in out):
+            continue
+        out.append(term)
+        if len(out) >= limit:
+            break
+    return out
+
+
+_SOCIAL_PLATFORM_DOMAINS: Dict[str, str] = {
+    "douyin.com": "抖音",
+    "v.douyin.com": "抖音",
+    "iesdouyin.com": "抖音",
+    "xiaohongshu.com": "小红书",
+    "xhslink.com": "小红书",
+    "x.com": "X",
+    "twitter.com": "X",
+    "t.co": "X",
+    "weibo.com": "微博",
+    "m.weibo.cn": "微博",
+    "bilibili.com": "B站",
+    "b23.tv": "B站",
+    "youtube.com": "YouTube",
+    "youtu.be": "YouTube",
+    "mp.weixin.qq.com": "微信公众号",
+    "zhihu.com": "知乎",
+    "zhuanlan.zhihu.com": "知乎",
+    "okjike.com": "即刻",
+    "jike.city": "即刻",
+}
+
+
+def _match_social_platform(host: str) -> Optional[str]:
+    low = (host or "").lower()
+    for domain, label in _SOCIAL_PLATFORM_DOMAINS.items():
+        if low == domain or low.endswith("." + domain):
+            return label
+    return None
+
+
+def _extract_x_status(url: str) -> Optional[tuple[str, str]]:
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host not in ("x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"):
+        return None
+    m = re.match(r"^/([A-Za-z0-9_]{1,30})/status/(\d+)", parsed.path)
+    if not m:
+        return None
+    return m.group(1), m.group(2)
+
+
+def _extract_meta_tags_from_html(html_text: str) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    title_match = re.search(r"<title[^>]*>(.*?)</title>", html_text, re.IGNORECASE | re.DOTALL)
+    if title_match:
+        out["title"] = html.unescape(re.sub(r"\s+", " ", title_match.group(1))).strip()
+    for tag in re.findall(r"<meta\s+[^>]*>", html_text, re.IGNORECASE):
+        key_m = re.search(r'(?:property|name)=["\']([^"\']+)["\']', tag, re.IGNORECASE)
+        val_m = re.search(r'content=["\']([^"\']*)["\']', tag, re.IGNORECASE)
+        if not key_m or not val_m:
+            continue
+        key = key_m.group(1).strip().lower()
+        val = html.unescape(val_m.group(1)).strip()
+        if val and key not in out:
+            out[key] = val
+    return out
+
+
+def _clean_share_text_from_instruction(instruction: str) -> str:
+    text = str(instruction or "").strip()
+    if not text:
+        return ""
+    text = re.sub(r"https?://[^\s<>\"'\u3000）】》]+", " ", text, flags=re.IGNORECASE)
+    text = re.sub(
+        r"(复制此链接[，,]?打开(Douyin|抖音)搜索[，,]?直接观看视频[！!]?|打开小红书[A-Za-z]*\s*查看.*|长按复制.*)",
+        " ",
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = re.sub(r"\s+", " ", text).strip(" :：,，。;；!！?？")
+    return text
+
+
+async def _try_download_social_or_platform_url(
+    url: str,
+    source_dir: Path,
+    instruction: str = "",
+    fallback_warning: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    parsed = _safe_url_or_error(url)
+    host = (parsed.hostname or "").lower()
+    platform = _match_social_platform(host)
+    if not platform:
+        return None
+
+    share_copy = _clean_share_text_from_instruction(instruction)
+    hashtags = re.findall(r"#([^\s#@,，。；：！？\[\]()（）【】]{2,20})#?", instruction or "")
+    record: Dict[str, Any] = {
+        "platform": platform,
+        "url": url,
+        "final_url": url,
+        "title": "",
+        "author": "",
+        "text": "",
+        "share_copy": share_copy,
+        "hashtags": hashtags[:16],
+        "warnings": [fallback_warning] if fallback_warning else [],
+        "source_mode": "social_share",
+    }
+
+    # 1) X / Twitter 优先走 fxtwitter / oEmbed，避免空壳 JS 页面
+    x_ref = _extract_x_status(url)
+    if x_ref:
+        x_user, x_id = x_ref
+        use_fx_proxy = "api.fxtwitter.com" not in RUNTIME_FETCH_ALLOWLIST
+        try:
+            async with http_client_scope(timeout=20.0, trust_env=use_fx_proxy) as client:
+                st, body, _final_u, _ct = await _fetch_text_ssrf_safe(
+                    client,
+                    f"https://api.fxtwitter.com/{urllib.parse.quote(x_user, safe='')}/status/{x_id}",
+                    headers={"User-Agent": "WorkPlatformAI-v3-Parse/1.0", "Accept": "application/json"},
+                )
+                if st == 200 and body.strip():
+                    data = json.loads(body)
+                    tweet = data.get("tweet") if isinstance(data, dict) else None
+                    if isinstance(tweet, dict):
+                        author_obj = tweet.get("author") if isinstance(tweet.get("author"), dict) else {}
+                        author_name = str(author_obj.get("name") or "").strip()
+                        screen_name = str(author_obj.get("screen_name") or x_user).strip()
+                        record["author"] = f"{author_name} (@{screen_name})" if author_name else f"@{screen_name}"
+                        record["text"] = str(tweet.get("text") or "").strip()
+                        record["title"] = f"{record['author']}：{record['text'][:48]}" if record["text"] else f"X 推文 @{screen_name}"
+                        record["source_mode"] = "x_fxtwitter"
+        except ParseJobError:
+            raise
+        except Exception:
+            pass
+
+        if not record["text"]:
+            use_oe_proxy = "publish.twitter.com" not in RUNTIME_FETCH_ALLOWLIST
+            try:
+                async with http_client_scope(timeout=15.0, trust_env=use_oe_proxy) as client:
+                    oembed_url = f"https://publish.twitter.com/oembed?omit_script=true&url={urllib.parse.quote(url, safe='')}"
+                    st, body, _final_u, _ct = await _fetch_text_ssrf_safe(
+                        client,
+                        oembed_url,
+                        headers={"User-Agent": "WorkPlatformAI-v3-Parse/1.0", "Accept": "application/json"},
+                    )
+                    if st == 200 and body.strip():
+                        data = json.loads(body)
+                        if isinstance(data, dict):
+                            record["author"] = str(data.get("author_name") or x_user).strip()
+                            raw_html = str(data.get("html") or "")
+                            _, stripped = _strip_html(raw_html)
+                            record["text"] = stripped.strip()
+                            record["title"] = f"{record['author']}：{record['text'][:48]}" if record["text"] else f"X 推文 @{x_user}"
+                            record["source_mode"] = "x_oembed"
+            except ParseJobError:
+                raise
+            except Exception:
+                pass
+
+    # 2) 其他平台或 X 兜底：逐跳跟踪短链重定向并抓取 OpenGraph / embedded JSON / 标题正文
+    if not record["text"]:
+        use_proxy = host not in RUNTIME_FETCH_ALLOWLIST
+        try:
+            async with http_client_scope(timeout=20.0, trust_env=use_proxy) as client:
+                st, html_body, final_url, _ct = await _fetch_text_ssrf_safe(
+                    client,
+                    url,
+                    headers={
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+                    },
+                    max_bytes=HTML_RAW_READ_LIMIT,
+                )
+                record["final_url"] = final_url
+                if st == 200 and html_body.strip():
+                    meta = _extract_meta_tags_from_html(html_body)
+                    og_title = meta.get("og:title") or meta.get("twitter:title") or meta.get("title") or ""
+                    og_desc = meta.get("og:description") or meta.get("description") or meta.get("twitter:description") or ""
+                    meta_kw = meta.get("keywords") or ""
+                    if meta_kw:
+                        record["hashtags"] = list(
+                            dict.fromkeys([*record["hashtags"], *[k.strip() for k in re.split(r"[,，;；]", meta_kw) if k.strip()]])
+                        )[:16]
+                    if og_title and not re.match(r"^(抖音|小红书|X|Twitter|微博|知乎)$", og_title.strip(), re.IGNORECASE):
+                        record["title"] = og_title.strip()
+                    if og_desc:
+                        record["text"] = og_desc.strip()
+                    # 尝试提取 JSON-LD 里的 author / headline / description
+                    for ld_body in re.findall(
+                        r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+                        html_body,
+                        re.IGNORECASE | re.DOTALL,
+                    ):
+                        try:
+                            ld = json.loads(ld_body.strip())
+                        except Exception:
+                            continue
+                        if isinstance(ld, dict):
+                            if not record["title"] and isinstance(ld.get("headline"), str):
+                                record["title"] = ld["headline"].strip()
+                            if not record["text"] and isinstance(ld.get("description"), str):
+                                record["text"] = ld["description"].strip()
+                            author_v = ld.get("author")
+                            if not record["author"]:
+                                if isinstance(author_v, dict) and author_v.get("name"):
+                                    record["author"] = str(author_v["name"]).strip()
+                                elif isinstance(author_v, str):
+                                    record["author"] = author_v.strip()
+                    # 微信公众号 / 知乎等正文较完整时提取正文
+                    if platform in ("微信公众号", "知乎") and len(record["text"]) < 200:
+                        _t, stripped = _strip_html(html_body)
+                        if stripped.strip():
+                            record["text"] = stripped.strip()[:TEXT_PREVIEW_LIMIT]
+                    record["source_mode"] = "social_og_html"
+        except ParseJobError:
+            raise
+        except Exception as exc:
+            record["warnings"].append(f"页面元信息抓取失败：{type(exc).__name__}，已保留分享文案供探讨")
+
+    if not record["title"]:
+        record["title"] = (share_copy[:56] if share_copy else f"{platform} 分享内容")
+    if not record["text"] and share_copy:
+        record["text"] = share_copy
+        record["warnings"].append("目标平台需要登录或动态渲染，已提取用户粘贴的分享文案与链接元信息")
+    elif not record["text"] and not share_copy:
+        record["warnings"].append(f"{platform} 页面未能提取到正文（可能触发登录/风控限制），可粘贴文案或截图配合 OCR 识别")
+
+    record["keywords"] = _extract_keywords(
+        f"{record['text']}\n{share_copy}",
+        title=record["title"],
+        extra_tags=record["hashtags"],
+    )
+
+    out_path = (source_dir / "social_share.json").resolve()
+    if not _inside_vault(out_path):
+        raise ParseJobError("PATH_TRAVERSAL_BLOCKED", "分享解析目标路径超出 Vault")
+    raw_bytes = json.dumps(record, ensure_ascii=False, indent=2).encode("utf-8")
+    out_path.write_bytes(raw_bytes)
+    return {
+        "path": str(out_path),
+        "contentType": "application/json",
+        "url": record["final_url"] or url,
+        "sizeBytes": len(raw_bytes),
+        "downloadMode": "social_share",
+        "platform": platform,
+    }
+
+
+def _parse_social_share(
+    path: Path,
+    source: Dict[str, Any],
+    caps: Dict[str, bool],
+) -> Dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    platform = str(data.get("platform") or "社交平台")
+    title = str(data.get("title") or f"{platform} 分享内容").strip()
+    author = str(data.get("author") or "").strip()
+    text = str(data.get("text") or "").strip()
+    share_copy = str(data.get("share_copy") or "").strip()
+    keywords = data.get("keywords") if isinstance(data.get("keywords"), list) else _extract_keywords(f"{text}\n{share_copy}", title=title)
+    warnings = [str(w) for w in (data.get("warnings") or []) if str(w).strip()]
+
+    metadata = {
+        "平台": platform,
+        "标题": title,
+        "作者": author or None,
+        "来源模式": data.get("source_mode"),
+        "链接": data.get("final_url") or source.get("url"),
+        "关键词": " / ".join(keywords) if keywords else None,
+    }
+    body_parts: List[str] = []
+    if author:
+        body_parts.append(f"### 平台与作者\n- 平台：{platform}\n- 作者：{author}")
+    if keywords:
+        body_parts.append("### 提取关键词\n" + "、".join(f"`{kw}`" for kw in keywords))
+    if text:
+        body_parts.append("### 摘要与正文\n" + text[:TEXT_PREVIEW_LIMIT])
+    if share_copy and share_copy != text:
+        body_parts.append("### 原始分享文案\n" + share_copy)
+    summary = (text or share_copy or title).replace("\n", " ").strip()[:240]
+    markdown = _render_markdown(
+        "social_post",
+        title,
+        source,
+        metadata,
+        "\n\n".join(body_parts),
+        warnings,
+        caps,
+    )
+    return {
+        "title": title,
+        "markdown": markdown,
+        "metadata": metadata,
+        "warnings": warnings,
+        "capabilities": caps,
+        "sourceType": "social_post",
+        "extra": {
+            "platform": platform,
+            "keywords": keywords,
+            "summary": summary,
+            "socialShare": data,
+        },
     }
 
 
@@ -1056,16 +1444,23 @@ async def _download_url(
     source_dir: Path,
     caps: Dict[str, bool],
     download_repo: bool = False,
+    instruction: str = "",
 ) -> Dict[str, Any]:
     parsed = _safe_url_or_error(url)
     host = (parsed.hostname or "").lower()
     is_video_site = any(host == vh or host.endswith("." + vh) for vh in VIDEO_PLATFORM_HOSTS)
     is_manifest = parsed.path.lower().endswith(".m3u8")
+    social_platform = _match_social_platform(host)
 
     if _extract_github_repo(url):
         gh_out = await _try_download_github_repo(url, source_dir, download_repo=download_repo)
         if gh_out is not None:
             return gh_out
+
+    if social_platform and not is_video_site:
+        social_out = await _try_download_social_or_platform_url(url, source_dir, instruction=instruction)
+        if social_out is not None:
+            return social_out
 
     if (is_video_site or is_manifest) and caps.get("yt_dlp"):
         out_tpl = str(source_dir / "video_%(id)s.%(ext)s")
@@ -1139,6 +1534,14 @@ async def _download_url(
         }
 
     if is_video_site and not caps.get("yt_dlp"):
+        social_fb = await _try_download_social_or_platform_url(
+            url,
+            source_dir,
+            instruction=instruction,
+            fallback_warning="未安装 yt-dlp，已降级提取平台元信息与分享文案（未下载视频流）",
+        )
+        if social_fb is not None:
+            return social_fb
         raise ParseJobError("PARSER_UNAVAILABLE", "未安装 yt-dlp，无法下载该视频站点内容", retryable=True)
 
     try:
@@ -1567,6 +1970,57 @@ def _ocr_with_tesseract(path: Path) -> Dict[str, Any]:
     return {"engine": "tesseract", "code": 100, "text": text, "lines": lines}
 
 
+def _ocr_with_winrt(path: Path) -> Dict[str, Any]:
+    """Windows 原生 WinRT OCR 兜底（零外部安装，通过环境变量传路径防注入）。"""
+    ps_exe = _resolve_executable("powershell")
+    if not ps_exe:
+        raise ParseJobError("PARSER_UNAVAILABLE", "未找到 PowerShell，无法调用 WinRT OCR", retryable=True)
+    script = r"""
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics,ContentType=WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime]
+$null = [Windows.Globalization.Language,Windows.Globalization,ContentType=WindowsRuntime]
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+function Await($op, $t) { $m = $asTaskGeneric.MakeGenericMethod($t); $task = $m.Invoke($null, @($op)); $task.Wait(-1) | Out-Null; $task.Result }
+$imgPath = $env:WP_OCR_IMAGE_PATH
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($imgPath)) ([Windows.Storage.StorageFile])
+$stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+$bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+$lang = New-Object Windows.Globalization.Language('zh-Hans-CN')
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
+if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+if (-not $engine) { throw 'No OCR language installed' }
+$res = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+$lines = @()
+foreach ($ln in $res.Lines) { $lines += $ln.Text }
+@{ engine = 'winrt-ocr'; text = ($lines -join "`n"); lines = $lines } | ConvertTo-Json -Compress -Depth 4
+"""
+    env = os.environ.copy()
+    env["WP_OCR_IMAGE_PATH"] = str(path.resolve())
+    proc = subprocess.run(
+        [ps_exe, "-NoProfile", "-NonInteractive", "-Command", script],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+        env=env,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"WinRT OCR 识别失败: {(proc.stderr or proc.stdout or '')[-240:]}")
+    raw = (proc.stdout or "").strip()
+    if not raw:
+        return {"engine": "winrt-ocr", "code": 101, "text": "", "lines": []}
+    payload = json.loads(raw.splitlines()[-1])
+    text = str(payload.get("text") or "").strip()
+    raw_lines = payload.get("lines") or []
+    lines = [{"text": str(ln).strip()} for ln in raw_lines if str(ln).strip()]
+    return {"engine": "winrt-ocr", "code": 100 if text else 101, "text": text, "lines": lines}
+
+
 async def _parse_image(
     path: Path,
     content_type: str,
@@ -1588,25 +2042,49 @@ async def _parse_image(
             ocr_text = str(ocr_data.get("text") or "").strip()
         except Exception as exc:
             warnings.append(f"Tesseract OCR 失败: {str(exc)[:200]}")
+    if not ocr_text and _winrt_ocr_available():
+        try:
+            ocr_data = await asyncio.to_thread(_ocr_with_winrt, path)
+            ocr_text = str(ocr_data.get("text") or "").strip()
+        except Exception as exc:
+            warnings.append(f"WinRT OCR 识别失败: {str(exc)[:200]}")
+    keywords: List[str] = []
     if not ocr_text:
         if ocr_data and ocr_data.get("code") == 101:
             warnings.append("OCR 未识别到可提取文字")
         elif not caps.get("ocr"):
-            warnings.append("未配置 OCR 引擎（Umi-OCR/Tesseract），仅提取图片基础元信息")
+            warnings.append("未配置 OCR 引擎（Umi-OCR/Tesseract/WinRT OCR），仅提取图片基础元信息")
         else:
             warnings.append("OCR 引擎不可用或调用失败，仅提取图片基础元信息")
         body = "（当前仅提取基础元信息）"
     else:
-        body = "### OCR 识别文本\n" + ocr_text[:TEXT_PREVIEW_LIMIT]
+        keywords = _extract_keywords(ocr_text, title=title)
+        parts: List[str] = []
+        if keywords:
+            parts.append("### 提取关键词\n" + "、".join(f"`{kw}`" for kw in keywords))
+        parts.append("### OCR 识别文本\n" + ocr_text[:TEXT_PREVIEW_LIMIT])
+        body = "\n\n".join(parts)
+    ocr_engine = str(ocr_data.get("engine")) if (ocr_data and ocr_text) else None
     metadata = {
         "标题": title,
         "文件": path.name,
         "类型": content_type or "image",
         "大小(字节)": path.stat().st_size,
         "链接": source.get("url"),
-        "OCR引擎": ocr_data.get("engine") if ocr_text else None,
+        "OCR引擎": ocr_engine,
+        "关键词": " / ".join(keywords) if keywords else None,
     }
     markdown = _render_markdown("image", title, source, metadata, body, warnings, caps)
+    summary = (
+        f"关键词：{'、'.join(keywords[:6])}。" if keywords else ""
+    ) + (ocr_text.replace("\n", " ").strip()[:200] if ocr_text else "")
+    extra: Dict[str, Any] = {
+        "keywords": keywords,
+        "ocrEngine": ocr_engine,
+        "summary": summary.strip() or None,
+    }
+    if ocr_data:
+        extra["ocr"] = ocr_data
     return {
         "title": title,
         "markdown": markdown,
@@ -1614,7 +2092,7 @@ async def _parse_image(
         "warnings": warnings,
         "capabilities": caps,
         "sourceType": "image",
-        "extra": {"ocr": ocr_data} if ocr_data else {},
+        "extra": extra,
     }
 
 
@@ -1731,7 +2209,13 @@ async def _execute_content_parse_job_impl(job_id: str, task_id: str, params: Dic
                 15,
                 "正在下载仓库元信息与源码压缩包..." if download_repo else "正在下载链接内容...",
             )
-            download_meta = await _download_url(url, source_dir, caps, download_repo=download_repo)
+            download_meta = await _download_url(
+                url,
+                source_dir,
+                caps,
+                download_repo=download_repo,
+                instruction=str(params.get("instruction") or ""),
+            )
             media_path = Path(download_meta["path"]) if download_meta.get("path") else None
             ctype = str(download_meta.get("contentType") or ctype)
             source_type_hint = "url"
@@ -1751,6 +2235,8 @@ async def _execute_content_parse_job_impl(job_id: str, task_id: str, params: Dic
         kind = _classify_content(source_type_hint, ctype, media_path)
         if download_meta.get("downloadMode") in ("github_api", "github_html_fallback") and media_path:
             parsed = _parse_github_repo(media_path, source_dir, source, caps)
+        elif download_meta.get("downloadMode") == "social_share" and media_path:
+            parsed = _parse_social_share(media_path, source, caps)
         elif kind == "video":
             parsed = await _parse_video(job_id, job_dir, source_dir, media_path, source, kind, caps)
         elif kind in ("html", "text", "json", "csv", "xml", "yaml", "yml"):
@@ -1802,6 +2288,15 @@ async def _execute_content_parse_job_impl(job_id: str, task_id: str, params: Dic
         }
         if isinstance(parsed.get("extra"), dict):
             result_json.update(parsed["extra"])
+        if not isinstance(result_json.get("keywords"), list):
+            result_json["keywords"] = _extract_keywords(
+                str(parsed.get("markdown") or ""),
+                title=str(parsed.get("title") or ""),
+            )
+        if not result_json.get("summary"):
+            plain = re.sub(r"[#>*`\-]+", " ", str(parsed.get("markdown") or ""))
+            plain = re.sub(r"\s+", " ", plain).strip()
+            result_json["summary"] = plain[:220] if plain else None
         result_json_path.write_text(json.dumps(result_json, ensure_ascii=False, indent=2), encoding="utf-8")
 
         await _report(job_id, "completed", 100, "内容解析完成", result=result_json)

@@ -173,7 +173,14 @@ export type UploadSessionAttachmentInput = z.infer<typeof UploadSessionAttachmen
 export type ConfirmIdeaInput = z.infer<typeof ConfirmIdeaInputSchema>;
 export type PromoteSessionInput = z.infer<typeof PromoteSessionInputSchema>;
 
-export const UrlHintKindSchema = z.enum(['github_repo', 'github_resource', 'video', 'webpage']);
+export const UrlHintKindSchema = z.enum([
+  'github_repo',
+  'github_resource',
+  'video',
+  'social_post',
+  'article',
+  'webpage',
+]);
 
 export const UrlHintSchema = z
   .object({

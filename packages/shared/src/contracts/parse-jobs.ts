@@ -68,6 +68,10 @@ export const ParseJobSummarySchema = z
     repoArchivePath: z.string().nullable().optional(),
     repoArchiveBytes: z.number().int().nullable().optional(),
     repoArchiveFileCount: z.number().int().nullable().optional(),
+    keywords: z.array(z.string()).optional(),
+    ocrEngine: z.string().nullable().optional(),
+    parsedSummary: z.string().nullable().optional(),
+    sourceTitle: z.string().nullable().optional(),
     createdAt: z.string(),
     updatedAt: z.string(),
   })

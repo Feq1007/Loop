@@ -546,6 +546,99 @@ class ParserHardeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Feq1007/super-productivity", compacted[2]["content"])
         self.assertIn("开源待办与时间追踪工具", compacted[2]["content"])
 
+    async def test_keyword_extraction_and_winrt_ocr_image_parsing(self):
+        kws = runner._extract_keywords(
+            "使用 React 19 和 Fastify 实现异步 OCR 解析队列 #效率工具 #工作台",
+            title="WorkPlatform 截图识别",
+        )
+        self.assertTrue(len(kws) >= 3)
+        self.assertTrue(any(k.lower() == "ocr" or "效率工具" in k or "React" in k for k in kws))
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            img = root / "shot.png"
+            img.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+            fake_ocr = {
+                "engine": "winrt-ocr",
+                "code": 100,
+                "text": "产品重构路线图：意图识别、约束确认、多方案对比 #WorkPlatform",
+                "lines": [{"text": "产品重构路线图：意图识别、约束确认、多方案对比 #WorkPlatform"}],
+            }
+            with patch.object(runner, "_umi_ocr_available", return_value=False), \
+                 patch.object(runner, "_resolve_executable", side_effect=lambda name: "powershell.exe" if name == "powershell" else None), \
+                 patch.object(runner, "_winrt_ocr_available", return_value=True), \
+                 patch.object(runner, "_ocr_with_winrt", return_value=fake_ocr):
+                parsed = await runner._parse_image(
+                    img, "image/png", {"type": "attachment", "vaultPath": "shot.png"}, {"ocr": True, "winrt_ocr": True}
+                )
+            self.assertEqual(parsed["extra"]["ocrEngine"], "winrt-ocr")
+            self.assertTrue(len(parsed["extra"]["keywords"]) >= 2)
+            self.assertIn("### 提取关键词", parsed["markdown"])
+            self.assertIn("产品重构路线图", parsed["markdown"])
+
+    async def test_x_status_and_douyin_fallback_without_ytdlp(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source_dir = root / "parse" / "job_social" / "source"
+            source_dir.mkdir(parents=True)
+
+            async def fake_x_fetch(_client, url, headers=None, max_bytes=1_500_000):
+                if "api.fxtwitter.com" in url:
+                    return (
+                        200,
+                        json.dumps(
+                            {
+                                "tweet": {
+                                    "text": "Shipping real-time SSE token streaming today! #AI #TypeScript",
+                                    "author": {"name": "Dev User", "screen_name": "devuser"},
+                                }
+                            }
+                        ),
+                        url,
+                        "application/json",
+                    )
+                return 404, "", url, "text/plain"
+
+            with patch.object(runner, "VAULT_ROOT", root), patch.object(
+                runner, "_fetch_text_ssrf_safe", side_effect=fake_x_fetch
+            ):
+                dl = await runner._download_url(
+                    "https://x.com/devuser/status/1234567890", source_dir, {"yt_dlp": False}
+                )
+                self.assertEqual(dl["downloadMode"], "social_share")
+                parsed = runner._parse_social_share(
+                    Path(dl["path"]), {"type": "url", "url": "https://x.com/devuser/status/1234567890"}, {}
+                )
+                self.assertEqual(parsed["sourceType"], "social_post")
+                self.assertIn("Dev User (@devuser)", parsed["markdown"])
+                self.assertIn("SSE", parsed["markdown"])
+                self.assertTrue(len(parsed["extra"]["keywords"]) >= 1)
+
+            async def fake_douyin_fetch(_client, url, headers=None, max_bytes=1_500_000):
+                return (
+                    200,
+                    "<html><head><title>效率工作台实测</title><meta name='description' content='三分钟搞定日程排期 #效率 #AI工作台'></head></html>",
+                    "https://www.douyin.com/video/123456",
+                    "text/html",
+                )
+
+            with patch.object(runner, "VAULT_ROOT", root), patch.object(
+                runner, "_fetch_text_ssrf_safe", side_effect=fake_douyin_fetch
+            ):
+                dl2 = await runner._download_url(
+                    "https://v.douyin.com/abc123/",
+                    source_dir,
+                    {"yt_dlp": False},
+                    instruction="3.14 复制打开抖音，看看【个人工作台演示】 #效率工具 https://v.douyin.com/abc123/",
+                )
+                self.assertEqual(dl2["downloadMode"], "social_share")
+                parsed2 = runner._parse_social_share(
+                    Path(dl2["path"]), {"type": "url", "url": "https://v.douyin.com/abc123/"}, {}
+                )
+                self.assertIn("抖音", parsed2["markdown"])
+                self.assertIn("效率", " ".join(parsed2["extra"]["keywords"]))
+                self.assertTrue(any("未安装 yt-dlp" in w for w in parsed2["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

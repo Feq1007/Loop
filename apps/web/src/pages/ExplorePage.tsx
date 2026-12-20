@@ -219,6 +219,14 @@ function JobRow({
         <small className="muted">解析结果已就绪</small>
       ) : null}
       {job.errorMessage ? <small className="bubble-meta">{job.errorMessage}</small> : null}
+      {job.ocrEngine || (job.keywords && job.keywords.length > 0) ? (
+        <div className="explore-job__kw-row">
+          {job.ocrEngine ? <span className="pill">{job.ocrEngine}</span> : null}
+          {(job.keywords ?? []).slice(0, 6).map((kw) => (
+            <span key={kw} className="explore-kw-chip">#{kw}</span>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -237,6 +245,12 @@ function SystemParseNoticeCard({ message }: { message: SessionMessage }) {
   const parsedExcerpt = typeof meta.parsedExcerpt === 'string' ? meta.parsedExcerpt.trim() : '';
   const rawSourceLabel = typeof meta.sourceLabel === 'string' ? meta.sourceLabel.trim() : '';
   const sourceLabel = cleanDisplaySource(rawSourceLabel);
+  const ocrEngine = typeof meta.ocrEngine === 'string' ? meta.ocrEngine.trim() : '';
+  const keywords = Array.isArray(meta.keywords)
+    ? (meta.keywords as unknown[])
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .slice(0, 8)
+    : [];
 
   return (
     <div className={`explore-system-card is-${event}`} role="status">
@@ -249,6 +263,7 @@ function SystemParseNoticeCard({ message }: { message: SessionMessage }) {
           <Loader2 size={14} aria-hidden="true" className="explore-system-card__icon" />
         )}
         <span className={`pill ${tone}`}>{heading}</span>
+        {ocrEngine ? <span className="pill">{ocrEngine}</span> : null}
         {parsedTitle ? <b className="explore-system-card__title">{parsedTitle}</b> : null}
         <span className="explore-spacer" />
         <small className="explore-system-card__time">{formatDateTime(message.createdAt)}</small>
@@ -258,9 +273,12 @@ function SystemParseNoticeCard({ message }: { message: SessionMessage }) {
       ) : (
         <p className="explore-system-card__body">{message.content}</p>
       )}
-      {sourceLabel ? (
+      {sourceLabel || keywords.length > 0 ? (
         <div className="explore-system-card__meta">
-          <span className="explore-system-card__chip">{sourceLabel}</span>
+          {sourceLabel ? <span className="explore-system-card__chip">{sourceLabel}</span> : null}
+          {keywords.map((kw) => (
+            <span key={kw} className="explore-kw-chip">#{kw}</span>
+          ))}
         </div>
       ) : null}
     </div>
@@ -1831,9 +1849,36 @@ export function ExplorePage() {
             </p>
           ) : null}
 
-          <form className="explore-composer-card" onSubmit={(event) => void send(event)}>
+          <form
+            className="explore-composer-card"
+            onSubmit={(event) => void send(event)}
+            onDragOver={(event) => {
+              if (event.dataTransfer?.types?.includes('Files')) event.preventDefault();
+            }}
+            onDrop={(event) => {
+              const file = event.dataTransfer?.files?.[0];
+              if (!file) return;
+              event.preventDefault();
+              void handleFile(file);
+            }}
+            onPaste={(event) => {
+              const items = event.clipboardData?.items;
+              if (!items) return;
+              for (let i = 0; i < items.length; i += 1) {
+                const item = items[i];
+                if (item.kind === 'file' && item.type.startsWith('image/')) {
+                  const file = item.getAsFile();
+                  if (file) {
+                    event.preventDefault();
+                    void handleFile(file);
+                    break;
+                  }
+                }
+              }
+            }}
+          >
             <div className="explore-composer-tools">
-              <label className={`mm-chip ${uploading ? 'is-disabled' : ''}`} data-tip="上传截图 / 文档 / 视频 / 音频">
+              <label className={`mm-chip ${uploading ? 'is-disabled' : ''}`} data-tip="上传截图 / 文档 / 视频 / 音频（支持 Ctrl+V 粘贴截图与拖拽）">
                 {uploading ? (
                   <Loader2 size={13} aria-hidden="true" />
                 ) : (
@@ -1850,7 +1895,15 @@ export function ExplorePage() {
               </label>
               {attachment && attachment.sessionId === sessionId ? (
                 <span className="explore-attachment">
-                  <FileText size={13} aria-hidden="true" />
+                  {attachment.mimeType?.startsWith('image/') ? (
+                    <img
+                      className="explore-attachment__thumb"
+                      src={`/api/v1/sessions/${encodeURIComponent(sessionId)}/space/file?path=${encodeURIComponent(attachment.vaultPath)}`}
+                      alt={attachment.fileName}
+                    />
+                  ) : (
+                    <FileText size={13} aria-hidden="true" />
+                  )}
                   <span>{attachment.fileName}</span>
                   <button
                     type="button"
@@ -1864,7 +1917,7 @@ export function ExplorePage() {
               ) : null}
               <span className="explore-spacer" />
               <span className="muted" style={{ fontSize: 11 }}>
-                本地 Core / 统一 Runtime
+                支持粘贴截图 / 抖音·X·小红书·GitHub 链接
               </span>
             </div>
 
@@ -1874,7 +1927,7 @@ export function ExplorePage() {
               value={composer}
               onChange={(event) => setComposer(event.target.value)}
               onSubmit={() => void send()}
-              placeholder="贴 GitHub 链接、输入想法，或直接说「把周期压到 5 周 / 融合 A+B」…"
+              placeholder="贴 GitHub / 抖音 / X / 小红书 / 公众号链接，Ctrl+V 粘贴截图自动 OCR，或直接讨论…"
               aria-label="向当前课题发送消息"
               disabled={streaming?.pending || uploading}
               minHeight={28}
