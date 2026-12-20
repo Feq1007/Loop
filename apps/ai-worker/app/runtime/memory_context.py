@@ -45,9 +45,14 @@ def compact_conversation_history(
                 except Exception:
                     meta = {}
             if isinstance(meta, dict) and meta.get("parseEvent") == "ready":
-                normalized.append(
-                    {"role": "assistant", "content": f"[后台解析已汇总] {content}"}
-                )
+                parts = [f"[后台解析已汇总] {content}"]
+                parsed_title = str(meta.get("parsedTitle") or "").strip()
+                parsed_excerpt = str(meta.get("parsedExcerpt") or "").strip()
+                if parsed_title and parsed_title not in content:
+                    parts.append(f"标题：{parsed_title}")
+                if parsed_excerpt and parsed_excerpt not in content:
+                    parts.append(f"内容摘录：\n{parsed_excerpt}")
+                normalized.append({"role": "assistant", "content": "\n".join(parts)})
 
     total_chars = sum(len(x["content"]) for x in normalized)
     if len(normalized) <= max_recent and total_chars <= max_total_chars:

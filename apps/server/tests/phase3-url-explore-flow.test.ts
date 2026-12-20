@@ -119,6 +119,11 @@ describe('Phase 3 tiered URL intent and dual-track explore loop', () => {
       return m.role === 'system' && meta.parseEvent === 'started';
     });
     expect(startedSys).toBeTruthy();
+    expect(startedSys!.content).not.toContain('job_');
+    expect(startedSys!.content).not.toContain('ses_');
+    expect(startedSys!.content).not.toContain('.session_space');
+    const startedMeta = (startedSys!.metaJson || {}) as Record<string, unknown>;
+    expect(startedMeta.sourceLabel).toBe('https://github.com/Feq1007/super-productivity');
 
     const run = runtimeRunService.getAgentRunDetail(parsedMixed.runId!)!.run;
     expect(run.agentId).toBe('idea_mentor_agent');
@@ -228,9 +233,14 @@ describe('Phase 3 tiered URL intent and dual-track explore loop', () => {
       return m.role === 'system' && meta.parseEvent === 'ready' && meta.parseJobId === jobId;
     });
     expect(readyMsg).toBeTruthy();
+    expect(readyMsg!.content).not.toContain('job_');
+    expect(readyMsg!.content).not.toContain('ses_');
+    expect(readyMsg!.content).not.toContain('.session_space');
     const readyMeta = (readyMsg!.metaJson || {}) as Record<string, unknown>;
+    expect(readyMeta.parseJobId).toBe(jobId);
     expect(readyMeta.parsedTitle).toBe('Feq1007/super-productivity');
     expect(String(readyMeta.parsedExcerpt)).toContain('开源待办与时间追踪工具');
+    expect(readyMeta.resultDocumentPath).toBe(resultDocRel);
     expect(readyMeta.sourceLabel).toBe('https://github.com/Feq1007/super-productivity');
 
     const runs = runtimeRunService.listAgentRuns({ sessionId: session.id, limit: 20 });

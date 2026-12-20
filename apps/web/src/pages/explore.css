@@ -220,6 +220,21 @@
   overflow-wrap: anywhere;
 }
 
+.explore .msg.user .bubble {
+  background: color-mix(in srgb, var(--c-explore) 12%, var(--surface));
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--c-explore) 26%, var(--line));
+  box-shadow: var(--shadow-1);
+}
+
+.explore .msg.user .bubble .bubble-text {
+  color: var(--ink);
+}
+
+.explore .msg.user .bubble .bubble-meta {
+  color: var(--ink-3);
+}
+
 .explore .bubble-text {
   margin: 0;
   white-space: pre-wrap;
@@ -270,7 +285,7 @@
   gap: 8px;
   border-radius: var(--r-lg);
   border: 1px solid var(--line-2);
-  background: var(--surface-2);
+  background: var(--surface);
   box-shadow: var(--shadow-1);
   transition: border-color var(--d-2) var(--ease-out), box-shadow var(--d-2) var(--ease-out), background-color var(--d-2) var(--ease-out);
 }
@@ -294,9 +309,17 @@
   border: 0;
   outline: 0;
   background: transparent;
+  background-color: transparent;
   color: var(--ink);
+  caret-color: var(--c-explore);
   font-size: var(--t-sm);
   line-height: 1.55;
+}
+
+.explore .explore-composer-textarea:disabled {
+  background: transparent;
+  color: var(--ink-3);
+  opacity: 0.72;
 }
 
 .explore .explore-composer-textarea::placeholder {
@@ -317,8 +340,19 @@
   color: var(--ink-3);
 }
 
+.explore .explore-composer-card .send-btn {
+  background: var(--surface-3);
+  color: var(--ink-3);
+}
+
 .explore .explore-composer-card .send-btn.is-ready {
   background: var(--c-explore);
+  color: var(--on-color);
+}
+
+.explore .explore-composer-card .send-btn.is-ready:hover {
+  background: color-mix(in srgb, var(--c-explore) 88%, var(--ink));
+  color: var(--on-color);
 }
 
 /* 右侧画布卡片 */

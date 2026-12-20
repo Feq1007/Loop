@@ -311,15 +311,20 @@ class ParserHardeningTests(unittest.IsolatedAsyncioTestCase):
             {"role": "assistant", "content": "初步推测这是一个效率工具"},
             {
                 "role": "system",
-                "content": "后台解析已完成：《super-productivity》",
-                "metaJson": {"parseEvent": "ready"},
+                "content": "后台解析已完成，正在结合探讨上下文补充分析。",
+                "metaJson": {
+                    "parseEvent": "ready",
+                    "parsedTitle": "Feq1007/super-productivity",
+                    "parsedExcerpt": "开源待办与时间追踪工具，支持 Jira/GitHub 集成。",
+                },
             },
         ]
         compacted = compact_conversation_history(messages)
         self.assertEqual(len(compacted), 3)
         self.assertEqual(compacted[2]["role"], "assistant")
         self.assertIn("[后台解析已汇总]", compacted[2]["content"])
-        self.assertIn("super-productivity", compacted[2]["content"])
+        self.assertIn("Feq1007/super-productivity", compacted[2]["content"])
+        self.assertIn("开源待办与时间追踪工具", compacted[2]["content"])
 
 
 if __name__ == "__main__":

@@ -14,9 +14,14 @@ if not defined WORKPLATFORM_INTERNAL_SECRET (
   echo [Init] Generated a per-launch WORKPLATFORM_INTERNAL_SECRET for both processes
 )
 
+set "WORKER_PYTHON=python"
+if exist "apps\ai-worker\.venv\Scripts\python.exe" (
+  set "WORKER_PYTHON=.venv\Scripts\python.exe"
+)
+
 start "WorkPlatform TS Core (3891)" cmd /k "cd apps\server && npm run dev"
 timeout /t 2 >nul
-start "WorkPlatform Python AI Worker (8001)" cmd /k "cd apps\ai-worker && python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload"
+start "WorkPlatform Python AI Worker (8001)" cmd /k "cd apps\ai-worker && %WORKER_PYTHON% -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload"
 start "WorkPlatform React Web (Vite 5173)" cmd /k "npm run dev:web"
 
 echo.

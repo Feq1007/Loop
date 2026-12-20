@@ -61,6 +61,17 @@ function extractUrl(text: string): string | undefined {
   return m ? m[0] : undefined;
 }
 
+function friendlySourceLabel(raw: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const normalized = trimmed.replace(/\\/g, '/');
+  if (normalized.includes('.session_space/') || normalized.includes('/attachments/')) {
+    return path.posix.basename(normalized);
+  }
+  return path.posix.basename(normalized) || trimmed;
+}
+
 function readParsedSummaryInfo(
   resultDocPath: string,
   resultJsonPath: string,
@@ -819,13 +830,8 @@ export async function handleUserChatTurn(input: {
       const label = String(src.type === 'url' ? src.url : src.vaultPath || j.id);
       return { id: j.id, sourceType: String(src.type || 'source'), sourceLabel: label };
     });
-    const jobLines = jobPairs
-      .map((j) => `- \`${j.id}\`（${j.sourceType}）：${j.sourceLabel}`)
-      .join('\n');
-    const spaceNote =
-      workspace.workspaceKind === 'session_temp'
-        ? `内容会先保存在临时会话空间 \`${workspace.workspacePath}\`，不会写入素材库，也不会创建 Idea 任务。`
-        : `内容会保存到当前任务空间 \`${workspace.workspacePath}\`。`;
+    const cleanSourceLabels = jobPairs.map((j) => friendlySourceLabel(j.sourceLabel)).filter(Boolean);
+    const cleanSourceText = cleanSourceLabels.join('、');
 
     broadcastSse('parse_job.created', {
       sessionId: input.sessionId,
@@ -838,7 +844,7 @@ export async function handleUserChatTurn(input: {
       appendSessionMessage({
         sessionId: input.sessionId,
         role: 'system',
-        content: `已识别为「带来源探索」意图${hintSummary ? `（${hintSummary}）` : ''}，已启动 ${jobsCreated.length} 个后台解析任务：\n${jobLines}\n\n${spaceNote}正在同步进行首轮初步探讨，解析完成后会自动追加摘要并补充核实。`,
+        content: `已识别来源${hintSummary ? `：${hintSummary}` : ''}，正在后台抓取并解析内容，同时先为你展开首轮初步探讨；解析完成后会自动汇总结果并补充核实。`,
         meta: {
           channel: 'parse_task',
           parseEvent: 'started',
@@ -848,6 +854,8 @@ export async function handleUserChatTurn(input: {
           workspaceKind: workspace.workspaceKind,
           workspacePath: workspace.workspacePath,
           temporary: workspace.workspaceKind === 'session_temp',
+          parsedTitle: hintSummary || null,
+          sourceLabel: cleanSourceText || null,
         },
       });
 
@@ -887,10 +895,11 @@ export async function handleUserChatTurn(input: {
       };
     }
 
+    const cleanLines = cleanSourceLabels.map((label) => `- ${label}`).join('\n');
     const assistantMsg = appendSessionMessage({
       sessionId: input.sessionId,
       role: 'assistant',
-      content: `已识别为「内容解析」意图。\n\n已登记 ${jobsCreated.length} 个解析任务：\n${jobLines}\n\n${spaceNote}解析完成后会自动通知本会话并补充分析；确认生成 Idea 后才会迁入 Idea 任务空间。\n\n你现在可以继续对话。`,
+      content: `已识别为内容解析请求，正在后台处理 ${jobsCreated.length} 项来源：\n${cleanLines}\n\n解析完成后会自动在对话中汇总并补充分析，你现在可以继续提问。`,
       meta: {
         channel: 'parse_task',
         parseEvent: 'started',
@@ -900,6 +909,7 @@ export async function handleUserChatTurn(input: {
         workspaceKind: workspace.workspaceKind,
         workspacePath: workspace.workspacePath,
         temporary: workspace.workspaceKind === 'session_temp',
+        sourceLabel: cleanSourceText || null,
       },
     });
     return {
@@ -1118,18 +1128,11 @@ export async function handleParseJobReady(jobId: string) {
     return meta.parseJobId === job.id && meta.parseEvent === 'ready';
   });
   if (!alreadyNotified) {
-    const summaryHeader = parsedTitle
-      ? `后台解析任务 \`${job.id}\` 已完成：《${parsedTitle}》`
-      : `后台解析任务 \`${job.id}\` 已完成`;
-    const sourceLine = sourceLabel ? `\n来源：${sourceLabel}` : '';
-    const docLine = `\n结果文档：\`${resultDocPath || '（无）'}\``;
-    const excerptLine = parsedExcerpt
-      ? `\n\n内容摘录：\n${parsedExcerpt.slice(0, 600)}${parsedExcerpt.length > 600 ? '…' : ''}`
-      : '';
+    const cleanSource = friendlySourceLabel(sourceLabel);
     appendSessionMessage({
       sessionId: job.sessionId,
       role: 'system',
-      content: `${summaryHeader}${sourceLine}${docLine}${excerptLine}\n\n正在结合此前探讨的上下文进行实证核实与补充分析…`,
+      content: `后台解析已完成${parsedTitle ? `：《${parsedTitle}》` : ''}，正在结合刚才的探讨上下文进行实证核实与补充分析…`,
       meta: {
         channel: 'parse_task',
         parseEvent: 'ready',
@@ -1140,7 +1143,7 @@ export async function handleParseJobReady(jobId: string) {
         jobType: job.jobType,
         parsedTitle: parsedTitle || null,
         parsedExcerpt: parsedExcerpt || null,
-        sourceLabel: sourceLabel || null,
+        sourceLabel: cleanSource || null,
       },
     });
   }
@@ -1227,7 +1230,7 @@ export async function handleParseJobReady(jobId: string) {
     appendSessionMessage({
       sessionId: job.sessionId,
       role: 'assistant',
-      content: `解析任务 \`${job.id}\` 已结束，但结果文档不存在：\`${resultDocPath || '（空）'}\`。请稍后重试或补充来源。`,
+      content: `后台解析已结束，但未能生成可读取的结果内容。请稍后重试或补充更清晰的来源。`,
       meta: { channel: 'parse_task_error', parseJobId: job.id, parseEvent: 'missing_document' },
     });
   }
@@ -1259,10 +1262,11 @@ export async function handleParseJobFailed(jobId: string) {
     return meta.parseJobId === job.id && meta.parseEvent === 'failed';
   });
   if (!alreadyNotified) {
+    const reason = job.errorMessage ? `（${job.errorMessage}）` : '';
     appendSessionMessage({
       sessionId: job.sessionId,
       role: 'assistant',
-      content: `解析任务 \`${job.id}\` 未能完成：${errorCode}。${job.errorMessage || ''}\n\n内容仍保留在 \`${workspacePath || '原工作空间'}\`，无需重新上传。${retryable ? '稍后可以重试，' : ''}可以补充更清晰的来源或检查链接权限后再次发起。`,
+      content: `内容解析未能完成：${errorCode}${reason}。\n\n已有内容已安全保留，无需重新上传。${retryable ? '你可以稍后重试，' : '你可以'}补充更清晰的来源或检查链接访问权限后再次发起。`,
       meta: {
         channel: 'parse_task_error',
         parseEvent: 'failed',

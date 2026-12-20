@@ -1470,6 +1470,10 @@ html.loop-idle .loop-side-cycle__steps i.is-now {
   line-height: 1.55;
 }
 
+.copilot-chat__msg.is-user .copilot-chat__bubble p {
+  color: var(--bg);
+}
+
 .copilot-chat__bubble small {
   color: var(--ink-3);
   font-size: 10px;

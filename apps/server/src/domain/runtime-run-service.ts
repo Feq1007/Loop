@@ -103,24 +103,31 @@ export async function startAgentRun(input: StartAgentRunInput) {
 }
 
 async function dispatchRunToWorker(run: typeof agentRuns.$inferSelect) {
-  const res = await fetch(`${config.workerUrl}/runtime/runs`, {
-    method: 'POST',
-    headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({
-      run_id: run.id,
-      thread_id: run.threadId,
-      parent_run_id: run.parentRunId,
-      session_id: run.sessionId,
-      task_id: run.taskId,
-      agent_id: run.agentId,
-      team_id: run.teamId,
-      mode: run.mode,
-      prompt: run.prompt,
-      max_steps: run.maxSteps,
-      metadata: run.metaJson || {},
-      workspace_path: (run.metaJson as Record<string, unknown> | null)?.workspacePath || null,
-    }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${config.workerUrl}/runtime/runs`, {
+      method: 'POST',
+      headers: workerRequestHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        run_id: run.id,
+        thread_id: run.threadId,
+        parent_run_id: run.parentRunId,
+        session_id: run.sessionId,
+        task_id: run.taskId,
+        agent_id: run.agentId,
+        team_id: run.teamId,
+        mode: run.mode,
+        prompt: run.prompt,
+        max_steps: run.maxSteps,
+        metadata: run.metaJson || {},
+        workspace_path: (run.metaJson as Record<string, unknown> | null)?.workspacePath || null,
+      }),
+    });
+  } catch (err) {
+    throw new Error(
+      `无法连接 Python AI Worker (${config.workerUrl})，请确认已使用 apps/ai-worker/.venv 启动 Worker 服务（原始错误: ${(err as Error).message}）`
+    );
+  }
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);

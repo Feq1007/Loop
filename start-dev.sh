@@ -15,7 +15,12 @@ echo "Starting TS Core (3891), Python AI Worker (8001) and React Web (Vite 5173)
 (cd apps/server && npm run dev) &
 SERVER_PID=$!
 
-(cd apps/ai-worker && python3 -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload) &
+WORKER_PYTHON="python3"
+if [ -x "apps/ai-worker/.venv/bin/python" ]; then
+  WORKER_PYTHON=".venv/bin/python"
+fi
+
+(cd apps/ai-worker && "$WORKER_PYTHON" -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload) &
 WORKER_PID=$!
 
 npm run dev:web &

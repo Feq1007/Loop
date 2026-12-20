@@ -61,6 +61,7 @@
 | REQ-20261220-06 | [查看](REQ-20261220-06-explore-topics-sidebar-composer/README.md) | 课题管理全能力、侧栏隐藏展开、自适应输入框与探索页卡片化 | 已完成（迁移 0007 + 置顶/重命名/分组/归档/删除 + 悬停卡 + AutoGrowTextarea + E2E 通过） | 2026-12-20 |
 | REQ-20261220-07 | [查看](REQ-20261220-07-flash-pool-and-main-flow-e2e/README.md) | 顶部闪念池弹窗（关键词/标签筛选 + 一键探索）与主流程 E2E 验收 | 已完成（顶栏闪念池 + 标签/关键词筛选 + 一键探索预填 + E2E 通过） | 2026-12-20 |
 | REQ-20261220-08 | [查看](REQ-20261220-08-tiered-url-intent-and-async-parse-loop/README.md) | 分级 URL 意图识别、双轨异步解析闭环与 GitHub/HTML 解析修复 | 已完成（rule_regex 双轨 + 6s 收尾回调 + HTML/GitHub 解析修复 + 生命周期卡片） | 2026-12-20 |
+| REQ-20261220-09 | [查看](REQ-20261220-09-explore-ui-worker-startup-and-clean-parse-card/README.md) | 探索页输入/气泡对比度修复、Worker 派发修复与解析卡片去技术噪声 | 已完成（UI 对比度 + .venv 启动脚本 & Worker 在线 + 卡片去 session/job 路径） | 2026-12-20 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

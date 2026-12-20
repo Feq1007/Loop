@@ -99,9 +99,20 @@ function jobStatusTone(status: string): string {
   return '';
 }
 
+function cleanDisplaySource(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const normalized = trimmed.replace(/\\/g, '/');
+  if (normalized.includes('.session_space/') || normalized.includes('/attachments/')) {
+    return normalized.split('/').pop() ?? normalized;
+  }
+  return normalized.split('/').pop() ?? trimmed;
+}
+
 function JobRow({ job }: { job: ParseJobSummary }) {
   const tone = jobStatusTone(job.status);
-  const label = job.sourceLabel ?? job.sourceType ?? job.jobType;
+  const label = cleanDisplaySource(job.sourceLabel ?? job.sourceType ?? job.jobType);
   return (
     <div className="explore-job">
       <div className="explore-job__head">
@@ -114,7 +125,7 @@ function JobRow({ job }: { job: ParseJobSummary }) {
         <i style={{ width: `${Math.min(100, Math.max(0, job.progress))}%` }} />
       </div>
       {job.resultDocumentPath ? (
-        <small className="muted">解析结果：{job.resultDocumentPath}</small>
+        <small className="muted">解析结果已就绪</small>
       ) : null}
       {job.errorMessage ? <small className="bubble-meta">{job.errorMessage}</small> : null}
     </div>
@@ -127,15 +138,14 @@ function SystemParseNoticeCard({ message }: { message: SessionMessage }) {
   const tone = event === 'ready' ? 'ok' : event === 'failed' ? 'err' : 'warn';
   const heading =
     event === 'ready'
-      ? '后台解析已完成'
+      ? '后台解析完成'
       : event === 'failed'
         ? '后台解析失败'
-        : '后台解析已启动';
+        : '后台解析中';
   const parsedTitle = typeof meta.parsedTitle === 'string' ? meta.parsedTitle.trim() : '';
   const parsedExcerpt = typeof meta.parsedExcerpt === 'string' ? meta.parsedExcerpt.trim() : '';
-  const sourceLabel = typeof meta.sourceLabel === 'string' ? meta.sourceLabel.trim() : '';
-  const resultDocPath =
-    typeof meta.resultDocumentPath === 'string' ? meta.resultDocumentPath.trim() : '';
+  const rawSourceLabel = typeof meta.sourceLabel === 'string' ? meta.sourceLabel.trim() : '';
+  const sourceLabel = cleanDisplaySource(rawSourceLabel);
 
   return (
     <div className={`explore-system-card is-${event}`} role="status">
@@ -157,12 +167,9 @@ function SystemParseNoticeCard({ message }: { message: SessionMessage }) {
       ) : (
         <p className="explore-system-card__body">{message.content}</p>
       )}
-      {sourceLabel || resultDocPath ? (
+      {sourceLabel ? (
         <div className="explore-system-card__meta">
-          {sourceLabel ? <span className="explore-system-card__chip">{sourceLabel}</span> : null}
-          {resultDocPath ? (
-            <span className="explore-system-card__chip">结果：{resultDocPath}</span>
-          ) : null}
+          <span className="explore-system-card__chip">{sourceLabel}</span>
         </div>
       ) : null}
     </div>
@@ -243,7 +250,7 @@ function CanvasIntent({
       <div className="cv-card">
         <div className="cv-section-hd">
           <h4>会话临时空间</h4>
-          <small className="muted">{detail.sessionSpacePath || '—'}</small>
+          <small className="muted">{files.length} 个文件</small>
         </div>
         {filesPending ? (
           <p className="intent-empty">正在读取会话文件…</p>
