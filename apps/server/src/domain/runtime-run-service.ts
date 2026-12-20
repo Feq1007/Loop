@@ -130,6 +130,11 @@ async function dispatchRunToWorker(run: typeof agentRuns.$inferSelect) {
   }
   if (!res.ok) {
     const text = await res.text();
+    if (res.status === 401) {
+      throw new Error(
+        `HTTP 401: Core 与 Python AI Worker 的 WORKPLATFORM_INTERNAL_SECRET 不一致，请重启两端使其加载同一份 .env（${text.slice(0, 200)}）`
+      );
+    }
     throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
   }
   return res.json();

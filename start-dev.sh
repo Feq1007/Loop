@@ -7,8 +7,10 @@ if [ ! -f ".env" ]; then
 fi
 
 if [ -z "${WORKPLATFORM_INTERNAL_SECRET:-}" ]; then
-  export WORKPLATFORM_INTERNAL_SECRET="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
-  echo "[Init] Generated a per-launch WORKPLATFORM_INTERNAL_SECRET for both processes"
+  if ! grep -Eq '^[[:space:]]*WORKPLATFORM_INTERNAL_SECRET[[:space:]]*=[[:space:]]*[^[:space:]]+' .env; then
+    export WORKPLATFORM_INTERNAL_SECRET="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
+    echo "[Init] Generated a per-launch WORKPLATFORM_INTERNAL_SECRET for both processes"
+  fi
 fi
 
 echo "Starting TS Core (3891), Python AI Worker (8001) and React Web (Vite 5173)..."

@@ -10,6 +10,9 @@ if not exist ".env" (
 )
 
 if not defined WORKPLATFORM_INTERNAL_SECRET (
+  for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "$m = Select-String -Path '.env' -Pattern '^\s*WORKPLATFORM_INTERNAL_SECRET\s*=\s*(\S+)' -ErrorAction SilentlyContinue | Select-Object -First 1; if ($m) { 'HAS_ENV' }"`) do set "HAS_ENV_INTERNAL_SECRET=%%i"
+)
+if not defined WORKPLATFORM_INTERNAL_SECRET if not defined HAS_ENV_INTERNAL_SECRET (
   for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "[guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')"`) do set "WORKPLATFORM_INTERNAL_SECRET=%%i"
   echo [Init] Generated a per-launch WORKPLATFORM_INTERNAL_SECRET for both processes
 )

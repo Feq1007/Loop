@@ -93,8 +93,21 @@
   - `apps/server`：`tsc` 通过；Vitest **33 files / 95 tests passed**
   - `apps/ai-worker`：`compileall` 通过；unittest **28 tests in 1.183s OK**
 
-### 8. 风险与未决
+### 8. 补充修复：Core ↔ Worker `HTTP 401 UNAUTHORIZED`
+
+- **根因**：`start-dev.bat` 与 `start-dev.sh` 之前只检查 shell 环境变量 `WORKPLATFORM_INTERNAL_SECRET` 是否存在，未检查 `.env` 是否已配置该值；启动时随机生成的密钥覆盖了 `.env`（`dotenv` 不覆盖已有环境变量），导致旧 TS Core（`3891`）与新启动加载 `.env` 的 Python AI Worker（`8001`）密钥不一致。
+- **修复**：
+  - `start-dev.bat` / `start-dev.sh`：先检测 `.env` 是否存在非空 `WORKPLATFORM_INTERNAL_SECRET`，仅在 shell 与 `.env` 均未配置时才生成临时密钥。
+  - `apps/server/src/domain/runtime-run-service.ts`：`dispatchRunToWorker` 对 `HTTP 401` 输出明确排查提示（两端 `WORKPLATFORM_INTERNAL_SECRET` 不一致，需重启加载同一份 `.env`）。
+  - 清理 3 个重复的旧 `tsx watch src/index.ts` 实例，并在清空 shell `WORKPLATFORM_INTERNAL_SECRET` 后以 daemon 方式重启单一 TS Core（`3891`），与 Worker（`8001`）共同加载 `.env`。
+- **验证**：
+  - `ENV_HAS_SECRET=True`
+  - `GET http://127.0.0.1:8001/openapi.json` 无请求头 → `401`，携带 `.env` 的 `X-Internal-Secret` → `200`（全程未打印密钥值）
+  - `GET http://127.0.0.1:3891/api/v1/health` → `200`，`workerOnline=True`
+  - `npm run verify`：退出码 `0`，**ALL GREEN**（Web **14 files / 55 tests**，Server **33 files / 95 tests**，Python **28 tests OK**，guardrails OK）
+
+### 9. 风险与未决
 
 - 历史已经落库的老消息（修复前发送的）仍保留当时写入的 `content`，刷新后新发消息与新解析卡片将全部使用净化后的文案。
-- 当前本机 Worker 以 daemon 方式运行在会话后台（非 `--reload`）；后续重启电脑或手动启动时直接运行 `start-dev.bat` / `start-dev.sh` 即可自动选用 `.venv`。
+- 当前本机 Worker 与 Core 均以 daemon 方式运行在会话后台；后续重启电脑或手动启动时直接运行 `start-dev.bat` / `start-dev.sh` 即可自动选用 `.venv` 并共享 `.env` 密钥。
 - 如果页面仍显示黑色主题（深色模式），可在顶栏/外观设置切换浅色或深色主题确认偏好（本轮同时确保浅色和深色主题下气泡与输入框对比度均正常）。
