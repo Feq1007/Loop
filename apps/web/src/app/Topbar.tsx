@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Clock, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Sparkles, Sun } from 'lucide-react';
+import { Clock, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Sparkles, Sun, Zap } from 'lucide-react';
 import { api } from '../api/client';
 import { useUiStore } from '../stores/ui-store';
 import { AppearanceMenu } from './AppearanceMenu';
@@ -19,6 +19,7 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
   const cycleTheme = useUiStore((state) => state.cycleTheme);
   const setPaletteOpen = useUiStore((state) => state.setPaletteOpen);
   const setQuickCaptureOpen = useUiStore((state) => state.setQuickCaptureOpen);
+  const setFlashPoolOpen = useUiStore((state) => state.setFlashPoolOpen);
   const setTimeRecordsOpen = useUiStore((state) => state.setTimeRecordsOpen);
   const setCopilotOpen = useUiStore((state) => state.setCopilotOpen);
   const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
@@ -28,6 +29,12 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
     queryFn: () => api.listPendingProposals(20),
     refetchInterval: 30_000,
   });
+  const { data: tasks = [] } = useQuery({
+    queryKey: ['tasks'],
+    queryFn: api.listTasks,
+    staleTime: 15_000,
+  });
+  const inboxFlashCount = tasks.filter((task) => task.status === 'inbox').length;
 
   return (
     <header className="loop-topbar">
@@ -81,6 +88,20 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
         >
           <Plus size={16} aria-hidden="true" />
           <span className="loop-action__label">快速记录</span>
+        </button>
+        <button
+          type="button"
+          className="loop-action loop-action--flash"
+          onClick={() => setFlashPoolOpen(true)}
+          data-tip="闪念池（筛选与一键探索）"
+        >
+          <Zap size={16} aria-hidden="true" />
+          <span className="loop-action__label">闪念池</span>
+          {inboxFlashCount > 0 ? (
+            <span className="loop-action__badge" aria-label={`${inboxFlashCount} 条闪念`}>
+              {inboxFlashCount > 99 ? '99+' : inboxFlashCount}
+            </span>
+          ) : null}
         </button>
         <button
           type="button"

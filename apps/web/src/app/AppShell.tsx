@@ -12,6 +12,7 @@ import {
 } from '../design-system';
 import { buildLocalDaySlotIso, minutesToClock } from '../design-system/quick-capture-utils';
 import { parseDateKey } from '../design-system/TimeField';
+import { FlashPoolDialog } from '../components/FlashPoolDialog';
 import { TimeRecordsDialog } from '../components/TimeRecordsDialog';
 import { errorMessage, formatTodayFull } from '../lib/format';
 import { fileToBase64, MAX_ATTACHMENT_BYTES } from '../lib/files';
@@ -92,6 +93,7 @@ export function AppShell() {
   const authToken = useUiStore((state) => state.authToken);
   const paletteOpen = useUiStore((state) => state.paletteOpen);
   const quickCaptureOpen = useUiStore((state) => state.quickCaptureOpen);
+  const flashPoolOpen = useUiStore((state) => state.flashPoolOpen);
   const timeRecordsOpen = useUiStore((state) => state.timeRecordsOpen);
   const copilotOpen = useUiStore((state) => state.copilotOpen);
   const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
@@ -102,6 +104,7 @@ export function AppShell() {
   const togglePalette = useUiStore((state) => state.togglePalette);
   const setPaletteOpen = useUiStore((state) => state.setPaletteOpen);
   const setQuickCaptureOpen = useUiStore((state) => state.setQuickCaptureOpen);
+  const setFlashPoolOpen = useUiStore((state) => state.setFlashPoolOpen);
   const setTimeRecordsOpen = useUiStore((state) => state.setTimeRecordsOpen);
   const setCopilotOpen = useUiStore((state) => state.setCopilotOpen);
   const queryClient = useQueryClient();
@@ -413,6 +416,10 @@ export function AppShell() {
         onSubmitFlash={submitFlashIdea}
         onExploreFlash={exploreFlashIdea}
         onSubmitTask={submitQuickTask}
+      />
+      <FlashPoolDialog
+        open={flashPoolOpen}
+        onClose={() => setFlashPoolOpen(false)}
       />
       <TimeRecordsDialog
         open={timeRecordsOpen}

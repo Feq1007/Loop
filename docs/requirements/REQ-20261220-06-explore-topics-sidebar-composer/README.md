@@ -4,7 +4,7 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261220-06 |
-| 状态 | 已完成（自动化门禁全绿；浏览器 E2E 将在切片 2 完成后统一复核） |
+| 状态 | 已完成（自动化门禁 + 隔离浏览器 E2E 全绿） |
 | 优先级 | P0 |
 | 涉及模块 | `packages/shared/src/contracts/sessions.ts`、`apps/server/src/db/schema.ts`、`apps/server/drizzle/0007_simple_raider.sql`、`apps/server/src/domain/session-service.ts`、`apps/server/src/routes/sessions-parse.ts`、`apps/web/src/design-system/AutoGrowTextarea.tsx`、`apps/web/src/app/`、`apps/web/src/pages/ExplorePage.tsx` |
 | 提出日期 | 2026-12-20 |
@@ -57,4 +57,4 @@
 - `npm run verify`：退出码 0（2026-12-20，guardrails OK，Web 53/53，Server 92/92，Python 25/25）。
 
 ### 8. 风险与未决
-- 完整真实浏览器 E2E 验收将在切片 2（`REQ-20261220-07` 闪念池）完成后统一运行并回填本需求。
+- 真实浏览器 E2E 验证已随切片 2（`REQ-20261220-07`）全部通过（`errors: []`）：主侧栏隐藏/展开（`1192px → 1440px` 恢复正常）、课题悬停信息卡、置顶/重命名/分组/归档/永久删除及刷新持久化、`AutoGrowTextarea` `Shift+Enter` 换行撑高（`28px → 86px`）与 `Enter` 发送清空回弹均符合预期。
