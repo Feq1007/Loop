@@ -7,8 +7,11 @@ import {
   CopilotPanel,
   QuickCaptureDialog,
   ToastRegion,
-  type QuickCaptureDraft,
+  type QuickCaptureFlashDraft,
+  type QuickCaptureTaskDraft,
 } from '../design-system';
+import { buildLocalDaySlotIso, minutesToClock } from '../design-system/quick-capture-utils';
+import { parseDateKey } from '../design-system/TimeField';
 import { TimeRecordsDialog } from '../components/TimeRecordsDialog';
 import { errorMessage, formatTodayFull } from '../lib/format';
 import { fileToBase64, MAX_ATTACHMENT_BYTES } from '../lib/files';
@@ -230,7 +233,32 @@ export function AppShell() {
     viewRef.current?.scrollTo({ top: 0 });
   }, [location]);
 
-  const submitQuickCapture = async (draft: QuickCaptureDraft) => {
+  const submitFlashIdea = async (draft: QuickCaptureFlashDraft) => {
+    try {
+      const title = draft.title.slice(0, 160);
+      await api.createIdeaTask({
+        title,
+        goalNote: draft.note || (draft.title.length > 160 ? draft.title : undefined),
+        tags: draft.tags.length > 0 ? draft.tags : undefined,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+        queryClient.invalidateQueries({ queryKey: ['global-search'] }),
+        queryClient.invalidateQueries({ queryKey: ['review-metrics'] }),
+      ]);
+      pushToast({
+        title: '闪念已发射到弹幕',
+        body: title,
+        tone: 'ok',
+        actionLabel: '去探索',
+        onAction: () => useUiStore.getState().navigateHub('explore'),
+      });
+    } catch (error) {
+      throw new Error(`保存闪念失败：${errorMessage(error)}`);
+    }
+  };
+
+  const exploreFlashIdea = async (draft: QuickCaptureFlashDraft) => {
     try {
       const session = await api.createSession({ agentProfile: 'quick_capture' });
       const attachments: Array<{
@@ -256,7 +284,8 @@ export function AppShell() {
           sizeBytes: uploaded.sizeBytes,
         });
       }
-      const content = [draft.title, draft.note].filter(Boolean).join('\n');
+      const tagLine = draft.tags.length > 0 ? draft.tags.map((t) => `#${t}`).join(' ') : '';
+      const content = [draft.title, tagLine, draft.note].filter(Boolean).join('\n');
       const result = await api.sendMessage(session.id, {
         content: content || '上传了新的资料，请解析并帮我梳理。',
         attachments: attachments.length > 0 ? attachments : undefined,
@@ -271,7 +300,7 @@ export function AppShell() {
       useUiStore.getState().setActiveSessionId(session.id);
       useUiStore.getState().navigateHub('explore');
       pushToast({
-        title: '已记入探索与设计',
+        title: '已进入 01 深度探索',
         body:
           result.mode === 'parse_task'
             ? '已创建真实解析任务，解析完成后会在会话里通知你。'
@@ -279,7 +308,63 @@ export function AppShell() {
         tone: 'ok',
       });
     } catch (error) {
-      throw new Error(`记录失败：${errorMessage(error)}`);
+      throw new Error(`发起探索失败：${errorMessage(error)}`);
+    }
+  };
+
+  const submitQuickTask = async (draft: QuickCaptureTaskDraft) => {
+    try {
+      const slot =
+        draft.todaySlot !== 'none'
+          ? buildLocalDaySlotIso(draft.todaySlot, draft.estimatedMinutes, new Date())
+          : null;
+      const parsedDue = parseDateKey(draft.dueDate);
+      const dueAt = parsedDue
+        ? new Date(parsedDue.year, parsedDue.month - 1, parsedDue.day, 23, 59, 59).toISOString()
+        : undefined;
+      const priority = draft.tags.includes('加急') ? 4 : 2;
+      const created = await api.createTask({
+        categoryDir: draft.categoryDir,
+        title: draft.title,
+        goalNote: draft.note || undefined,
+        tags: draft.tags.length > 0 ? draft.tags : undefined,
+        estimatedMinutes: draft.estimatedMinutes,
+        dueAt,
+        closureType: draft.closureType,
+        taskType: draft.repeatMode !== 'none' ? 'recurring' : 'one_off',
+        recurrenceRule: draft.repeatMode !== 'none' && draft.recurrenceRule ? draft.recurrenceRule : undefined,
+        plannedStartAt: slot?.startIso,
+        priority,
+      });
+
+      let conflictCount = 0;
+      if (slot) {
+        const allocated = await api.createScheduleAllocation({
+          taskId: created.id,
+          startAt: slot.startIso,
+          endAt: slot.endIso,
+        });
+        conflictCount = allocated.conflicts.length;
+      }
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+        queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+        queryClient.invalidateQueries({ queryKey: ['review-metrics'] }),
+        queryClient.invalidateQueries({ queryKey: ['global-search'] }),
+      ]);
+
+      pushToast({
+        title: slot ? '已创建任务并写入排期' : '已创建临时任务',
+        body: slot
+          ? `${draft.title} · 今日 ${draft.todaySlot}–${minutesToClock(slot.endMinutes)}${conflictCount > 0 ? `（提示：与 ${conflictCount} 条日程重叠）` : ''}`
+          : `${draft.title} · 已加入待排期`,
+        tone: conflictCount > 0 ? 'warn' : 'ok',
+        actionLabel: slot ? '看排期' : '去执行',
+        onAction: () => useUiStore.getState().navigateHub(slot ? 'schedule' : 'execute'),
+      });
+    } catch (error) {
+      throw new Error(`创建任务失败：${errorMessage(error)}`);
     }
   };
 
@@ -322,7 +407,9 @@ export function AppShell() {
       <QuickCaptureDialog
         open={quickCaptureOpen}
         onClose={() => setQuickCaptureOpen(false)}
-        onSubmit={submitQuickCapture}
+        onSubmitFlash={submitFlashIdea}
+        onExploreFlash={exploreFlashIdea}
+        onSubmitTask={submitQuickTask}
       />
       <TimeRecordsDialog
         open={timeRecordsOpen}

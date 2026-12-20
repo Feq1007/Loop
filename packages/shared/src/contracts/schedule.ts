@@ -92,6 +92,15 @@ export const CommitScheduleInputSchema = z.object({
   lockAllocations: z.boolean().optional(),
 });
 
+export const CreateScheduleAllocationInputSchema = z.object({
+  taskId: z.string().min(1),
+  startAt: z.string().min(1),
+  endAt: z.string().min(1),
+  locked: z.boolean().optional(),
+  title: z.string().nullable().optional(),
+  note: z.string().nullable().optional(),
+});
+
 export const UpdateScheduleAllocationInputSchema = z.object({
   startAt: z.string().min(1).optional(),
   endAt: z.string().min(1).optional(),
@@ -109,6 +118,15 @@ export const ScheduleAllocationConflictSchema = z
     endAt: z.string(),
   })
   .strict();
+
+export const CreateScheduleAllocationResponseSchema = ApiDataSchema(
+  z
+    .object({
+      allocation: ScheduleAllocationSchema,
+      conflicts: z.array(ScheduleAllocationConflictSchema),
+    })
+    .strict()
+);
 
 export const UpdateScheduleAllocationResponseSchema = ApiDataSchema(
   z
@@ -144,5 +162,6 @@ export const CalendarWindowResponseSchema = ApiDataSchema(z.array(ScheduleAlloca
 
 export type CreateScheduleProposalInput = z.infer<typeof CreateScheduleProposalInputSchema>;
 export type CommitScheduleInput = z.infer<typeof CommitScheduleInputSchema>;
+export type CreateScheduleAllocationInput = z.infer<typeof CreateScheduleAllocationInputSchema>;
 export type UpdateScheduleAllocationInput = z.infer<typeof UpdateScheduleAllocationInputSchema>;
 export type ScheduleAllocationConflict = z.infer<typeof ScheduleAllocationConflictSchema>;

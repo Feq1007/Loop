@@ -46,6 +46,15 @@ describe('UI controls consistency guardrails', () => {
       if (/type\s*=\s*["']time["']/.test(content)) {
         violations.push(`${rel}: still uses native type="time"`);
       }
+      if (/type\s*=\s*["']file["']/.test(content) && /className\s*=\s*["'][^"']*\bloop-input\b/.test(content)) {
+        const lines = content.split(/\r?\n/);
+        lines.forEach((line, idx) => {
+          const nearby = lines.slice(Math.max(0, idx - 3), idx + 4).join(' ');
+          if (line.includes('type="file"') && nearby.includes('loop-input')) {
+            violations.push(`${rel}:${idx + 1}: file input uses .loop-input`);
+          }
+        });
+      }
     }
 
     expect(violations).toEqual([]);

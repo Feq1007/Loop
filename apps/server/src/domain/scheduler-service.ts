@@ -6,6 +6,7 @@ import {
   ERROR_CODES,
   WorkPlatformError,
   zonedDateTimeToUtcIso,
+  type CreateScheduleAllocationInput,
   type ScheduleAllocationConflict,
   type UpdateScheduleAllocationInput,
 } from '@workplatform/shared';
@@ -459,6 +460,104 @@ export function getCalendarWindow(startAt?: string, endAt?: string) {
     if (endAt && a.startAt > endAt) return false;
     return true;
   });
+}
+
+export function createScheduleAllocation(input: CreateScheduleAllocationInput): {
+  allocation: typeof scheduleAllocations.$inferSelect;
+  conflicts: ScheduleAllocationConflict[];
+} {
+  const task = db.select().from(tasks).where(eq(tasks.id, input.taskId)).get();
+  if (!task || task.deletedAt) {
+    throw new WorkPlatformError(
+      ERROR_CODES.NOT_FOUND,
+      `TASK_NOT_FOUND: ${input.taskId}`,
+      404
+    );
+  }
+
+  const startMs = Date.parse(input.startAt);
+  const endMs = Date.parse(input.endAt);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    throw new WorkPlatformError(
+      ERROR_CODES.VALIDATION_ERROR,
+      'INVALID_ALLOCATION_RANGE: endAt must be later than startAt',
+      400
+    );
+  }
+
+  const startIso = new Date(startMs).toISOString();
+  const endIso = new Date(endMs).toISOString();
+  const existing = db.select().from(scheduleAllocations).all();
+  const allTasks = db.select().from(tasks).all();
+  const taskMap = new Map(allTasks.map((t) => [t.id, t]));
+
+  const conflicts: ScheduleAllocationConflict[] = existing
+    .filter((other) => other.startAt < endIso && startIso < other.endAt)
+    .map((other) => ({
+      allocationId: other.id,
+      taskId: other.taskId,
+      title: other.title || taskMap.get(other.taskId)?.title || '已排期任务',
+      startAt: other.startAt,
+      endAt: other.endAt,
+    }));
+
+  const allocationId = `alc_${ulid()}`;
+  const ts = nowIso();
+  const created = db.transaction((tx) => {
+    tx.insert(scheduleAllocations)
+      .values({
+        id: allocationId,
+        planVersionId: null,
+        taskId: task.id,
+        startAt: startIso,
+        endAt: endIso,
+        energyCost: task.energyCost,
+        locked: input.locked ?? false,
+        title: input.title ?? null,
+        note: input.note ?? null,
+        reasonCodesJson: ['manual_quick_capture'],
+        createdAt: ts,
+      })
+      .run();
+
+    if (!task.plannedStartAt || !input.locked) {
+      tx.update(tasks)
+        .set({ plannedStartAt: startIso, updatedAt: ts })
+        .where(eq(tasks.id, task.id))
+        .run();
+    }
+
+    appendDomainEventTx(tx, {
+      aggregateType: 'schedule_allocation',
+      aggregateId: allocationId,
+      aggregateVersion: 1,
+      eventType: 'schedule.allocation_created',
+      actorType: 'user',
+      actorId: 'user',
+      payload: {
+        allocationId,
+        taskId: task.id,
+        startAt: startIso,
+        endAt: endIso,
+        conflictCount: conflicts.length,
+      },
+    });
+
+    return tx
+      .select()
+      .from(scheduleAllocations)
+      .where(eq(scheduleAllocations.id, allocationId))
+      .get()!;
+  });
+
+  broadcastSse('schedule.allocation_created', {
+    allocationId,
+    taskId: task.id,
+    startAt: startIso,
+    endAt: endIso,
+  });
+
+  return { allocation: created, conflicts };
 }
 
 export function updateScheduleAllocation(

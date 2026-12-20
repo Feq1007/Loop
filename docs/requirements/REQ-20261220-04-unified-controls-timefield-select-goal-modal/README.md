@@ -4,7 +4,7 @@
 | 字段 | 内容 |
 |---|---|
 | 需求编号 | REQ-20261220-04 |
-| 状态 | 已完成（自动化门禁通过；浏览器 E2E 将在切片 2 完成后一并复核） |
+| 状态 | 已完成（自动化门禁 + 隔离浏览器 E2E 全绿） |
 | 优先级 | P0 |
 | 涉及模块 | `apps/web/src/design-system/`、`apps/web/src/pages/`、`apps/web/src/app/AppShell.tsx`、`apps/web/src/components/ExternalAgentHandoffDialog.tsx` |
 | 提出日期 | 2026-12-20 |
@@ -70,5 +70,5 @@
 - 分支：`refactor/v3.5-unified`（本切片提交紧随 `de6f4e0`）。
 
 ### 8. 风险与未决
-- `QuickCaptureDialog.tsx` 的文件选择器（`<input className="loop-input" type="file" />`）及整体双模式重构将在切片 2（`REQ-20261220-05`）中一并完成并补齐静态守卫与真实浏览器 E2E。
-- 实机视觉交互验收（包括深色/浅色主题、嵌套浮层 `Escape`、手机端底部弹出 `tfp-panel`）将在切片 2 完成后统一在隔离浏览器 E2E 中执行。
+- 实机浏览器 E2E 验证已随切片 2（`REQ-20261220-05`）完成并通过（`errors: []`）：动效图谱 #31 跨年/选时/Esc 正常；`execute/memory/goals/explore` 零 `<select>` / `.exec-sel` 且 Portal 菜单视口内无裁切；`GoalsPage` 新建/编辑弹窗与嵌套 `TimeField` / `SelectMenu` 层级及 `Escape` 行为正常且刷新持久保留。
+- 手机端底部弹出与暗色主题对比度建议在后续视觉巡检中补充。

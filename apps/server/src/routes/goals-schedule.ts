@@ -5,6 +5,8 @@ import {
   CalendarWindowResponseSchema,
   CommitScheduleInputSchema,
   CreateGoalInputSchema,
+  CreateScheduleAllocationInputSchema,
+  CreateScheduleAllocationResponseSchema,
   CreateScheduleProposalInputSchema,
   DeleteScheduleAllocationResponseSchema,
   GoalDetailResponseSchema,
@@ -30,6 +32,7 @@ import {
 } from '../domain/goal-service.js';
 import {
   commitPlanVersion,
+  createScheduleAllocation,
   deleteScheduleAllocation,
   getCalendarWindow,
   listPlanVersions,
@@ -125,6 +128,13 @@ export function registerGoalsScheduleRoutes(app: FastifyInstance) {
   app.get('/api/v1/calendar/window', async (req) => {
     const q = req.query as { start?: string; end?: string };
     return CalendarWindowResponseSchema.parse({ data: getCalendarWindow(q.start, q.end) });
+  });
+
+  app.post('/api/v1/schedule/allocations', async (req) => {
+    const body = CreateScheduleAllocationInputSchema.parse(req.body ?? {});
+    return CreateScheduleAllocationResponseSchema.parse({
+      data: createScheduleAllocation(body),
+    });
   });
 
   app.patch('/api/v1/schedule/allocations/:id', async (req) => {

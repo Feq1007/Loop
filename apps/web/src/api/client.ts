@@ -10,6 +10,8 @@ import {
   CorrectMemoryInputSchema,
   CreateGoalInputSchema,
   CreateIdeaTaskInputSchema,
+  CreateScheduleAllocationInputSchema,
+  CreateScheduleAllocationResponseSchema,
   CreateScheduleProposalInputSchema,
   CreateSessionInputSchema,
   CreateTaskInputSchema,
@@ -73,6 +75,7 @@ import type {
   CorrectMemoryInput,
   CreateGoalInput,
   CreateIdeaTaskInput,
+  CreateScheduleAllocationInput,
   CreateScheduleProposalInput,
   CreateSessionInput,
   CreateTaskInput,
@@ -453,6 +456,13 @@ export const api = {
       CalendarWindowResponseSchema.parse(raw)
     );
   },
+
+  createScheduleAllocation: (input: CreateScheduleAllocationInput) =>
+    requestData(
+      '/api/v1/schedule/allocations',
+      (raw) => CreateScheduleAllocationResponseSchema.parse(raw),
+      { method: 'POST', body: CreateScheduleAllocationInputSchema.parse(input) }
+    ),
 
   updateScheduleAllocation: (id: string, input: UpdateScheduleAllocationInput) =>
     requestData(
