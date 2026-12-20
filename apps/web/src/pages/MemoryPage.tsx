@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Pencil, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { api } from '../api/client';
-import { Dialog, SegmentedControl } from '../design-system';
+import { Dialog, SegmentedControl, SelectMenu } from '../design-system';
 import { errorMessage, formatDateTime } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
 import './review-memory.css';
@@ -328,16 +328,18 @@ export function MemoryPage() {
               autoComplete="off"
             />
           </div>
-          <select
-            className="exec-sel"
-            aria-label="记忆排序"
+          <SelectMenu
+            variant="pill"
+            align="end"
+            ariaLabel="记忆排序"
             value={sort}
-            onChange={(event) => setSort(event.target.value as MemorySort)}
-          >
-            <option value="newest">时间最新 ↓</option>
-            <option value="oldest">时间最早 ↑</option>
-            <option value="conf">置信度最高</option>
-          </select>
+            onChange={(value) => setSort(value as MemorySort)}
+            options={[
+              { value: 'newest', label: '时间最新 ↓' },
+              { value: 'oldest', label: '时间最早 ↑' },
+              { value: 'conf', label: '置信度最高' },
+            ]}
+          />
           <SegmentedControl
             ariaLabel="记忆视图"
             value={view}

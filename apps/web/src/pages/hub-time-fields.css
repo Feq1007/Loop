@@ -55,7 +55,7 @@
 
 /* ---------- 选择面板 ---------- */
 .tfp-layer {
-  position: fixed; inset: 0; z-index: 8600;
+  position: fixed; inset: 0; z-index: 9200;
   display: grid; place-items: center;
   padding: 20px;
 }

@@ -51,11 +51,21 @@ export function Dialog({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && dismissible) {
+        if (
+          document.querySelector('.tfp-layer.is-open, .dd-menu.is-open, .loop-menu')
+        ) {
+          return;
+        }
         event.preventDefault();
         onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab' || !panel) return;
+      if (
+        document.querySelector('.tfp-layer.is-open, .dd-menu.is-open, .loop-menu')
+      ) {
+        return;
+      }
       const focusables = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
         (element) => element.getClientRects().length > 0
       );

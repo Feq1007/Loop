@@ -15,7 +15,7 @@ import {
 import { api } from '../api/client';
 import { ExternalAgentHandoffDialog } from '../components/ExternalAgentHandoffDialog';
 import { TaskJumpCapsules, resolveTaskJumpTargets } from '../components/TaskJumpCapsules';
-import { ClosureProofDialog, SegmentedControl, SkeletonGroup } from '../design-system';
+import { ClosureProofDialog, SegmentedControl, SelectMenu, SkeletonGroup } from '../design-system';
 import {
   endOfLocalDay,
   endOfLocalWeek,
@@ -421,37 +421,32 @@ export function ExecutePage() {
         </div>
         <div className="exec-filter-row">
           <div className="exec-sub-pills">
-            <select
-              className="exec-sel"
-              aria-label="按优先级筛选"
+            <SelectMenu
+              variant="pill"
+              ariaLabel="按优先级筛选"
               value={filters.priority}
-              onChange={(event) =>
+              onChange={(value) =>
                 setFilters((previous) => ({
                   ...previous,
-                  priority: event.target.value as ExecutePriorityFilter,
+                  priority: value as ExecutePriorityFilter,
                 }))
               }
-            >
-              {Object.entries(PRIORITY_LABEL).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <select
-              className="exec-sel"
-              aria-label="按空间筛选"
+              options={Object.entries(PRIORITY_LABEL).map(([value, label]) => ({
+                value,
+                label,
+              }))}
+            />
+            <SelectMenu
+              variant="pill"
+              ariaLabel="按空间筛选"
               value={filters.space}
-              onChange={(event) => setFilters((previous) => ({ ...previous, space: event.target.value }))}
-            >
-              <option value="all">全部空间/工坊</option>
-              <option value="hub">仅个人主控台</option>
-              {spaceOptions.map((id) => (
-                <option key={id} value={id}>
-                  {id}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => setFilters((previous) => ({ ...previous, space: value }))}
+              options={[
+                { value: 'all', label: '全部空间/工坊' },
+                { value: 'hub', label: '仅个人主控台' },
+                ...spaceOptions.map((id) => ({ value: id, label: id })),
+              ]}
+            />
             <div className="exec-search-box">
               <Search size={14} aria-hidden="true" />
               <input

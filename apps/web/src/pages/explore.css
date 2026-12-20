@@ -89,24 +89,12 @@
 
 .explore .explore-archive-form {
   display: grid;
-  gap: 8px;
-}
-
-.explore .explore-archive-form input,
-.explore .explore-archive-form select,
-.explore .explore-archive-form textarea {
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--line-2);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: var(--t-sm);
+  gap: 10px;
 }
 
 .explore .explore-archive-form textarea {
   resize: vertical;
-  min-height: 64px;
+  min-height: 72px;
 }
 
 .explore .explore-archive-actions {

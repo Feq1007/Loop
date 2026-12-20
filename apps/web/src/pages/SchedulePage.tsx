@@ -11,7 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { Dialog } from '../design-system';
+import { Dialog, TimeField } from '../design-system';
 import {
   endOfLocalWeek,
   errorMessage,
@@ -633,33 +633,39 @@ export function SchedulePage() {
           ) : null}
 
           <div className="sched-edit-grid">
-            <label className="sched-edit-field">
+            <div className="sched-edit-field">
               <span>日期</span>
-              <input
-                type="date"
-                className="loop-input"
+              <TimeField
+                variant="date"
+                compact
+                label="日期"
                 value={editDate}
-                onChange={(event) => setEditDate(event.target.value)}
+                onChange={setEditDate}
+                ariaLabel="日程日期"
               />
-            </label>
-            <label className="sched-edit-field">
+            </div>
+            <div className="sched-edit-field">
               <span>开始时间</span>
-              <input
-                type="time"
-                className="loop-input"
+              <TimeField
+                variant="time"
+                compact
+                label="开始时间"
                 value={editStartTime}
-                onChange={(event) => setEditStartTime(event.target.value)}
+                onChange={setEditStartTime}
+                ariaLabel="开始时间"
               />
-            </label>
-            <label className="sched-edit-field">
+            </div>
+            <div className="sched-edit-field">
               <span>结束时间</span>
-              <input
-                type="time"
-                className="loop-input"
+              <TimeField
+                variant="time"
+                compact
+                label="结束时间"
                 value={editEndTime}
-                onChange={(event) => setEditEndTime(event.target.value)}
+                onChange={setEditEndTime}
+                ariaLabel="结束时间"
               />
-            </label>
+            </div>
           </div>
 
           <label className="sched-edit-field">
@@ -676,7 +682,7 @@ export function SchedulePage() {
           <label className="sched-edit-field">
             <span>备注（可选）</span>
             <textarea
-              className="loop-input"
+              className="loop-textarea"
               rows={2}
               value={editNote}
               onChange={(event) => setEditNote(event.target.value)}

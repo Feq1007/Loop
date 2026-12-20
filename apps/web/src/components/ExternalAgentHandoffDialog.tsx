@@ -133,7 +133,7 @@ export function ExternalAgentHandoffDialog({ task, onClose }: ExternalAgentHando
             </label>
             <textarea
               id="handoff-prompt-text"
-              className="loop-input handoff-prompt"
+              className="loop-textarea handoff-prompt"
               readOnly
               rows={10}
               value={handoff.handoffPrompt}

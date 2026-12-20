@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { streamSessionMessage } from '../api/session-stream';
+import { SelectMenu } from '../design-system';
 import { errorMessage, formatDateTime } from '../lib/format';
 import { fileToBase64, MAX_ATTACHMENT_BYTES } from '../lib/files';
 import { useUiStore } from '../stores/ui-store';
@@ -395,20 +396,17 @@ function CanvasArchive({
           </div>
 
           <div className="explore-archive-form">
-            <label>
+            <div className="loop-field">
               <small className="muted">转为目标分类</small>
-              <select
+              <SelectMenu
+                variant="field"
+                ariaLabel="转为目标分类"
                 value={promoteCategory}
-                onChange={(event) => setPromoteCategory(event.target.value)}
+                onChange={setPromoteCategory}
                 disabled={busy}
-              >
-                {categories.map((category) => (
-                  <option key={category} value={category}>
-                    {category}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={categories.map((category) => ({ value: category, label: category }))}
+              />
+            </div>
             <div className="explore-archive-actions">
               <button
                 type="button"
@@ -419,21 +417,21 @@ function CanvasArchive({
                 <RefreshCw size={13} aria-hidden="true" /> 转分类
               </button>
             </div>
-            <label>
+            <div className="loop-field">
               <small className="muted">挂载到目标</small>
-              <select
+              <SelectMenu
+                variant="field"
+                ariaLabel="挂载到目标"
+                placeholder="选择目标…"
                 value={mountGoalId}
-                onChange={(event) => setMountGoalId(event.target.value)}
+                onChange={setMountGoalId}
                 disabled={busy}
-              >
-                <option value="">选择目标…</option>
-                {goals.map((goal) => (
-                  <option key={goal.id} value={goal.id}>
-                    {goal.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={[
+                  { value: '', label: '不挂载' },
+                  ...goals.map((goal) => ({ value: goal.id, label: goal.title })),
+                ]}
+              />
+            </div>
             <div className="explore-archive-actions">
               <button
                 type="button"
@@ -449,9 +447,10 @@ function CanvasArchive({
       ) : (
         <>
           <div className="explore-archive-form">
-            <label>
+            <label className="loop-field">
               <small className="muted">立项标题</small>
               <input
+                className="loop-input"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 placeholder={firstUserMessage.slice(0, 60) || '给这个课题起个名字'}
@@ -459,9 +458,10 @@ function CanvasArchive({
                 disabled={busy}
               />
             </label>
-            <label>
+            <label className="loop-field">
               <small className="muted">立项说明</small>
               <textarea
+                className="loop-textarea"
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 placeholder="沉淀这次探索的背景、结论或下一步"

@@ -1061,12 +1061,6 @@
 .exec-filters { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); }
 .exec-filter-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .exec-sub-pills { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; }
-.exec-sel {
-  height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line-2);
-  background: var(--surface-2); font-size: var(--t-xs); font-weight: 500; color: var(--ink); outline: 0; cursor: pointer;
-}
-.exec-sel:focus { border-color: var(--accent); }
-.exec-sel option { background: var(--surface); color: var(--ink); }
 .exec-search-box {
   display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px;
   border-radius: 9px; background: var(--surface-2); border: 1px solid var(--line-2);

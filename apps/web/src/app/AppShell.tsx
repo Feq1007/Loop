@@ -42,7 +42,7 @@ import './app-shell.css';
 import '../pages/shell-pages.css';
 
 const DIALOG_SELECTOR =
-  '[role="dialog"], .loop-copilot, .loop-menu, .loop-toast-region, .loop-dialog-overlay';
+  '[role="dialog"], .loop-copilot, .loop-menu, .loop-toast-region, .loop-dialog-overlay, .tfp-layer, .qc-layer, .dd-menu.is-open';
 
 const FULL_PAGE_ROUTES = new Set([
   'explore',

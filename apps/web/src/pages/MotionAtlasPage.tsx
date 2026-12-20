@@ -10,13 +10,11 @@ import {
 import { createPortal, flushSync } from 'react-dom';
 import {
   Bell,
-  CalendarDays,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  Clock,
   FileText,
   Link2,
   Pin,
@@ -28,7 +26,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { Dialog, SegmentedControl } from '../design-system';
+import { Dialog, SegmentedControl, TimeField } from '../design-system';
 import { MOTION_BASE_MS, currentMotionTier, motionMs, rippleAt, runFlip } from '../design-system/motion';
 import {
   MOTION_CATALOG,
@@ -1344,20 +1342,34 @@ function TimeStripDemo() {
 /* ------------------------------ 10 ------------------------------ */
 
 function TimeFieldDemo() {
-  const [date, setDate] = useState('2026-12-19');
+  const [date, setDate] = useState('2026-12-20');
   const [time, setTime] = useState('10:30');
+  const [duration, setDuration] = useState(45);
   return (
-    <div className="lab-tf-demo" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-      <label className="qc-chip-ctrl">
-        <CalendarDays size={14} aria-hidden="true" />
-        <span>日期</span>
-        <input type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="示例日期" />
-      </label>
-      <label className="qc-chip-ctrl">
-        <Clock size={14} aria-hidden="true" />
-        <span>时间</span>
-        <input type="time" value={time} onChange={(event) => setTime(event.target.value)} aria-label="示例时间" />
-      </label>
+    <div className="lab-tf-demo">
+      <TimeField
+        variant="date"
+        label="日期"
+        value={date}
+        onChange={setDate}
+        allowClear
+        ariaLabel="示例日期"
+      />
+      <TimeField
+        variant="time"
+        label="时间"
+        value={time}
+        onChange={setTime}
+        busyHours={new Set([10, 14, 15])}
+        ariaLabel="示例时间"
+      />
+      <TimeField
+        variant="duration"
+        label="时长"
+        value={duration}
+        onChange={setDuration}
+        ariaLabel="示例时长"
+      />
     </div>
   );
 }

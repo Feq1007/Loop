@@ -14,7 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { SegmentedControl } from '../design-system';
+import { Dialog, SegmentedControl, SelectMenu, TimeField } from '../design-system';
 import { errorMessage, formatDateLabel } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
 
@@ -277,35 +277,36 @@ function GoalDetailView({
             });
           }}
         >
-          <select
-            className="exec-sel"
-            aria-label="选择要关联的真实任务"
+          <SelectMenu
+            variant="pill"
+            ariaLabel="选择要关联的真实任务"
+            placeholder="关联已有任务…"
             value={linkTaskId}
-            onChange={(event) => setLinkTaskId(event.target.value)}
+            onChange={setLinkTaskId}
             disabled={busy || candidates.length === 0}
-          >
-            <option value="">关联已有任务…</option>
-            {candidates.map((task) => (
-              <option key={task.id} value={task.id}>
-                {task.displayCode} · {task.title}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: '关联已有任务…' },
+              ...candidates.map((task) => ({
+                value: task.id,
+                label: `${task.displayCode} · ${task.title}`,
+              })),
+            ]}
+          />
           {stages.length > 0 ? (
-            <select
-              className="exec-sel"
-              aria-label="挂载阶段"
+            <SelectMenu
+              variant="pill"
+              ariaLabel="挂载阶段"
               value={linkStageId}
-              onChange={(event) => setLinkStageId(event.target.value)}
+              onChange={setLinkStageId}
               disabled={busy}
-            >
-              <option value="">未分组</option>
-              {stages.map((stage) => (
-                <option key={stage.id} value={stage.id}>
-                  {stage.title}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: '', label: '未分组' },
+                ...stages.map((stage) => ({
+                  value: stage.id,
+                  label: stage.title,
+                })),
+              ]}
+            />
           ) : null}
           <button type="submit" className="btn btn-ghost sm" disabled={busy || !linkTaskId}>
             <Link2 size={13} aria-hidden="true" /> 关联任务
@@ -565,62 +566,18 @@ export function GoalsPage() {
             );
           })
         )}
-        <button type="button" className="goal-tab goal-tab-add" onClick={() => setCreating((value) => !value)}>
+        <button
+          type="button"
+          className="goal-tab goal-tab-add"
+          onClick={() => {
+            setError(null);
+            setEditing(false);
+            setCreating(true);
+          }}
+        >
           <Plus size={16} aria-hidden="true" /> 新建目标
         </button>
       </div>
-
-      {creating ? (
-        <div className="block" style={{ padding: 'var(--s-4)', marginBottom: 'var(--s-4)' }}>
-          <div className="block-head">
-            <h3>新建目标</h3>
-            <button type="button" className="btn btn-ghost sm" onClick={() => setCreating(false)}>
-              收起
-            </button>
-          </div>
-          <div className="explore-archive-form" style={{ marginTop: 10 }}>
-            <input
-              className="input"
-              value={newTitle}
-              onChange={(event) => setNewTitle(event.target.value)}
-              placeholder="目标标题，例如：2027 年 5 月前完成转岗准备"
-              aria-label="新目标标题"
-              maxLength={120}
-            />
-            <textarea
-              value={newDescription}
-              onChange={(event) => setNewDescription(event.target.value)}
-              placeholder="目标说明（可选）"
-              aria-label="新目标说明"
-              rows={2}
-            />
-            <div className="exec-sub-pills">
-              <input
-                className="input"
-                type="date"
-                value={newTargetDate}
-                onChange={(event) => setNewTargetDate(event.target.value)}
-                aria-label="目标截止日期"
-              />
-              <select
-                className="exec-sel"
-                value={newPriority}
-                onChange={(event) => setNewPriority(event.target.value)}
-                aria-label="目标优先级"
-              >
-                <option value="1">低优先</option>
-                <option value="2">中优先</option>
-                <option value="3">较高优先</option>
-                <option value="4">高优先</option>
-                <option value="5">最高优先</option>
-              </select>
-              <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void createGoal()}>
-                <Plus size={13} aria-hidden="true" /> 创建目标
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       {!activeId || !detail ? (
         <div className="goal-hero compact">
@@ -655,67 +612,27 @@ export function GoalsPage() {
                     {overdueActions.length > 0 ? `规划体检：${overdueActions.length} 项逾期行动` : '规划体检：暂无逾期'}
                   </span>
                 </button>
-                <button type="button" className="btn btn-ghost sm" onClick={() => setEditing((value) => !value)}>
+                <button
+                  type="button"
+                  className="btn btn-ghost sm"
+                  onClick={() => {
+                    setError(null);
+                    setCreating(false);
+                    setEditTitle(detail.goal.title);
+                    setEditDescription(detail.goal.description ?? '');
+                    setEditTargetDate(detail.goal.targetDate ?? '');
+                    setEditPriority(String(detail.goal.priority));
+                    setEditing(true);
+                  }}
+                >
                   <Pencil size={13} aria-hidden="true" /> 编辑目标
                 </button>
                 <button type="button" className="btn btn-ghost sm" onClick={() => void continueDiscussion()} disabled={busy}>
                   <ArrowLeft size={13} aria-hidden="true" /> 回 01 继续讨论优化
                 </button>
               </div>
-              {editing ? (
-                <div className="explore-archive-form" style={{ marginTop: 10 }}>
-                  <input
-                    className="input"
-                    value={editTitle}
-                    onChange={(event) => setEditTitle(event.target.value)}
-                    aria-label="目标标题"
-                    maxLength={120}
-                  />
-                  <textarea
-                    value={editDescription}
-                    onChange={(event) => setEditDescription(event.target.value)}
-                    aria-label="目标说明"
-                    rows={2}
-                  />
-                  <div className="exec-sub-pills">
-                    <input
-                      className="input"
-                      type="date"
-                      value={editTargetDate}
-                      onChange={(event) => setEditTargetDate(event.target.value)}
-                      aria-label="目标截止日期"
-                    />
-                    <select
-                      className="exec-sel"
-                      value={editPriority}
-                      onChange={(event) => setEditPriority(event.target.value)}
-                      aria-label="目标优先级"
-                    >
-                      {[1, 2, 3, 4, 5].map((value) => (
-                        <option key={value} value={String(value)}>
-                          优先级 {value}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="btn btn-primary sm"
-                      disabled={busy}
-                      onClick={() => void saveEdit()}
-                    >
-                      <Check size={13} aria-hidden="true" /> 保存
-                    </button>
-                    <button type="button" className="btn btn-ghost sm" onClick={() => setEditing(false)}>
-                      取消
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <h2 className="h1">{detail.goal.title}</h2>
-                  <p className="lede">{detail.goal.description || '这个目标还没有说明。'}</p>
-                </>
-              )}
+              <h2 className="h1">{detail.goal.title}</h2>
+              <p className="lede">{detail.goal.description || '这个目标还没有说明。'}</p>
             </div>
             <div className="goal-stats">
               <div className="big-ring" style={{ '--p': String(activeGoalItem?.progressPct ?? 0) } as CSSProperties}>
@@ -802,6 +719,133 @@ export function GoalsPage() {
           />
         </>
       )}
+
+      <Dialog
+        open={creating || (editing && Boolean(detail))}
+        onClose={() => {
+          if (busy) return;
+          setCreating(false);
+          setEditing(false);
+          setError(null);
+        }}
+        title={creating ? '新建目标' : '编辑目标'}
+        description={
+          creating
+            ? '设置清晰的目标标题、说明、截止日期与优先级，创建后即可关联真实任务与阶段。'
+            : `正在编辑目标 ${detail?.goal.id ?? ''}`
+        }
+        size="md"
+        dismissible={!busy}
+      >
+        <form
+          className="loop-form-grid"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (creating) void createGoal();
+            else void saveEdit();
+          }}
+        >
+          {error ? (
+            <p className="hub-error-line" role="alert" style={{ margin: 0 }}>
+              {error}
+            </p>
+          ) : null}
+
+          <label className="loop-field">
+            <span className="loop-field__label">目标标题</span>
+            <input
+              className="loop-input"
+              value={creating ? newTitle : editTitle}
+              onChange={(event) =>
+                creating ? setNewTitle(event.target.value) : setEditTitle(event.target.value)
+              }
+              placeholder="例如：2027 年 5 月前完成转岗准备"
+              aria-label={creating ? '新目标标题' : '目标标题'}
+              maxLength={120}
+              data-autofocus
+            />
+          </label>
+
+          <label className="loop-field">
+            <span className="loop-field__label">目标说明（可选）</span>
+            <textarea
+              className="loop-textarea"
+              rows={3}
+              value={creating ? newDescription : editDescription}
+              onChange={(event) =>
+                creating
+                  ? setNewDescription(event.target.value)
+                  : setEditDescription(event.target.value)
+              }
+              placeholder="写清楚衡量标准、背景或关键约束…"
+              aria-label={creating ? '新目标说明' : '目标说明'}
+              maxLength={2000}
+            />
+          </label>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+              gap: 'var(--s-3)',
+              alignItems: 'end',
+            }}
+          >
+            <div className="loop-field">
+              <span className="loop-field__label">截止日期</span>
+              <TimeField
+                variant="date"
+                label="截止"
+                allowClear
+                emptyLabel="暂不设截止日"
+                value={creating ? newTargetDate : editTargetDate}
+                onChange={(val) =>
+                  creating ? setNewTargetDate(val) : setEditTargetDate(val)
+                }
+                ariaLabel="目标截止日期"
+              />
+            </div>
+
+            <div className="loop-field">
+              <span className="loop-field__label">优先级</span>
+              <SelectMenu
+                variant="field"
+                ariaLabel="目标优先级"
+                value={creating ? newPriority : editPriority}
+                onChange={(val) =>
+                  creating ? setNewPriority(val) : setEditPriority(val)
+                }
+                options={[
+                  { value: '1', label: 'P1 · 较低优先级', description: '长期储备，随时可调整' },
+                  { value: '2', label: 'P2 · 中优先级', description: '常规推进目标' },
+                  { value: '3', label: 'P3 · 较高优先级', description: '近期重点关注' },
+                  { value: '4', label: 'P4 · 高优先级', description: '需要优先投入时间' },
+                  { value: '5', label: 'P5 · 最高优先级', description: '核心攻坚目标' },
+                ]}
+              />
+            </div>
+          </div>
+
+          <div className="loop-actions" style={{ justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn btn-ghost sm"
+              disabled={busy}
+              onClick={() => {
+                setCreating(false);
+                setEditing(false);
+                setError(null);
+              }}
+            >
+              取消
+            </button>
+            <button type="submit" className="btn btn-primary sm" disabled={busy}>
+              {creating ? <Plus size={13} aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
+              {busy ? '保存中…' : creating ? '创建目标' : '保存修改'}
+            </button>
+          </div>
+        </form>
+      </Dialog>
     </section>
   );
 }
