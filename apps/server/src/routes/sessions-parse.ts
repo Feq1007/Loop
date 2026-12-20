@@ -1,16 +1,20 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  AdoptExploreOptionInputSchema,
+  AdoptExploreOptionResponseSchema,
   ConfirmIdeaInputSchema,
   ConfirmIdeaResponseSchema,
   CreateParseJobInputSchema,
   CreateSessionInputSchema,
   DeleteParseJobResponseSchema,
   DeleteSessionResponseSchema,
+  ExploreStateResponseSchema,
   JobListResponseSchema,
   JobResponseSchema,
   ParseJobCreateResponseSchema,
   ParseJobDetailResponseSchema,
   ParseJobListResponseSchema,
+  PatchExploreStateInputSchema,
   PromoteSessionInputSchema,
   RetryParseJobInputSchema,
   SendMessageInputSchema,
@@ -23,10 +27,16 @@ import {
   SessionPromoteResponseSchema,
   SessionResponseSchema,
   SessionSpaceResponseSchema,
+  SynthesizeExploreInputSchema,
   UpdateSessionInputSchema,
   UploadSessionAttachmentInputSchema,
   WorkPlatformError,
 } from '@workplatform/shared';
+import {
+  adoptExploreOption,
+  patchExploreState,
+  synthesizeExploreWorkspace,
+} from '../domain/explore-state-service.js';
 import { getJob, listJobs } from '../domain/job-service.js';
 import {
   createParseJobsFromRequest,
@@ -208,6 +218,45 @@ export function registerSessionParseRoutes(app: FastifyInstance) {
       });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.patch('/api/v1/sessions/:id/explore-state', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = PatchExploreStateInputSchema.parse(req.body ?? {});
+    try {
+      return ExploreStateResponseSchema.parse({ data: patchExploreState(id, body) });
+    } catch (err) {
+      if (err instanceof WorkPlatformError) {
+        return reply.code(err.httpStatus).send({ error: err.message });
+      }
+      throw err;
+    }
+  });
+
+  app.post('/api/v1/sessions/:id/explore/synthesize', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = SynthesizeExploreInputSchema.parse(req.body ?? {});
+    try {
+      return ExploreStateResponseSchema.parse({ data: synthesizeExploreWorkspace(id, body) });
+    } catch (err) {
+      if (err instanceof WorkPlatformError) {
+        return reply.code(err.httpStatus).send({ error: err.message });
+      }
+      throw err;
+    }
+  });
+
+  app.post('/api/v1/sessions/:id/explore/adopt', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = AdoptExploreOptionInputSchema.parse(req.body ?? {});
+    try {
+      return AdoptExploreOptionResponseSchema.parse({ data: adoptExploreOption(id, body) });
+    } catch (err) {
+      if (err instanceof WorkPlatformError) {
+        return reply.code(err.httpStatus).send({ error: err.message });
+      }
+      throw err;
     }
   });
 

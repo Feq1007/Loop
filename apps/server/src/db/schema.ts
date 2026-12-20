@@ -305,6 +305,7 @@ export const aiSessions = sqliteTable('ai_sessions', {
   title: text('title'),
   topicGroup: text('topic_group'),
   pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
+  exploreStateJson: text('explore_state_json', { mode: 'json' }).$type<Record<string, unknown>>(),
   workerThreadId: text('worker_thread_id'),
   status: text('status').notNull().default('active'),
   createdAt: text('created_at').notNull(),

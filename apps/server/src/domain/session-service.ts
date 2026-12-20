@@ -9,6 +9,7 @@ import { nowIso } from '../config.js';
 import { appendDomainEventTx, broadcastSse } from './events.js';
 import { createGoal, linkTaskToGoal } from './goal-service.js';
 import { createIdeaTask, promoteIdeaTask, registerArtifact } from './task-service.js';
+import { normalizeExploreState } from './explore-state-service.js';
 import {
   getActiveRunForSession,
   interruptAgentRun,
@@ -284,13 +285,19 @@ function registerMaterializedArtifacts(
   return { registered, warnings };
 }
 
+function publicSession(row: typeof aiSessions.$inferSelect) {
+  const { exploreStateJson: _exploreStateJson, ...rest } = row;
+  return rest;
+}
+
 export function listSessions(limit = 20) {
   return db
     .select()
     .from(aiSessions)
     .orderBy(desc(aiSessions.updatedAt))
     .limit(limit)
-    .all();
+    .all()
+    .map(publicSession);
 }
 
 export function querySessionHistory(filter?: {
@@ -352,7 +359,7 @@ export function querySessionHistory(filter?: {
     const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
 
     results.push({
-      ...s,
+      ...publicSession(s),
       messageCount: msgs.length,
       firstUserMessage: firstUserMsg ? firstUserMsg.slice(0, 140) : null,
       lastMessagePreview: lastMsg ? lastMsg.content.slice(0, 140) : null,
@@ -403,7 +410,7 @@ export function createSession(input: {
     })
     .run();
 
-  return db.select().from(aiSessions).where(eq(aiSessions.id, id)).get()!;
+  return publicSession(db.select().from(aiSessions).where(eq(aiSessions.id, id)).get()!);
 }
 
 export function updateSession(sessionId: string, patch: UpdateSessionInput) {
@@ -462,7 +469,7 @@ export function updateSession(sessionId: string, patch: UpdateSessionInput) {
     status: updated.status,
   });
 
-  return updated;
+  return publicSession(updated);
 }
 
 export function deleteSessionPermanently(sessionId: string): { deleted: true; sessionId: string } {
@@ -504,11 +511,13 @@ export function getSessionDetail(sessionId: string) {
     .orderBy(asc(aiMessages.createdAt))
     .all();
   const parseJobs = listParseJobs({ sessionId, limit: 20 }).map(parseJobSummary);
+  const firstUser = messages.find((m) => m.role === 'user')?.content || session.title || '';
   return {
-    session,
+    session: publicSession(session),
     messages,
     parseJobs,
     sessionSpacePath: getSessionSpaceRel(sessionId),
+    exploreState: normalizeExploreState(session.exploreStateJson, firstUser),
   };
 }
 

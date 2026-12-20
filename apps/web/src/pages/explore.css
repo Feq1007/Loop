@@ -461,6 +461,48 @@
   flex: none;
 }
 
+.explore .explore-intent-meter-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.explore .explore-inline-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.explore .explore-inline-add .loop-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  font-size: 12px;
+}
+
+.explore .explore-material-open {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.explore-preview-body {
+  display: grid;
+  gap: 10px;
+}
+
+.explore-opt-detail {
+  display: grid;
+  gap: 8px;
+}
+
 .explore .explore-progress {
   height: 4px;
   border-radius: 4px;

@@ -57,7 +57,43 @@ import {
 import { fileToBase64, MAX_ATTACHMENT_BYTES } from '../lib/files';
 import { useUiStore } from '../stores/ui-store';
 import { groupTopics, resolveTopicTitle } from './explore-topics-utils';
+import {
+  buildUnifiedMaterials,
+  CanvasIntentPanel,
+  CanvasOptionsPanel,
+  DecisionLogCard,
+  IntentProposalChatCard,
+  MaterialPreviewDialog,
+  OptionDetailDialog,
+  type UnifiedMaterialItem,
+} from './ExploreWorkspacePanels';
+import type { ExploreOption, ExploreWorkspaceState } from '@workplatform/shared';
 import './explore.css';
+
+const EMPTY_EXPLORE_STATE: ExploreWorkspaceState = {
+  clarity: 15,
+  planStale: false,
+  intent: {
+    initial: '',
+    goal: '',
+    real: '',
+    scope: '',
+    acceptance: '',
+    outOfScope: '',
+    status: 'exploring',
+    version: 1,
+    confirmedAt: null,
+    confirmedBy: null,
+    awaitingRevision: false,
+    history: [],
+    constraints: [],
+    memories: [],
+  },
+  weights: { effort: 35, ux: 40, risk: 25 },
+  pinnedSourceIds: [],
+  options: [],
+  archive: null,
+};
 
 type SessionDetail = Awaited<ReturnType<typeof api.getSession>>;
 type SessionMessage = SessionDetail['messages'][number];
@@ -101,13 +137,6 @@ function readStepSummary(event: Record<string, unknown>): string | null {
   return null;
 }
 
-function jobStatusTone(status: string): string {
-  if (status === 'succeeded' || status === 'completed' || status === 'done') return 'ok';
-  if (status === 'failed' || status === 'error') return 'err';
-  if (status === 'running' || status === 'queued') return 'warn';
-  return '';
-}
-
 function cleanDisplaySource(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
@@ -117,118 +146,6 @@ function cleanDisplaySource(raw: string): string {
     return normalized.split('/').pop() ?? normalized;
   }
   return normalized.split('/').pop() ?? trimmed;
-}
-
-function formatBytesShort(bytes: number | null | undefined): string {
-  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return '';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function isGithubRepoJob(job: ParseJobSummary): boolean {
-  if (job.isGithubRepo) return true;
-  if (job.sourceType !== 'url' || !job.sourceLabel) return false;
-  return /^https?:\/\/(www\.)?github\.com\/[^/]+\/[^/]+\/?$/i.test(job.sourceLabel.trim());
-}
-
-function JobRow({
-  job,
-  onRetry,
-  onDownloadRepo,
-  onDelete,
-  retrying,
-  downloadingRepo,
-  deleting,
-}: {
-  job: ParseJobSummary;
-  onRetry: (job: ParseJobSummary) => void;
-  onDownloadRepo: (job: ParseJobSummary) => void;
-  onDelete: (job: ParseJobSummary) => void;
-  retrying: boolean;
-  downloadingRepo: boolean;
-  deleting: boolean;
-}) {
-  const tone = jobStatusTone(job.status);
-  const label = cleanDisplaySource(job.sourceLabel ?? job.sourceType ?? job.jobType);
-  const isGithub = isGithubRepoJob(job);
-  const hasArchive = Boolean(job.repoArchivePath);
-  const busy = retrying || downloadingRepo || deleting;
-  const archiveSize = formatBytesShort(job.repoArchiveBytes);
-  return (
-    <div className="explore-job">
-      <div className="explore-job__head">
-        <FileText size={13} aria-hidden="true" />
-        <b className="explore-job__label">{label}</b>
-        <span className={`pill ${tone}`}>{job.status}</span>
-        <span className="muted">{job.progress}%</span>
-        <span className="explore-job__actions">
-          {isGithub ? (
-            <button
-              type="button"
-              className="btn-icon sm explore-job__btn is-accent"
-              aria-label={hasArchive ? '重新下载代码仓源码包' : '下载代码仓源码包到临时空间'}
-              data-tip={hasArchive ? '重下源码包' : '下载源码包'}
-              disabled={busy}
-              onClick={() => onDownloadRepo(job)}
-            >
-              {downloadingRepo ? (
-                <Loader2 size={12} aria-hidden="true" className="spin" />
-              ) : (
-                <Download size={12} aria-hidden="true" />
-              )}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="btn-icon sm explore-job__btn"
-            aria-label="重新解析"
-            data-tip="重新解析"
-            disabled={busy}
-            onClick={() => onRetry(job)}
-          >
-            <RefreshCw size={12} aria-hidden="true" className={retrying ? 'spin' : undefined} />
-          </button>
-          <button
-            type="button"
-            className="btn-icon sm explore-job__btn is-danger"
-            aria-label="删除解析任务及文件"
-            data-tip="删除解析任务及文件"
-            disabled={busy}
-            onClick={() => onDelete(job)}
-          >
-            <Trash2 size={12} aria-hidden="true" />
-          </button>
-        </span>
-      </div>
-      <div className="explore-progress" aria-hidden="true">
-        <i style={{ width: `${Math.min(100, Math.max(0, job.progress))}%` }} />
-      </div>
-      {hasArchive ? (
-        <div className="explore-job__archive">
-          <span className="pill ok">已下载源码</span>
-          <small className="muted">
-            {job.repoArchiveFileCount != null ? `${job.repoArchiveFileCount} 个文件` : 'ZIP 源码包'}
-            {archiveSize ? ` · ${archiveSize}` : ''}
-            {' · 立项/关联目标后自动归入目标资料'}
-          </small>
-        </div>
-      ) : job.downloadRepo && (job.status === 'queued' || job.status === 'running') ? (
-        <small className="muted">正在下载代码仓源码包到会话临时空间…</small>
-      ) : job.resultDocumentPath ? (
-        <small className="muted">解析结果已就绪</small>
-      ) : null}
-      {job.errorMessage ? <small className="bubble-meta">{job.errorMessage}</small> : null}
-      {job.ocrEngine || (job.keywords && job.keywords.length > 0) ? (
-        <div className="explore-job__kw-row">
-          {job.ocrEngine ? <span className="pill">{job.ocrEngine}</span> : null}
-          {(job.keywords ?? []).slice(0, 6).map((kw) => (
-            <span key={kw} className="explore-kw-chip">#{kw}</span>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 function SystemParseNoticeCard({ message }: { message: SessionMessage }) {
@@ -309,167 +226,6 @@ function MessageBubble({ message }: { message: SessionMessage }) {
           {formatDateTime(message.createdAt)}
         </span>
       </div>
-    </div>
-  );
-}
-
-function CanvasIntent({
-  detail,
-  firstUserMessage,
-  files,
-  filesPending,
-  onRetryJob,
-  onDownloadRepo,
-  onDeleteJob,
-  retryingJobId,
-  downloadingRepoJobId,
-  deletingJobId,
-}: {
-  detail: SessionDetail;
-  firstUserMessage: string;
-  files: string[];
-  filesPending: boolean;
-  onRetryJob: (job: ParseJobSummary) => void;
-  onDownloadRepo: (job: ParseJobSummary) => void;
-  onDeleteJob: (job: ParseJobSummary) => void;
-  retryingJobId: string | null;
-  downloadingRepoJobId: string | null;
-  deletingJobId: string | null;
-}) {
-  const jobs = detail.parseJobs;
-  const done = jobs.filter((job) => jobStatusTone(job.status) === 'ok').length;
-  return (
-    <div className="cv-section">
-      <div className="intent-head">
-        <h3>意图与资料</h3>
-        <small>
-          解析任务 {jobs.length} · 已就绪 <b>{done}</b>
-        </small>
-      </div>
-      <div className="intent-item intent-initial">
-        <div className="intent-item-head">
-          <b>初始诉求</b>
-          <small>{formatDateTime(detail.session.createdAt)}</small>
-        </div>
-        <p className="intent-final-text">
-          {firstUserMessage || '还没有输入初始诉求，在中间对话框里描述你现在的想法或问题。'}
-        </p>
-      </div>
-
-      <div className="cv-card">
-        <div className="cv-section-hd">
-          <h4>解析任务</h4>
-          <small className="muted">{jobs.length} 项</small>
-        </div>
-        {jobs.length === 0 ? (
-          <p className="intent-empty">还没有解析任务。输入链接或上传文件后会自动创建。</p>
-        ) : (
-          <div className="intent-verify-list">
-            {jobs.map((job) => (
-              <JobRow
-                key={job.id}
-                job={job}
-                onRetry={onRetryJob}
-                onDownloadRepo={onDownloadRepo}
-                onDelete={onDeleteJob}
-                retrying={retryingJobId === job.id}
-                downloadingRepo={downloadingRepoJobId === job.id}
-                deleting={deletingJobId === job.id}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="cv-card">
-        <div className="cv-section-hd">
-          <h4>会话临时空间</h4>
-          <small className="muted">{files.length} 个文件</small>
-        </div>
-        {filesPending ? (
-          <p className="intent-empty">正在读取会话文件…</p>
-        ) : files.length === 0 ? (
-          <p className="intent-empty">会话空间里还没有文件。</p>
-        ) : (
-          <ul className="intent-verify-list">
-            {files.map((file) => (
-              <li key={file} className="intent-verify-item">
-                <span className="verify-mark" aria-hidden="true" />
-                <div className="verify-body">
-                  <p>{file.split('/').pop() ?? file}</p>
-                  <small>{file}</small>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function CanvasOptions({
-  assistantMessages,
-  streaming,
-}: {
-  assistantMessages: SessionMessage[];
-  streaming: StreamState | null;
-}) {
-  return (
-    <div className="cv-section">
-      <div className="intent-head">
-        <h3>方案对比</h3>
-        <small>
-          对话迭代 <b>{assistantMessages.length}</b>
-        </small>
-      </div>
-      {assistantMessages.length === 0 && !streaming ? (
-        <p className="intent-empty">
-          还没有对话迭代。在左侧发消息后，统一 Runtime 的回复会出现在这里。
-        </p>
-      ) : (
-        <div className="intent-verify-list">
-          {assistantMessages.map((message, index) => (
-            <article key={message.id} className="intent-item">
-              <div className="intent-item-head">
-                <b>第 {index + 1} 轮回复</b>
-                <small>{formatDateTime(message.createdAt)}</small>
-              </div>
-              <MarkdownView content={message.content} compact />
-            </article>
-          ))}
-          {streaming ? (
-            <article className="intent-item">
-              <div className="intent-item-head">
-                <b>正在生成</b>
-                <small>
-                  <Loader2 size={12} aria-hidden="true" className="spin" />
-                </small>
-              </div>
-              {streaming.steps.length > 0 ? (
-                <ul className="intent-verify-list">
-                  {streaming.steps.map((step, index) => (
-                    <li key={`${index}-${step}`} className="intent-verify-item">
-                      <span className="verify-mark" aria-hidden="true" />
-                      <div className="verify-body">
-                        <p>{step}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {streaming.assistantText ? (
-                <MarkdownView content={streaming.assistantText} compact />
-              ) : (
-                <p className="bubble-text">等待 Runtime 输出…</p>
-              )}
-            </article>
-          ) : null}
-        </div>
-      )}
-      <p className="intent-hint">
-        这里展示本课题的每一次真实对话回复；结构化候选方案尚未储存时不会伪造评分或选项。
-      </p>
     </div>
   );
 }
@@ -751,6 +507,8 @@ export function ExplorePage() {
   const pushToast = useUiStore((state) => state.pushToast);
   const activeSessionId = useUiStore((state) => state.activeSessionId);
   const setActiveSessionId = useUiStore((state) => state.setActiveSessionId);
+  const setActiveGoalId = useUiStore((state) => state.setActiveGoalId);
+  const navigateHub = useUiStore((state) => state.navigateHub);
   const pendingExploreDraft = useUiStore((state) => state.pendingExploreDraft);
   const setPendingExploreDraft = useUiStore((state) => state.setPendingExploreDraft);
   const liveSessionDeltas = useUiStore((state) => state.liveSessionDeltas);
@@ -776,6 +534,9 @@ export function ExplorePage() {
   const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
   const [downloadingRepoJobId, setDownloadingRepoJobId] = useState<string | null>(null);
   const [jobDeleting, setJobDeleting] = useState(false);
+  const [exploreBusy, setExploreBusy] = useState(false);
+  const [previewMaterial, setPreviewMaterial] = useState<UnifiedMaterialItem | null>(null);
+  const [activeOption, setActiveOption] = useState<ExploreOption | null>(null);
   const [topicBusy, setTopicBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -825,10 +586,6 @@ export function ExplorePage() {
   const detail = detailQuery.data ?? null;
   const messages = detail?.messages ?? [];
   const parseJobs = detail?.parseJobs ?? [];
-  const assistantMessages = useMemo(
-    () => messages.filter((message) => message.role === 'assistant'),
-    [messages]
-  );
   const firstUserMessage = useMemo(
     () =>
       messages.find((message) => message.role === 'user')?.content ??
@@ -1470,7 +1227,124 @@ export function ExplorePage() {
       queryClient.invalidateQueries({ queryKey: ['tasks'] }),
       queryClient.invalidateQueries({ queryKey: ['goals'] }),
       queryClient.invalidateQueries({ queryKey: ['goal'] }),
+      queryClient.invalidateQueries({ queryKey: ['memories'] }),
     ]);
+  };
+
+  const exploreState = detail?.exploreState ?? EMPTY_EXPLORE_STATE;
+  const unifiedMaterials = useMemo(
+    () => buildUnifiedMaterials(parseJobs, spaceQuery.data?.files ?? []),
+    [parseJobs, spaceQuery.data?.files]
+  );
+
+  const handlePatchExploreState = async (
+    patch: Parameters<typeof api.patchExploreState>[1],
+    toastTitle?: string
+  ) => {
+    if (!sessionId || exploreBusy) return;
+    setExploreBusy(true);
+    setActionError(null);
+    try {
+      await api.patchExploreState(sessionId, patch);
+      await refreshSession();
+      if (toastTitle) pushToast({ title: toastTitle, body: '', tone: 'ok' });
+    } catch (error) {
+      const msg = errorMessage(error);
+      setActionError(`更新探索状态失败：${msg}`);
+      pushToast({ title: '更新失败', body: msg, tone: 'err' });
+    } finally {
+      setExploreBusy(false);
+    }
+  };
+
+  const handleSynthesizeExplore = async (
+    mode: 'intent' | 'options' | 'all' | 'iterate',
+    instruction?: string
+  ) => {
+    if (!sessionId || exploreBusy) return;
+    setExploreBusy(true);
+    setActionError(null);
+    try {
+      await api.synthesizeExplore(sessionId, { mode, instruction });
+      await refreshSession();
+      if (mode === 'options' || mode === 'iterate') setCanvasTab(1);
+      pushToast({
+        title:
+          mode === 'intent'
+            ? '已提炼候选意图'
+            : mode === 'iterate'
+              ? '已生成迭代新方案'
+              : '已生成候选多方案',
+        body: mode === 'intent' ? '请在右侧或对话卡片中确认。' : '点击任意方案可编辑步骤并预览立项。',
+        tone: 'ok',
+      });
+    } catch (error) {
+      const msg = errorMessage(error);
+      setActionError(`提炼失败：${msg}`);
+      pushToast({ title: '提炼失败', body: msg, tone: 'err' });
+    } finally {
+      setExploreBusy(false);
+    }
+  };
+
+  const handleSaveOption = async (next: ExploreOption) => {
+    const nextOptions = exploreState.options.map((opt) =>
+      opt.key === next.key ? next : opt
+    );
+    await handlePatchExploreState({ options: nextOptions }, '已保存方案修改');
+    setActiveOption(next);
+  };
+
+  const handleAdoptOption = async (payload: {
+    optionKey: string;
+    title: string;
+    rationale: string;
+    goalId?: string;
+    createGoal?: boolean;
+    studioId?: string | null;
+  }) => {
+    if (!sessionId || exploreBusy) return;
+    setExploreBusy(true);
+    setActionError(null);
+    try {
+      const res = await api.adoptExploreOption(sessionId, payload);
+      await refreshSession();
+      setActiveOption(null);
+      setCanvasTab(2);
+      pushToast({
+        title: '已采纳方案并完成立项',
+        body: res.goalId ? '已同步创建/关联目标并迁移全部资料。' : '已生成 Idea 任务并迁移资料。',
+        tone: 'ok',
+        actionLabel: res.goalId ? '查看目标' : undefined,
+        onAction: res.goalId
+          ? () => {
+              setActiveGoalId(res.goalId as string);
+              navigateHub('goals');
+            }
+          : undefined,
+      });
+    } catch (error) {
+      const msg = errorMessage(error);
+      setActionError(`立项失败：${msg}`);
+      pushToast({ title: '立项失败', body: msg, tone: 'err' });
+    } finally {
+      setExploreBusy(false);
+    }
+  };
+
+  const handleDiscussIntent = () => {
+    setComposer('关于刚才的最终意图，我想补充调整一下范围与验收标准：');
+    window.requestAnimationFrame(() => composerRef.current?.focus());
+  };
+
+  const handleStartV2 = () => {
+    setComposer('基于当前已归档的资料和结论，帮我继续探讨 v2 优化方案：');
+    window.requestAnimationFrame(() => composerRef.current?.focus());
+  };
+
+  const handleAddUrlSource = (url: string) => {
+    setComposer(`帮我解析这个链接并提取关键词与要点：${url}`);
+    window.requestAnimationFrame(() => composerRef.current?.focus());
   };
 
   let canvasContent: ReactNode;
@@ -1488,14 +1362,20 @@ export function ExplorePage() {
     );
   } else if (canvasTab === 0) {
     canvasContent = (
-      <CanvasIntent
-        detail={detail}
+      <CanvasIntentPanel
+        exploreState={exploreState}
         firstUserMessage={firstUserMessage}
-        files={spaceQuery.data?.files ?? []}
+        materials={unifiedMaterials}
         filesPending={spaceQuery.isPending && spaceQuery.fetchStatus !== 'idle'}
+        busy={exploreBusy}
+        onSynthesizeIntent={() => void handleSynthesizeExplore('intent')}
+        onPatchState={(patch) => void handlePatchExploreState(patch)}
+        onDiscussIntent={handleDiscussIntent}
+        onAddUrlSource={handleAddUrlSource}
         onRetryJob={(job) => void handleRetryJob(job)}
         onDownloadRepo={(job) => void handleDownloadRepo(job)}
         onDeleteJob={(job) => setDeleteJobTarget(job)}
+        onPreviewMaterial={(item) => setPreviewMaterial(item)}
         retryingJobId={retryingJobId}
         downloadingRepoJobId={downloadingRepoJobId}
         deletingJobId={jobDeleting && deleteJobTarget ? deleteJobTarget.id : null}
@@ -1503,20 +1383,43 @@ export function ExplorePage() {
     );
   } else if (canvasTab === 1) {
     canvasContent = (
-      <CanvasOptions assistantMessages={assistantMessages} streaming={streaming} />
+      <CanvasOptionsPanel
+        exploreState={exploreState}
+        busy={exploreBusy}
+        onSynthesizeOptions={(mode, instruction) =>
+          void handleSynthesizeExplore(mode, instruction)
+        }
+        onPatchWeights={(weights) => void handlePatchExploreState({ weights })}
+        onJumpIntent={() => setCanvasTab(0)}
+        onOpenOption={(option) => setActiveOption(option)}
+      />
     );
   } else {
     canvasContent = (
-      <CanvasArchive
-        detail={detail}
-        sessionId={sessionId}
-        firstUserMessage={firstUserMessage}
-        task={taskQuery.data ?? null}
-        taskPending={taskQuery.isPending && Boolean(detail.session.taskId)}
-        categories={categories}
-        goals={goalsQuery.data ?? []}
-        onDone={refreshSession}
-      />
+      <>
+        {exploreState.archive ? (
+          <DecisionLogCard
+            exploreState={exploreState}
+            materials={unifiedMaterials}
+            onOpenGoal={(goalId) => {
+              setActiveGoalId(goalId);
+              navigateHub('goals');
+            }}
+            onStartV2={handleStartV2}
+            onPreviewMaterial={(item) => setPreviewMaterial(item)}
+          />
+        ) : null}
+        <CanvasArchive
+          detail={detail}
+          sessionId={sessionId}
+          firstUserMessage={firstUserMessage}
+          task={taskQuery.data ?? null}
+          taskPending={taskQuery.isPending && Boolean(detail.session.taskId)}
+          categories={categories}
+          goals={goalsQuery.data ?? []}
+          onDone={refreshSession}
+        />
+      </>
     );
   }
 
@@ -1781,13 +1684,39 @@ export function ExplorePage() {
                 }
                 return false;
               })
-              .map((message) =>
-                message.role === 'system' ? (
-                  <SystemParseNoticeCard key={message.id} message={message} />
-                ) : (
-                  <MessageBubble key={message.id} message={message} />
-                )
-              )}
+              .map((message) => {
+                if (message.role === 'system') {
+                  return <SystemParseNoticeCard key={message.id} message={message} />;
+                }
+                if (
+                  message.role === 'assistant' &&
+                  message.metaJson &&
+                  message.metaJson.intentCard === true &&
+                  exploreState.intent.real
+                ) {
+                  return (
+                    <div key={message.id} className="msg ai">
+                      <span className="ai-av">
+                        <Sparkles size={16} aria-hidden="true" />
+                      </span>
+                      <div className="bubble">
+                        <IntentProposalChatCard
+                          exploreState={exploreState}
+                          busy={exploreBusy}
+                          onConfirm={() =>
+                            void handlePatchExploreState(
+                              { intent: { status: 'confirmed' } },
+                              '已确认最终意图'
+                            )
+                          }
+                          onDiscuss={handleDiscussIntent}
+                        />
+                      </div>
+                    </div>
+                  );
+                }
+                return <MessageBubble key={message.id} message={message} />;
+              })}
 
             {runningJobs.length > 0 ? (
               <div className="explore-parse-banner">
@@ -1969,7 +1898,7 @@ export function ExplorePage() {
                   className={`tab ${canvasTab === 1 ? 'is-active' : ''}`}
                   onClick={() => setCanvasTab(1)}
                 >
-                  方案对比 <b className="tab-cnt">{assistantMessages.length}</b>
+                  方案对比 <b className="tab-cnt">{exploreState.options.length}</b>
                 </button>
                 <button
                   type="button"
@@ -2224,6 +2153,38 @@ export function ExplorePage() {
           </div>
         </div>
       </Dialog>
+
+      {sessionId ? (
+        <MaterialPreviewDialog
+          sessionId={sessionId}
+          item={previewMaterial}
+          pinned={Boolean(
+            previewMaterial && exploreState.pinnedSourceIds.includes(previewMaterial.id)
+          )}
+          onClose={() => setPreviewMaterial(null)}
+          onTogglePin={(id) => {
+            const exists = exploreState.pinnedSourceIds.includes(id);
+            const next = exists
+              ? exploreState.pinnedSourceIds.filter((item) => item !== id)
+              : [...exploreState.pinnedSourceIds, id];
+            void handlePatchExploreState({ pinnedSourceIds: next });
+          }}
+          onCiteToComposer={(text) => {
+            setComposer(text);
+            window.requestAnimationFrame(() => composerRef.current?.focus());
+          }}
+        />
+      ) : null}
+
+      <OptionDetailDialog
+        option={activeOption}
+        exploreState={exploreState}
+        goals={goalsQuery.data ?? []}
+        busy={exploreBusy}
+        onClose={() => setActiveOption(null)}
+        onSaveOption={(next) => void handleSaveOption(next)}
+        onAdopt={(payload) => void handleAdoptOption(payload)}
+      />
     </section>
   );
 }

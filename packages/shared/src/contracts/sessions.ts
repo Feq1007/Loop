@@ -30,12 +30,182 @@ export const MessageSchema = z
   })
   .strict();
 
+export const ExploreVerifyItemSchema = z
+  .object({
+    id: z.string(),
+    text: z.string().min(1),
+    status: z.enum(['pending', 'confirmed', 'rejected']),
+    source: z.string(),
+    isNew: z.boolean().optional(),
+    memoryId: z.string().nullable().optional(),
+  })
+  .strict();
+
+export const ExploreIntentHistorySchema = z
+  .object({
+    version: z.number().int(),
+    real: z.string(),
+    scope: z.string(),
+    acceptance: z.string(),
+    outOfScope: z.string(),
+    confirmedAt: z.string(),
+  })
+  .strict();
+
+export const ExploreIntentStateSchema = z
+  .object({
+    initial: z.string(),
+    goal: z.string(),
+    real: z.string(),
+    scope: z.string(),
+    acceptance: z.string(),
+    outOfScope: z.string(),
+    status: z.enum(['exploring', 'proposed', 'confirmed']),
+    version: z.number().int().min(1),
+    confirmedAt: z.string().nullable(),
+    confirmedBy: z.enum(['user']).nullable(),
+    awaitingRevision: z.boolean().optional(),
+    history: z.array(ExploreIntentHistorySchema),
+    constraints: z.array(ExploreVerifyItemSchema),
+    memories: z.array(ExploreVerifyItemSchema),
+  })
+  .strict();
+
+export const ExploreOptionStepSchema = z
+  .object({
+    title: z.string().min(1),
+    desc: z.string(),
+    time: z.string(),
+  })
+  .strict();
+
+export const ExploreOptionRiskSchema = z
+  .object({
+    level: z.enum(['high', 'mid', 'low']),
+    label: z.string(),
+    title: z.string(),
+    desc: z.string(),
+    accepted: z.boolean(),
+  })
+  .strict();
+
+export const ExploreOptionEvidenceSchema = z
+  .object({
+    hue: z.string(),
+    meta: z.string(),
+    title: z.string(),
+  })
+  .strict();
+
+export const ExploreOptionSchema = z
+  .object({
+    key: z.string().min(1),
+    tag: z.string(),
+    title: z.string().min(1),
+    weeks: z.number().positive(),
+    desc: z.string(),
+    effort: z.number().min(0).max(100),
+    ux: z.number().min(0).max(100),
+    risk: z.number().min(0).max(100),
+    note: z.string(),
+    steps: z.array(ExploreOptionStepSchema),
+    risks: z.array(ExploreOptionRiskSchema),
+    evidences: z.array(ExploreOptionEvidenceSchema),
+  })
+  .strict();
+
+export const ExploreWeightsSchema = z
+  .object({
+    effort: z.number().min(0).max(100),
+    ux: z.number().min(0).max(100),
+    risk: z.number().min(0).max(100),
+  })
+  .strict();
+
+export const ExploreArchiveSchema = z
+  .object({
+    adoptedKey: z.string(),
+    adoptedTitle: z.string(),
+    adoptedAt: z.string(),
+    rationale: z.string(),
+    taskId: z.string().nullable(),
+    goalId: z.string().nullable(),
+    studioId: z.string().nullable(),
+  })
+  .strict();
+
+export const ExploreWorkspaceStateSchema = z
+  .object({
+    clarity: z.number().min(0).max(100),
+    planStale: z.boolean(),
+    intent: ExploreIntentStateSchema,
+    weights: ExploreWeightsSchema,
+    pinnedSourceIds: z.array(z.string()),
+    options: z.array(ExploreOptionSchema),
+    archive: ExploreArchiveSchema.nullable(),
+  })
+  .strict();
+
+export type ExploreVerifyItem = z.infer<typeof ExploreVerifyItemSchema>;
+export type ExploreIntentState = z.infer<typeof ExploreIntentStateSchema>;
+export type ExploreOption = z.infer<typeof ExploreOptionSchema>;
+export type ExploreArchive = z.infer<typeof ExploreArchiveSchema>;
+export type ExploreWorkspaceState = z.infer<typeof ExploreWorkspaceStateSchema>;
+
+export const PatchExploreStateInputSchema = z
+  .object({
+    clarity: z.number().min(0).max(100).optional(),
+    planStale: z.boolean().optional(),
+    intent: ExploreIntentStateSchema.partial().optional(),
+    weights: ExploreWeightsSchema.optional(),
+    pinnedSourceIds: z.array(z.string()).optional(),
+    options: z.array(ExploreOptionSchema).optional(),
+  })
+  .strict();
+export type PatchExploreStateInput = z.infer<typeof PatchExploreStateInputSchema>;
+
+export const SynthesizeExploreInputSchema = z
+  .object({
+    mode: z.enum(['intent', 'options', 'all', 'iterate']),
+    instruction: z.string().trim().max(1000).optional(),
+  })
+  .strict();
+export type SynthesizeExploreInput = z.infer<typeof SynthesizeExploreInputSchema>;
+
+export const AdoptExploreOptionInputSchema = z
+  .object({
+    optionKey: z.string().min(1),
+    title: z.string().trim().max(120).optional(),
+    rationale: z.string().trim().max(2000).optional(),
+    goalId: z.string().min(1).optional(),
+    createGoal: z.boolean().optional(),
+    studioId: z.string().trim().max(80).nullable().optional(),
+    categoryDir: z.string().optional(),
+  })
+  .strict();
+export type AdoptExploreOptionInput = z.infer<typeof AdoptExploreOptionInputSchema>;
+
+export const ExploreStateResponseSchema = ApiDataSchema(ExploreWorkspaceStateSchema);
+
+export const AdoptExploreOptionResponseSchema = ApiDataSchema(
+  z
+    .object({
+      exploreState: ExploreWorkspaceStateSchema,
+      task: TaskSchema,
+      goalId: z.string().nullable(),
+      movedFiles: z.array(z.string()),
+      warnings: z.array(z.string()),
+    })
+    .strict()
+);
+
 export const SessionDetailSchema = z
   .object({
     session: SessionSchema,
     messages: z.array(MessageSchema),
     parseJobs: z.array(ParseJobSummarySchema),
     sessionSpacePath: z.string(),
+    exploreState: ExploreWorkspaceStateSchema.optional(),
   })
   .strict();
 

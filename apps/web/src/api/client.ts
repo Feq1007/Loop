@@ -1,5 +1,7 @@
 import {
   AddTaskDependencyInputSchema,
+  AdoptExploreOptionInputSchema,
+  AdoptExploreOptionResponseSchema,
   CalendarWindowResponseSchema,
   CommitScheduleInputSchema,
   CompleteTaskClosureInputSchema,
@@ -20,6 +22,7 @@ import {
   DeleteParseJobResponseSchema,
   DeleteScheduleAllocationResponseSchema,
   DeleteSessionResponseSchema,
+  ExploreStateResponseSchema,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
   KnowledgeSearchResponseSchema,
@@ -30,6 +33,7 @@ import {
   ParseJobCreateResponseSchema,
   ParseJobDetailResponseSchema,
   ParseJobListResponseSchema,
+  PatchExploreStateInputSchema,
   PlanVersionListResponseSchema,
   PluginListResponseSchema,
   ProposalApproveResponseSchema,
@@ -56,6 +60,7 @@ import {
   SessionPromoteResponseSchema,
   SessionResponseSchema,
   SessionSpaceResponseSchema,
+  SynthesizeExploreInputSchema,
   TaskDetailResponseSchema,
   TaskDependencyListResponseSchema,
   TaskHandoffResponseSchema,
@@ -74,6 +79,7 @@ import {
 } from '@workplatform/shared';
 import type {
   AddTaskDependencyInput,
+  AdoptExploreOptionInput,
   CommitScheduleInput,
   CompleteTaskClosureInput,
   ConfirmIdeaInput,
@@ -87,11 +93,13 @@ import type {
   CreateTaskInput,
   CreateTimeEntryInput,
   LinkTaskToGoalInput,
+  PatchExploreStateInput,
   PromoteSessionInput,
   ProposalDecisionInput,
   ProposeCandidateMemoryInput,
   RetryParseJobInput,
   SendMessageInput,
+  SynthesizeExploreInput,
   TypedTaskClosureInput,
   UpdateGoalInput,
   UpdateScheduleAllocationInput,
@@ -424,6 +432,47 @@ export const api = {
   getSessionSpace: (id: string) =>
     requestData(`/api/v1/sessions/${encodeURIComponent(id)}/space`, (raw) =>
       SessionSpaceResponseSchema.parse(raw)
+    ),
+
+  getSessionSpaceTextFile: async (
+    id: string,
+    relPath: string
+  ): Promise<{ path: string; mimeType: string; content: string; truncated: boolean }> => {
+    const token = useUiStore.getState().authToken;
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(
+      `/api/v1/sessions/${encodeURIComponent(id)}/space/file?path=${encodeURIComponent(relPath)}`,
+      { headers }
+    );
+    if (!response.ok) {
+      throw new ApiClientError(`文件读取失败（HTTP ${response.status}）`, response.status, 'FILE_READ_FAILED');
+    }
+    const json = (await response.json()) as {
+      data: { path: string; mimeType: string; content: string; truncated: boolean };
+    };
+    return json.data;
+  },
+
+  patchExploreState: (id: string, input: PatchExploreStateInput) =>
+    requestData(
+      `/api/v1/sessions/${encodeURIComponent(id)}/explore-state`,
+      (raw) => ExploreStateResponseSchema.parse(raw),
+      { method: 'PATCH', body: PatchExploreStateInputSchema.parse(input) }
+    ),
+
+  synthesizeExplore: (id: string, input: SynthesizeExploreInput) =>
+    requestData(
+      `/api/v1/sessions/${encodeURIComponent(id)}/explore/synthesize`,
+      (raw) => ExploreStateResponseSchema.parse(raw),
+      { method: 'POST', body: SynthesizeExploreInputSchema.parse(input) }
+    ),
+
+  adoptExploreOption: (id: string, input: AdoptExploreOptionInput) =>
+    requestData(
+      `/api/v1/sessions/${encodeURIComponent(id)}/explore/adopt`,
+      (raw) => AdoptExploreOptionResponseSchema.parse(raw),
+      { method: 'POST', body: AdoptExploreOptionInputSchema.parse(input) }
     ),
 
   confirmSessionIdea: (id: string, input: ConfirmIdeaInput = {}) =>

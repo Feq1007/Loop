@@ -57,6 +57,13 @@
       "when": 1797741198940,
       "tag": "0007_simple_raider",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797809250374,
+      "tag": "0008_unusual_raider",
+      "breakpoints": true
     }
   ]
 }

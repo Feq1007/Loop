@@ -1,0 +1,1 @@
+ALTER TABLE `ai_sessions` ADD `explore_state_json` text;
