@@ -15,6 +15,7 @@ import {
   SessionAttachmentResponseSchema,
   SessionChatResponseSchema,
   SessionDetailResponseSchema,
+  SessionExportResponseSchema,
   SessionHistoryListResponseSchema,
   SessionListResponseSchema,
   SessionPromoteResponseSchema,
@@ -22,6 +23,7 @@ import {
   SessionSpaceResponseSchema,
   UpdateSessionInputSchema,
   UploadSessionAttachmentInputSchema,
+  WorkPlatformError,
 } from '@workplatform/shared';
 import { getJob, listJobs } from '../domain/job-service.js';
 import {
@@ -43,6 +45,7 @@ import {
   updateSession,
   uploadSessionAttachment,
 } from '../domain/session-service.js';
+import { buildSessionExport } from '../domain/session-export-service.js';
 import { streamSessionChatTurn, wantsEventStream } from './session-chat-stream.js';
 
 export function registerSessionParseRoutes(app: FastifyInstance) {
@@ -78,6 +81,18 @@ export function registerSessionParseRoutes(app: FastifyInstance) {
     const detail = getSessionDetail(id);
     if (!detail) return reply.code(404).send({ error: 'SESSION_NOT_FOUND' });
     return SessionDetailResponseSchema.parse({ data: detail });
+  });
+
+  app.get('/api/v1/sessions/:id/export', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return SessionExportResponseSchema.parse({ data: buildSessionExport(id) });
+    } catch (err) {
+      if (err instanceof WorkPlatformError && err.httpStatus === 404) {
+        return reply.code(404).send({ error: 'SESSION_NOT_FOUND' });
+      }
+      throw err;
+    }
   });
 
   app.patch('/api/v1/sessions/:id', async (req) => {

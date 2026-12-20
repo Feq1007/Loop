@@ -17,6 +17,9 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Copy,
+  Download,
+  FileCode2,
   FileText,
   FolderOpen,
   Link2,
@@ -45,6 +48,11 @@ import {
   type DropdownItem,
 } from '../design-system';
 import { errorMessage, formatDateTime } from '../lib/format';
+import {
+  copyTextToClipboard,
+  downloadTextFile,
+  formatSessionExportJson,
+} from '../lib/export-download';
 import { fileToBase64, MAX_ATTACHMENT_BYTES } from '../lib/files';
 import { useUiStore } from '../stores/ui-store';
 import { groupTopics, resolveTopicTitle } from './explore-topics-utils';
@@ -609,6 +617,7 @@ export function ExplorePage() {
   const [groupDraft, setGroupDraft] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<HistoryItem | null>(null);
   const [topicBusy, setTopicBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1016,6 +1025,55 @@ export function ExplorePage() {
     setHoveredTopic({ item, left, top });
   };
 
+  const handleExportSession = async (
+    targetSessionId: string,
+    mode: 'copy_md' | 'download_md' | 'download_json'
+  ) => {
+    if (exporting) return;
+    setExporting(true);
+    setActionError(null);
+    try {
+      const payload = await api.exportSession(targetSessionId);
+      if (mode === 'copy_md') {
+        const ok = await copyTextToClipboard(payload.markdown);
+        if (!ok) throw new Error('浏览器未授予剪贴板权限，请改用导出 Markdown 文件');
+        pushToast({
+          title: '已复制诊断报告，可直接粘贴发送',
+          body: `${payload.suggestedFileName}.md（已自动脱敏）`,
+          tone: 'ok',
+        });
+      } else if (mode === 'download_md') {
+        downloadTextFile(
+          `${payload.suggestedFileName}.md`,
+          payload.markdown,
+          'text/markdown;charset=utf-8'
+        );
+        pushToast({
+          title: '已导出 Markdown 诊断文件',
+          body: `${payload.suggestedFileName}.md`,
+          tone: 'ok',
+        });
+      } else {
+        downloadTextFile(
+          `${payload.suggestedFileName}.json`,
+          formatSessionExportJson(payload),
+          'application/json;charset=utf-8'
+        );
+        pushToast({
+          title: '已导出 JSON 诊断文件',
+          body: `${payload.suggestedFileName}.json`,
+          tone: 'ok',
+        });
+      }
+    } catch (error) {
+      const msg = errorMessage(error);
+      setActionError(`导出会话失败：${msg}`);
+      pushToast({ title: '导出会话失败', body: msg, tone: 'err' });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const buildTopicMenuItems = (item: HistoryItem): DropdownItem[] => {
     const isArchived = item.status === 'archived';
     return [
@@ -1054,6 +1112,37 @@ export function ExplorePage() {
         label: isArchived ? '恢复课题' : '归档课题',
         icon: isArchived ? <ArchiveRestore size={14} aria-hidden="true" /> : <Archive size={14} aria-hidden="true" />,
         onSelect: () => void handleToggleArchive(item),
+      },
+      { kind: 'separator' },
+      {
+        kind: 'item',
+        id: 'export-copy',
+        label: '复制诊断报告',
+        icon: <Copy size={14} aria-hidden="true" />,
+        onSelect: () => {
+          setHoveredTopic(null);
+          void handleExportSession(item.id, 'copy_md');
+        },
+      },
+      {
+        kind: 'item',
+        id: 'export-md',
+        label: '导出 Markdown（.md）',
+        icon: <Download size={14} aria-hidden="true" />,
+        onSelect: () => {
+          setHoveredTopic(null);
+          void handleExportSession(item.id, 'download_md');
+        },
+      },
+      {
+        kind: 'item',
+        id: 'export-json',
+        label: '导出 JSON（.json）',
+        icon: <FileCode2 size={14} aria-hidden="true" />,
+        onSelect: () => {
+          setHoveredTopic(null);
+          void handleExportSession(item.id, 'download_json');
+        },
       },
       { kind: 'separator' },
       {
@@ -1350,6 +1439,44 @@ export function ExplorePage() {
             </div>
             <div className="chat-head-actions">
               <span className={`pill ${currentPillClass}`}>{currentPillLabel}</span>
+              {sessionId ? (
+                <DropdownMenu
+                  align="end"
+                  label="导出当前会话"
+                  triggerLabel={exporting ? '正在导出会话' : '导出会话'}
+                  triggerClassName="btn-icon sm"
+                  trigger={
+                    exporting ? (
+                      <Loader2 size={15} aria-hidden="true" />
+                    ) : (
+                      <Download size={15} aria-hidden="true" />
+                    )
+                  }
+                  items={[
+                    {
+                      kind: 'item',
+                      id: 'copy-md',
+                      label: '复制诊断报告（直接粘贴发给 AI）',
+                      icon: <Copy size={14} aria-hidden="true" />,
+                      onSelect: () => void handleExportSession(sessionId, 'copy_md'),
+                    },
+                    {
+                      kind: 'item',
+                      id: 'download-md',
+                      label: '导出 Markdown（.md）',
+                      icon: <Download size={14} aria-hidden="true" />,
+                      onSelect: () => void handleExportSession(sessionId, 'download_md'),
+                    },
+                    {
+                      kind: 'item',
+                      id: 'download-json',
+                      label: '导出 JSON（.json）',
+                      icon: <FileCode2 size={14} aria-hidden="true" />,
+                      onSelect: () => void handleExportSession(sessionId, 'download_json'),
+                    },
+                  ]}
+                />
+              ) : null}
               {canvasCollapsed ? (
                 <button
                   type="button"

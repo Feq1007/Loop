@@ -249,3 +249,52 @@ export const SessionChatStreamEventSchema = z.discriminatedUnion('type', [
 
 export type SessionChatStreamEvent = z.infer<typeof SessionChatStreamEventSchema>;
 export type SessionChatResult = z.infer<typeof SessionChatResultSchema>;
+
+export const SessionExportStepSchema = z
+  .object({
+    id: z.string(),
+    stepNo: z.number().int(),
+    stepType: z.string(),
+    toolName: z.string().nullable(),
+    summary: z.string(),
+    durationMs: z.number().nullable(),
+    createdAt: z.string(),
+  })
+  .strict();
+
+export const SessionExportRunSchema = z
+  .object({
+    id: z.string(),
+    agentId: z.string(),
+    teamId: z.string().nullable(),
+    mode: z.string(),
+    status: z.string(),
+    prompt: z.string(),
+    stepCount: z.number().int(),
+    maxSteps: z.number().int(),
+    summary: z.string().nullable(),
+    errorMessage: z.string().nullable(),
+    startedAt: z.string(),
+    finishedAt: z.string().nullable(),
+    steps: z.array(SessionExportStepSchema),
+  })
+  .strict();
+
+export const SessionExportPayloadSchema = z
+  .object({
+    exportedAt: z.string(),
+    session: SessionSchema,
+    messages: z.array(MessageSchema),
+    parseJobs: z.array(ParseJobSummarySchema),
+    runs: z.array(SessionExportRunSchema),
+    sessionSpaceFiles: z.array(z.string()),
+    markdown: z.string(),
+    suggestedFileName: z.string(),
+  })
+  .strict();
+
+export const SessionExportResponseSchema = ApiDataSchema(SessionExportPayloadSchema);
+
+export type SessionExportStep = z.infer<typeof SessionExportStepSchema>;
+export type SessionExportRun = z.infer<typeof SessionExportRunSchema>;
+export type SessionExportPayload = z.infer<typeof SessionExportPayloadSchema>;

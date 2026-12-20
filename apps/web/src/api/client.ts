@@ -47,6 +47,7 @@ import {
   SessionAttachmentResponseSchema,
   SessionChatResponseSchema,
   SessionDetailResponseSchema,
+  SessionExportResponseSchema,
   SessionHistoryListResponseSchema,
   SessionListResponseSchema,
   SessionPromoteResponseSchema,
@@ -382,6 +383,12 @@ export const api = {
       `/api/v1/sessions/${encodeURIComponent(id)}`,
       (raw) => SessionResponseSchema.parse(raw),
       { method: 'PATCH', body: UpdateSessionInputSchema.parse(input) }
+    ),
+
+  exportSession: (id: string) =>
+    requestData(
+      `/api/v1/sessions/${encodeURIComponent(id)}/export`,
+      (raw) => SessionExportResponseSchema.parse(raw)
     ),
 
   deleteSession: (id: string) =>
