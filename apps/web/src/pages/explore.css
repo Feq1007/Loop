@@ -415,9 +415,21 @@
   color: var(--ink);
 }
 
+.explore .explore-job__btn.is-accent:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c-explore) 14%, transparent);
+  color: var(--c-explore);
+}
+
 .explore .explore-job__btn.is-danger:hover:not(:disabled) {
   background: var(--err-soft);
   color: var(--err);
+}
+
+.explore .explore-job__archive {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .explore .explore-progress {

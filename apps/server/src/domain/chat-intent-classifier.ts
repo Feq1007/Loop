@@ -69,6 +69,21 @@ export function isRetryParseRequest(text: string): boolean {
   );
 }
 
+export function isDownloadRepoRequest(text: string): boolean {
+  const s = String(text || '').trim();
+  if (!s) return false;
+  if (
+    /不(用|要|必)?下载(源码|代码|仓库|项目|压缩包|zip)?|别下载(源码|代码|仓库|项目)?|只看(简介|readme|介绍)|don'?t\s+download|no\s+download|skip\s+download/i.test(
+      s
+    )
+  ) {
+    return false;
+  }
+  return /(下载|拉取|打包|保存|备份|clone|fetch|download).{0,12}(源码|代码仓|代码|仓库|项目源码|zip|压缩包|repo|repository|source(\s*code)?)|(源码|代码仓|代码|仓库|zip|压缩包).{0,10}(下载|拉下来|下下来|保存下来|打包下来|clone)/i.test(
+    s
+  );
+}
+
 export function shouldEscalateToDeepWorker(
   content: string,
   forceDeep?: boolean,
@@ -198,6 +213,7 @@ export function classifyChatTurnIntent(input: {
   content: string;
   sources: ParseSource[];
   existingParseJobsCount: number;
+  hasGithubParseJob?: boolean;
   forceDeep?: boolean;
   agentId?: string;
   teamId?: string;
@@ -249,6 +265,24 @@ export function classifyChatTurnIntent(input: {
       urlHints: [],
       requestedAction: [],
       reason: '当前会话已有解析任务且命中状态查询规则',
+    };
+  }
+
+  if (
+    input.existingParseJobsCount > 0 &&
+    input.hasGithubParseJob &&
+    isDownloadRepoRequest(input.content)
+  ) {
+    return {
+      tier: 'rule_regex',
+      intent: 'parse_download_repo',
+      confidence: 0.94,
+      needsBackgroundParse: true,
+      needsImmediateExplore: false,
+      userQuestion,
+      urlHints: [],
+      requestedAction: ['download', 'download_repo', 'analyze'],
+      reason: '当前会话已有 GitHub 解析任务且用户要求下载代码仓源码包',
     };
   }
 

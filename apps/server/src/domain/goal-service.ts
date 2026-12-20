@@ -1,7 +1,8 @@
 import { ulid } from 'ulid';
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
+  artifacts,
   goals,
   goalTasks,
   tasks,
@@ -111,9 +112,51 @@ export function getGoalDetail(goalId: string) {
       const t = db.select().from(tasks).where(eq(tasks.id, l.taskId)).get();
       return t ? { ...t, weight: l.weight, stageId: l.stageId, isPrimary: l.isPrimary } : null;
     })
-    .filter(Boolean);
+    .filter((t): t is NonNullable<typeof t> => t !== null);
 
-  return { goal: publicGoal(goal), stages, tasks: linkedTasks };
+  const materialTaskIds = new Set<string>();
+  const taskInfoMap = new Map<string, { displayCode: string; title: string }>();
+  for (const t of linkedTasks) {
+    materialTaskIds.add(t.id);
+    taskInfoMap.set(t.id, { displayCode: t.displayCode, title: t.title });
+    if (t.sourceTaskId) {
+      materialTaskIds.add(t.sourceTaskId);
+      if (!taskInfoMap.has(t.sourceTaskId)) {
+        const srcTask = db.select().from(tasks).where(eq(tasks.id, t.sourceTaskId)).get();
+        if (srcTask) {
+          taskInfoMap.set(srcTask.id, { displayCode: srcTask.displayCode, title: srcTask.title });
+        }
+      }
+    }
+  }
+
+  const materialTaskIdList = Array.from(materialTaskIds);
+  const materials =
+    materialTaskIdList.length > 0
+      ? db
+          .select()
+          .from(artifacts)
+          .where(inArray(artifacts.taskId, materialTaskIdList))
+          .orderBy(desc(artifacts.createdAt))
+          .all()
+          .map((art) => {
+            const info = taskInfoMap.get(art.taskId);
+            return {
+              id: art.id,
+              taskId: art.taskId,
+              taskDisplayCode: info?.displayCode ?? '',
+              taskTitle: info?.title ?? '',
+              artifactType: art.artifactType,
+              title: art.title,
+              vaultPath: art.vaultPath,
+              mimeType: art.mimeType ?? null,
+              metaJson: art.metaJson ?? null,
+              createdAt: art.createdAt,
+            };
+          })
+      : [];
+
+  return { goal: publicGoal(goal), stages, tasks: linkedTasks, materials };
 }
 
 export function createGoal(input: {

@@ -118,6 +118,8 @@ export const ConfirmIdeaInputSchema = z.object({
   title: z.string().optional(),
   goalNote: z.string().optional(),
   categoryDir: z.string().optional(),
+  goalId: z.string().min(1).optional(),
+  createGoal: z.boolean().optional(),
   idempotencyKey: z.string().min(1).optional(),
 });
 
@@ -143,6 +145,7 @@ export const ConfirmIdeaResponseSchema = ApiDataSchema(
       parseJobs: z.array(ParseJobSummarySchema),
       movedFiles: z.array(z.string()),
       alreadyMaterialized: z.boolean(),
+      goalId: z.string().nullable().optional(),
       warnings: z.array(z.string()),
     })
     .strict()
@@ -188,6 +191,7 @@ export const ChatIntentKindSchema = z.enum([
   'explore_with_source',
   'parse_only',
   'parse_status_query',
+  'parse_download_repo',
   'parse_retry',
   'content_followup',
   'deep_explore',

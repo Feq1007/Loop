@@ -63,11 +63,28 @@ export const GoalLinkedTaskSchema = TaskSchema.extend({
   isPrimary: z.boolean(),
 }).strict();
 
+export const GoalMaterialSchema = z
+  .object({
+    id: z.string(),
+    taskId: z.string(),
+    taskDisplayCode: z.string(),
+    taskTitle: z.string(),
+    artifactType: z.string(),
+    title: z.string(),
+    vaultPath: z.string(),
+    mimeType: z.string().nullable(),
+    metaJson: z.record(z.string(), z.unknown()).nullable(),
+    createdAt: z.string(),
+  })
+  .strict();
+export type GoalMaterial = z.infer<typeof GoalMaterialSchema>;
+
 export const GoalDetailSchema = z
   .object({
     goal: GoalSchema,
     stages: z.array(GoalStageWithMilestonesSchema),
     tasks: z.array(GoalLinkedTaskSchema),
+    materials: z.array(GoalMaterialSchema),
   })
   .strict();
 

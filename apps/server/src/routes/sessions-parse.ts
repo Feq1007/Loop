@@ -12,6 +12,7 @@ import {
   ParseJobDetailResponseSchema,
   ParseJobListResponseSchema,
   PromoteSessionInputSchema,
+  RetryParseJobInputSchema,
   SendMessageInputSchema,
   SessionAttachmentResponseSchema,
   SessionChatResponseSchema,
@@ -170,6 +171,8 @@ export function registerSessionParseRoutes(app: FastifyInstance) {
           title: body.title,
           goalNote: body.goalNote,
           categoryDir: body.categoryDir,
+          goalId: body.goalId,
+          createGoal: body.createGoal,
           idempotencyKey:
             body.idempotencyKey || (req.headers['idempotency-key'] as string) || undefined,
         }),
@@ -200,6 +203,7 @@ export function registerSessionParseRoutes(app: FastifyInstance) {
         source: body.source,
         instruction: body.instruction,
         requestedAction: body.requestedAction,
+        downloadRepo: body.downloadRepo,
         idempotencyKey:
           body.idempotencyKey || (req.headers['idempotency-key'] as string) || undefined,
       });
@@ -237,8 +241,11 @@ export function registerSessionParseRoutes(app: FastifyInstance) {
 
   app.post('/api/v1/parse-jobs/:id/retry', async (req, reply) => {
     const { id } = req.params as { id: string };
+    const body = RetryParseJobInputSchema.parse(req.body ?? {});
     try {
-      return ParseJobCreateResponseSchema.parse({ data: retryParseJob(id) });
+      return ParseJobCreateResponseSchema.parse({
+        data: retryParseJob(id, body.instruction, { downloadRepo: body.downloadRepo }),
+      });
     } catch (err) {
       if (err instanceof WorkPlatformError && err.httpStatus === 404) {
         return reply.code(404).send({ error: 'PARSE_JOB_NOT_FOUND' });

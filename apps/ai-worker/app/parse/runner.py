@@ -19,6 +19,7 @@ import subprocess
 import time
 import urllib.parse
 import uuid
+import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -46,6 +47,10 @@ from ..runtime.tools import (
 mcp = WorkbenchMcpClient()
 
 MAX_PARSE_DOWNLOAD_BYTES = int(os.getenv("PARSE_MAX_DOWNLOAD_MB", "1024")) * 1024 * 1024
+MAX_GITHUB_ARCHIVE_BYTES = min(
+    MAX_PARSE_DOWNLOAD_BYTES,
+    int(os.getenv("PARSE_MAX_GITHUB_ARCHIVE_MB", "100")) * 1024 * 1024,
+)
 MAX_KEYFRAMES = max(1, int(os.getenv("PARSE_MAX_KEYFRAMES", "20")))
 UMI_OCR_URL = os.getenv("UMI_OCR_URL", "http://127.0.0.1:1260/api/ocr").strip()
 YTDLP_COOKIES_FILE = os.getenv("YTDLP_COOKIES_FILE", "").strip()
@@ -570,12 +575,136 @@ def _extract_github_repo_from_html(
     }
 
 
+def _inspect_github_zip(archive_path: Path) -> tuple[int, List[str]]:
+    file_count = 0
+    sample_files: List[str] = []
+    with zipfile.ZipFile(archive_path, "r") as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            file_count += 1
+            if len(sample_files) < 60:
+                raw_name = info.filename.replace("\\", "/").lstrip("/")
+                parts = raw_name.split("/", 1)
+                rel = parts[1] if len(parts) == 2 and parts[1] else raw_name
+                if rel:
+                    sample_files.append(rel)
+    return file_count, sample_files
+
+
+async def _download_github_archive(
+    owner: str,
+    repo: str,
+    branch: str,
+    source_dir: Path,
+) -> Dict[str, Any]:
+    branch_seg = urllib.parse.quote(branch or "main", safe="")
+    gh_token = os.getenv("GITHUB_TOKEN", "").strip()
+    api_headers: Dict[str, str] = {
+        "User-Agent": "WorkPlatformAI-v3-Parse/1.0",
+        "Accept": "application/vnd.github+json",
+    }
+    if gh_token:
+        api_headers["Authorization"] = f"Bearer {gh_token}"
+
+    candidates = [
+        (
+            f"https://codeload.github.com/{owner}/{repo}/zip/refs/heads/{branch_seg}",
+            {"User-Agent": "WorkPlatformAI-v3-Parse/1.0", "Cache-Control": "no-cache"},
+        ),
+        (
+            f"https://api.github.com/repos/{owner}/{repo}/zipball/{branch_seg}",
+            {**api_headers, "Cache-Control": "no-cache"},
+        ),
+    ]
+
+    safe_name = _sanitize_filename(f"{owner}-{repo}-{branch or 'main'}.zip", "repo_archive.zip")
+    if not safe_name.lower().endswith(".zip"):
+        safe_name += ".zip"
+    out_file = (source_dir / safe_name).resolve()
+    if not _inside_vault(out_file):
+        raise ParseJobError("PATH_TRAVERSAL_BLOCKED", "源码包目标路径超出 Vault")
+
+    last_error = ""
+    for candidate_url, headers in candidates:
+        current_url = candidate_url
+        parsed = _safe_url_or_error(current_url)
+        host = (parsed.hostname or "").lower()
+        use_proxy = host not in RUNTIME_FETCH_ALLOWLIST
+        try:
+            async with http_client_scope(timeout=120.0, trust_env=use_proxy) as client:
+                final_resp_url = current_url
+                for hop in range(6):
+                    _safe_url_or_error(current_url)
+                    async with client.stream("GET", current_url, headers=headers) as resp:
+                        _safe_url_or_error(str(resp.url))
+                        if resp.is_redirect:
+                            if hop >= 5:
+                                raise ParseJobError("TOO_MANY_REDIRECTS", "源码包重定向次数超过上限", retryable=False)
+                            location = resp.headers.get("location")
+                            if not location:
+                                raise ParseJobError("REPO_ARCHIVE_DOWNLOAD_FAILED", "源码包重定向缺少 Location", retryable=True)
+                            current_url = urllib.parse.urljoin(str(resp.url), location)
+                            continue
+                        if resp.status_code != 200:
+                            last_error = f"HTTP {resp.status_code} ({current_url})"
+                            break
+                        final_resp_url = str(resp.url)
+                        total = 0
+                        with out_file.open("wb") as fp:
+                            async for chunk in resp.aiter_bytes(chunk_size=65536):
+                                total += len(chunk)
+                                if total > MAX_GITHUB_ARCHIVE_BYTES:
+                                    fp.close()
+                                    out_file.unlink(missing_ok=True)
+                                    raise ParseJobError(
+                                        "FILE_TOO_LARGE",
+                                        f"GitHub 源码包超过上限 {MAX_GITHUB_ARCHIVE_BYTES // (1024 * 1024)} MB",
+                                        retryable=False,
+                                    )
+                                fp.write(chunk)
+                        if total == 0:
+                            out_file.unlink(missing_ok=True)
+                            last_error = f"empty archive ({final_resp_url})"
+                            break
+                        try:
+                            file_count, sample_files = await asyncio.to_thread(_inspect_github_zip, out_file)
+                        except zipfile.BadZipFile:
+                            out_file.unlink(missing_ok=True)
+                            last_error = f"invalid zip archive ({final_resp_url})"
+                            break
+                        archive_rel = str(out_file.relative_to(VAULT_ROOT.resolve())).replace("\\", "/")
+                        return {
+                            "archivePath": archive_rel,
+                            "archiveAbsPath": str(out_file),
+                            "sizeBytes": total,
+                            "fileCount": file_count,
+                            "sampleFiles": sample_files,
+                            "downloadUrl": final_resp_url,
+                        }
+        except ParseJobError as exc:
+            if exc.code in ("FILE_TOO_LARGE", "SSRF_BLOCKED", "UNSUPPORTED_URL_SCHEME", "PATH_TRAVERSAL_BLOCKED", "TOO_MANY_REDIRECTS"):
+                raise
+            last_error = str(exc)
+        except Exception as exc:
+            if out_file.exists():
+                out_file.unlink(missing_ok=True)
+            last_error = f"{type(exc).__name__}: {str(exc)[:200]}"
+
+    raise ParseJobError(
+        "REPO_ARCHIVE_DOWNLOAD_FAILED",
+        f"GitHub 源码包下载失败（{owner}/{repo}@{branch}）：{last_error or '无可用下载地址'}",
+        retryable=True,
+    )
+
+
 def _write_github_repo_files(
     source_dir: Path,
     url: str,
     repo_record: Dict[str, Any],
     readme_text: str,
     download_mode: str,
+    archive_info: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     repo_json_path = (source_dir / "github_repo.json").resolve()
     if not _inside_vault(repo_json_path):
@@ -593,17 +722,27 @@ def _write_github_repo_files(
             total_bytes += len(readme_bytes)
             readme_rel_path = str(readme_path.relative_to(VAULT_ROOT.resolve())).replace("\\", "/")
 
-    return {
+    result: Dict[str, Any] = {
         "path": str(repo_json_path),
         "contentType": "application/json",
         "url": url,
-        "sizeBytes": total_bytes,
+        "sizeBytes": total_bytes + (int(archive_info["sizeBytes"]) if archive_info else 0),
         "downloadMode": download_mode,
         "readmeVaultPath": readme_rel_path,
     }
+    if archive_info:
+        result["repoArchivePath"] = archive_info["archivePath"]
+        result["repoArchiveBytes"] = int(archive_info["sizeBytes"])
+        result["repoArchiveFileCount"] = int(archive_info["fileCount"])
+        result["repoArchiveDownloadUrl"] = archive_info.get("downloadUrl")
+    return result
 
 
-async def _try_download_github_repo(url: str, source_dir: Path) -> Optional[Dict[str, Any]]:
+async def _try_download_github_repo(
+    url: str,
+    source_dir: Path,
+    download_repo: bool = False,
+) -> Optional[Dict[str, Any]]:
     repo_ref = _extract_github_repo(url)
     if not repo_ref:
         return None
@@ -679,6 +818,9 @@ async def _try_download_github_repo(url: str, source_dir: Path) -> Optional[Dict
         api_ok = False
 
     if api_ok:
+        archive_info: Optional[Dict[str, Any]] = None
+        if download_repo:
+            archive_info = await _download_github_archive(owner, repo, default_branch, source_dir)
         repo_record = {
             "full_name": repo_meta.get("full_name"),
             "description": repo_meta.get("description"),
@@ -698,7 +840,16 @@ async def _try_download_github_repo(url: str, source_dir: Path) -> Optional[Dict
             "has_readme": bool(readme_text.strip()),
             "source_mode": "github_api",
         }
-        return _write_github_repo_files(source_dir, url, repo_record, readme_text, "github_api")
+        if archive_info:
+            repo_record["repo_archive"] = {
+                "path": archive_info["archivePath"],
+                "sizeBytes": archive_info["sizeBytes"],
+                "fileCount": archive_info["fileCount"],
+                "sampleFiles": archive_info["sampleFiles"],
+            }
+        return _write_github_repo_files(
+            source_dir, url, repo_record, readme_text, "github_api", archive_info=archive_info
+        )
 
     # REST API 失败或非 200（例如 403 rate limit / 429 / 404）时，回退抓取 GitHub 仓库 HTML 页面
     use_web_proxy = "github.com" not in RUNTIME_FETCH_ALLOWLIST
@@ -776,6 +927,10 @@ async def _try_download_github_repo(url: str, source_dir: Path) -> Optional[Dict
     except Exception:
         return None
 
+    archive_info: Optional[Dict[str, Any]] = None
+    if download_repo:
+        archive_info = await _download_github_archive(owner, repo, default_branch, source_dir)
+
     repo_record = {
         "full_name": extracted.get("full_name") or f"{owner}/{repo}",
         "description": extracted.get("description"),
@@ -794,8 +949,20 @@ async def _try_download_github_repo(url: str, source_dir: Path) -> Optional[Dict
         "entry_previews": entry_previews,
         "source_mode": "github_html_fallback",
     }
+    if archive_info:
+        repo_record["repo_archive"] = {
+            "path": archive_info["archivePath"],
+            "sizeBytes": archive_info["sizeBytes"],
+            "fileCount": archive_info["fileCount"],
+            "sampleFiles": archive_info["sampleFiles"],
+        }
     return _write_github_repo_files(
-        source_dir, url, repo_record, readme_text, "github_html_fallback"
+        source_dir,
+        url,
+        repo_record,
+        readme_text,
+        "github_html_fallback",
+        archive_info=archive_info,
     )
 
 
@@ -823,6 +990,7 @@ def _parse_github_repo(
         else:
             warnings.append("未获取到仓库 README 正文")
 
+    repo_archive = repo_data.get("repo_archive") if isinstance(repo_data.get("repo_archive"), dict) else None
     metadata = {
         "仓库": full_name,
         "简介": desc or None,
@@ -835,6 +1003,9 @@ def _parse_github_repo(
         "官网": repo_data.get("homepage"),
         "最近更新": repo_data.get("pushed_at"),
         "来源模式": "GitHub HTML 回退" if repo_data.get("source_mode") == "github_html_fallback" else None,
+        "源码包": repo_archive.get("path") if repo_archive else None,
+        "源码包大小": f"{repo_archive.get('sizeBytes')} 字节" if repo_archive and repo_archive.get("sizeBytes") is not None else None,
+        "源码文件数": repo_archive.get("fileCount") if repo_archive else None,
         "链接": repo_data.get("html_url") or source.get("url"),
     }
 
@@ -847,6 +1018,9 @@ def _parse_github_repo(
             for item in top_contents[:40]
         ]
         body_parts.append("### 顶层目录结构\n" + "\n".join(tree_lines))
+    if repo_archive and isinstance(repo_archive.get("sampleFiles"), list) and repo_archive["sampleFiles"]:
+        sample_lines = [f"- `{str(p)}`" for p in repo_archive["sampleFiles"][:60]]
+        body_parts.append("### 已下载源码包文件清单\n" + "\n".join(sample_lines))
     if readme_text.strip():
         body_parts.append("### README 内容\n" + readme_text.strip())
     elif entry_previews:
@@ -877,14 +1051,19 @@ def _parse_github_repo(
     }
 
 
-async def _download_url(url: str, source_dir: Path, caps: Dict[str, bool]) -> Dict[str, Any]:
+async def _download_url(
+    url: str,
+    source_dir: Path,
+    caps: Dict[str, bool],
+    download_repo: bool = False,
+) -> Dict[str, Any]:
     parsed = _safe_url_or_error(url)
     host = (parsed.hostname or "").lower()
     is_video_site = any(host == vh or host.endswith("." + vh) for vh in VIDEO_PLATFORM_HOSTS)
     is_manifest = parsed.path.lower().endswith(".m3u8")
 
     if _extract_github_repo(url):
-        gh_out = await _try_download_github_repo(url, source_dir)
+        gh_out = await _try_download_github_repo(url, source_dir, download_repo=download_repo)
         if gh_out is not None:
             return gh_out
 
@@ -1534,6 +1713,11 @@ async def _execute_content_parse_job_impl(job_id: str, task_id: str, params: Dic
 
         await _report(job_id, "running", 5, "解析任务已接管，正在获取来源...")
 
+        requested_action = params.get("requestedAction") or []
+        download_repo = bool(
+            params.get("downloadRepo")
+            or (isinstance(requested_action, list) and "download_repo" in requested_action)
+        )
         ctype = str(source.get("mimeType") or "")
         media_path: Optional[Path] = None
         download_meta: Dict[str, Any] = {}
@@ -1541,8 +1725,13 @@ async def _execute_content_parse_job_impl(job_id: str, task_id: str, params: Dic
             url = str(source.get("url") or "").strip()
             if not url:
                 raise ParseJobError("INVALID_SOURCE", "缺少 URL")
-            await _report(job_id, "running", 15, "正在下载链接内容...")
-            download_meta = await _download_url(url, source_dir, caps)
+            await _report(
+                job_id,
+                "running",
+                15,
+                "正在下载仓库元信息与源码压缩包..." if download_repo else "正在下载链接内容...",
+            )
+            download_meta = await _download_url(url, source_dir, caps, download_repo=download_repo)
             media_path = Path(download_meta["path"]) if download_meta.get("path") else None
             ctype = str(download_meta.get("contentType") or ctype)
             source_type_hint = "url"
@@ -1594,6 +1783,9 @@ async def _execute_content_parse_job_impl(job_id: str, task_id: str, params: Dic
             "workspacePath": workspace_path,
             "source": source,
             "download": download_meta,
+            "repoArchivePath": download_meta.get("repoArchivePath"),
+            "repoArchiveBytes": download_meta.get("repoArchiveBytes"),
+            "repoArchiveFileCount": download_meta.get("repoArchiveFileCount"),
             "originalVaultPath": source_rel,
             "parsedDocumentPath": str(result_md_path.relative_to(VAULT_ROOT.resolve())).replace("\\", "/"),
             "parsedJsonPath": str(result_json_path.relative_to(VAULT_ROOT.resolve())).replace("\\", "/"),

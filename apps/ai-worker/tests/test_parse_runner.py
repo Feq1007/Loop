@@ -385,6 +385,143 @@ class ParserHardeningTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(ctx.exception.code, "REPO_NOT_FOUND_OR_PRIVATE")
                 self.assertTrue(ctx.exception.retryable)
 
+    async def test_github_repo_archive_download_and_markdown_listing(self):
+        import io
+        import zipfile
+        from contextlib import asynccontextmanager
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("Loop-main/", "")
+            zf.writestr("Loop-main/README.md", "# Loop\n")
+            zf.writestr("Loop-main/src/index.ts", "export const ok = true;\n")
+        zip_bytes = buf.getvalue()
+
+        class FakeStreamResponse:
+            def __init__(self, url, status_code=200, headers=None, data=b""):
+                self.url = url
+                self.status_code = status_code
+                self.headers = headers or {}
+                self.is_redirect = status_code in (301, 302, 303, 307, 308)
+                self._data = data
+
+            async def aiter_bytes(self, chunk_size=65536):
+                for i in range(0, len(self._data), chunk_size):
+                    yield self._data[i : i + chunk_size]
+
+        class FakeClient:
+            def stream(self, method, url, headers=None):
+                @asynccontextmanager
+                async def _ctx():
+                    yield FakeStreamResponse(url, status_code=200, data=zip_bytes)
+
+                return _ctx()
+
+        @asynccontextmanager
+        async def fake_scope(**kwargs):
+            yield FakeClient()
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source_dir = root / "parse" / "job_gh_zip" / "source"
+            source_dir.mkdir(parents=True)
+
+            async def fake_fetch(_client, url, headers=None, max_bytes=1_500_000):
+                if url == "https://api.github.com/repos/Feq1007/Loop":
+                    return (
+                        200,
+                        json.dumps({"full_name": "Feq1007/Loop", "default_branch": "main", "description": "Loop repo"}),
+                        url,
+                        "application/json",
+                    )
+                if url == "https://api.github.com/repos/Feq1007/Loop/readme":
+                    return 200, "# Loop\n\nWorkbench.", url, "text/plain"
+                if url == "https://api.github.com/repos/Feq1007/Loop/contents":
+                    return 200, json.dumps([{"name": "src", "type": "dir", "size": 0}]), url, "application/json"
+                return 404, "", url, "text/plain"
+
+            with patch.object(runner, "VAULT_ROOT", root), patch.object(
+                runner, "_fetch_text_ssrf_safe", side_effect=fake_fetch
+            ), patch.object(runner, "http_client_scope", side_effect=fake_scope):
+                dl = await runner._try_download_github_repo(
+                    "https://github.com/Feq1007/Loop", source_dir, download_repo=True
+                )
+                self.assertIsNotNone(dl)
+                self.assertEqual(dl["repoArchiveFileCount"], 2)
+                self.assertEqual(dl["repoArchiveBytes"], len(zip_bytes))
+                self.assertTrue(dl["repoArchivePath"].endswith("Feq1007-Loop-main.zip"))
+                self.assertTrue((source_dir / "Feq1007-Loop-main.zip").exists())
+
+                parsed = runner._parse_github_repo(
+                    Path(dl["path"]),
+                    source_dir,
+                    {"type": "url", "url": "https://github.com/Feq1007/Loop"},
+                    {},
+                )
+                self.assertIn("### 已下载源码包文件清单", parsed["markdown"])
+                self.assertIn("`src/index.ts`", parsed["markdown"])
+                self.assertEqual(parsed["metadata"]["源码文件数"], 2)
+
+    async def test_github_archive_blocks_loopback_redirect_and_cleans_oversize_file(self):
+        from contextlib import asynccontextmanager
+
+        class FakeRedirectResp:
+            def __init__(self, url, status_code, headers=None, data=b""):
+                self.url = url
+                self.status_code = status_code
+                self.headers = headers or {}
+                self.is_redirect = status_code in (301, 302, 303, 307, 308)
+                self._data = data
+
+            async def aiter_bytes(self, chunk_size=65536):
+                yield self._data
+
+        class LoopbackClient:
+            def stream(self, method, url, headers=None):
+                @asynccontextmanager
+                async def _ctx():
+                    yield FakeRedirectResp(
+                        url, status_code=302, headers={"location": "http://127.0.0.1:3891/secret"}
+                    )
+
+                return _ctx()
+
+        class OversizeClient:
+            def stream(self, method, url, headers=None):
+                @asynccontextmanager
+                async def _ctx():
+                    yield FakeRedirectResp(url, status_code=200, data=b"x" * 64)
+
+                return _ctx()
+
+        @asynccontextmanager
+        async def loopback_scope(**kwargs):
+            yield LoopbackClient()
+
+        @asynccontextmanager
+        async def oversize_scope(**kwargs):
+            yield OversizeClient()
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source_dir = root / "parse" / "job_gh_sec" / "source"
+            source_dir.mkdir(parents=True)
+
+            with patch.object(runner, "VAULT_ROOT", root), patch.object(
+                runner, "http_client_scope", side_effect=loopback_scope
+            ):
+                with self.assertRaises(runner.ParseJobError) as ctx:
+                    await runner._download_github_archive("Feq1007", "Loop", "main", source_dir)
+                self.assertEqual(ctx.exception.code, "SSRF_BLOCKED")
+
+            with patch.object(runner, "VAULT_ROOT", root), patch.object(
+                runner, "http_client_scope", side_effect=oversize_scope
+            ), patch.object(runner, "MAX_GITHUB_ARCHIVE_BYTES", 32):
+                with self.assertRaises(runner.ParseJobError) as ctx:
+                    await runner._download_github_archive("Feq1007", "Loop", "main", source_dir)
+                self.assertEqual(ctx.exception.code, "FILE_TOO_LARGE")
+                self.assertFalse((source_dir / "Feq1007-Loop-main.zip").exists())
+
     def test_memory_context_keeps_parse_ready_system_message(self):
         from app.runtime.memory_context import compact_conversation_history
 

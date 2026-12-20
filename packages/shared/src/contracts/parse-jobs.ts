@@ -63,6 +63,11 @@ export const ParseJobSummarySchema = z
     workspacePath: z.string().nullable(),
     resultDocumentPath: z.string().nullable(),
     errorMessage: z.string().nullable(),
+    isGithubRepo: z.boolean().optional(),
+    downloadRepo: z.boolean().optional(),
+    repoArchivePath: z.string().nullable().optional(),
+    repoArchiveBytes: z.number().int().nullable().optional(),
+    repoArchiveFileCount: z.number().int().nullable().optional(),
     createdAt: z.string(),
     updatedAt: z.string(),
   })
@@ -85,12 +90,21 @@ export const CreateParseJobInputSchema = z
     source: ParseSourceSchema,
     instruction: z.string().optional(),
     requestedAction: z.array(z.string()).optional(),
+    downloadRepo: z.boolean().optional(),
     idempotencyKey: z.string().min(1).optional(),
   })
   .refine((value) => Boolean(value.sessionId || value.taskId), {
     message: 'sessionId or taskId is required',
     path: ['sessionId'],
   });
+
+export const RetryParseJobInputSchema = z
+  .object({
+    downloadRepo: z.boolean().optional(),
+    instruction: z.string().trim().max(500).optional(),
+  })
+  .strict();
+export type RetryParseJobInput = z.infer<typeof RetryParseJobInputSchema>;
 
 export const ParseJobCreateResponseSchema = ApiDataSchema(
   z

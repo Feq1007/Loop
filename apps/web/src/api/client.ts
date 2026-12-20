@@ -38,6 +38,7 @@ import {
   ProposalListResponseSchema,
   ProposalRejectResponseSchema,
   ProposeCandidateMemoryInputSchema,
+  RetryParseJobInputSchema,
   ProposeCandidateMemoryResponseSchema,
   PromoteSessionInputSchema,
   ReviewGenerateInputSchema,
@@ -89,6 +90,7 @@ import type {
   PromoteSessionInput,
   ProposalDecisionInput,
   ProposeCandidateMemoryInput,
+  RetryParseJobInput,
   SendMessageInput,
   TypedTaskClosureInput,
   UpdateGoalInput,
@@ -453,11 +455,13 @@ export const api = {
       ParseJobDetailResponseSchema.parse(raw)
     ),
 
-  retryParseJob: (id: string) =>
+  retryParseJob: (id: string, input?: RetryParseJobInput) =>
     requestData(
       `/api/v1/parse-jobs/${encodeURIComponent(id)}/retry`,
       (raw) => ParseJobCreateResponseSchema.parse(raw),
-      { method: 'POST' }
+      input
+        ? { method: 'POST', body: RetryParseJobInputSchema.parse(input) }
+        : { method: 'POST' }
     ),
 
   deleteParseJob: (id: string) =>

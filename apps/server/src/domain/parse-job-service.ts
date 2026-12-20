@@ -8,6 +8,7 @@ import { aiSessions, artifacts, assets, jobs, tasks } from '../db/schema.js';
 import { appendDomainEventTx, broadcastSse } from './events.js';
 import { getJob, listJobs, submitJob } from './job-service.js';
 import { config, isInsideDir } from '../config.js';
+import { inferUrlHint, isDownloadRepoRequest } from './chat-intent-classifier.js';
 import {
   ensureSessionSpace,
   getSessionSpaceRel,
@@ -53,6 +54,11 @@ export function extractUrls(content: string): string[] {
   return out;
 }
 
+export function isGithubRepoUrl(rawUrl: unknown): boolean {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  return inferUrlHint(rawUrl.trim()).kind === 'github_repo';
+}
+
 export function extractRequestedActions(content: string): string[] {
   const text = String(content || '');
   const actions = ['download', 'analyze'];
@@ -63,6 +69,9 @@ export function extractRequestedActions(content: string): string[] {
   if (/转写|转录|语音识别|\basr\b/i.test(text) && !actions.includes('transcribe')) actions.push('transcribe');
   if (/拉片|拆解/.test(text) && !actions.includes('breakdown')) actions.push('breakdown');
   if (/ocr|识图|提取文字|文字提取/i.test(text) && !actions.includes('ocr')) actions.push('ocr');
+  if (isDownloadRepoRequest(text) && !actions.includes('download_repo')) {
+    actions.push('download_repo');
+  }
   return actions;
 }
 
@@ -229,12 +238,21 @@ export function createParseJobForSource(input: {
   source: ParseSource;
   instruction: string;
   requestedAction: string[];
+  downloadRepo?: boolean;
   userMessageId?: string;
   idempotencyKey?: string;
 }) {
   const source = normalizeSource(input.source);
   const fp = sourceFingerprint(source);
-  const actionKey = input.requestedAction.join(',');
+  const actions = [...input.requestedAction];
+  const wantsRepo =
+    input.downloadRepo !== undefined ? Boolean(input.downloadRepo) : actions.includes('download_repo');
+  if (wantsRepo && !actions.includes('download_repo')) actions.push('download_repo');
+  if (!wantsRepo) {
+    const idx = actions.indexOf('download_repo');
+    if (idx >= 0) actions.splice(idx, 1);
+  }
+  const actionKey = actions.join(',');
   const existing = listParseJobs({
     sessionId: input.sessionId,
     taskId: input.taskId || undefined,
@@ -254,7 +272,8 @@ export function createParseJobForSource(input: {
       source,
       sourceFingerprint: fp,
       instruction: input.instruction,
-      requestedAction: input.requestedAction,
+      requestedAction: actions,
+      downloadRepo: wantsRepo,
       sessionId: input.sessionId || null,
       userMessageId: input.userMessageId || null,
       workspaceKind: input.workspaceKind,
@@ -273,6 +292,7 @@ export function createParseJobsFromRequest(input: {
   source: ParseSource;
   instruction?: string;
   requestedAction?: string[];
+  downloadRepo?: boolean;
   idempotencyKey?: string;
 }) {
   if (!input.sessionId && !input.taskId) {
@@ -338,6 +358,7 @@ export function createParseJobsFromRequest(input: {
     source: normalized,
     instruction,
     requestedAction: actions,
+    downloadRepo: input.downloadRepo,
     idempotencyKey: input.idempotencyKey,
   });
   return { ...out, workspace };
@@ -346,7 +367,18 @@ export function createParseJobsFromRequest(input: {
 export function parseJobSummary(job: typeof jobs.$inferSelect) {
   const p = (job.paramsJson || {}) as Record<string, unknown>;
   const r = (job.resultJson || {}) as Record<string, unknown>;
+  const dl = (r.download || {}) as Record<string, unknown>;
   const source = (p.source || {}) as Record<string, unknown>;
+  const sourceUrl = source.type === 'url' ? String(source.url || '') : '';
+  const actions = Array.isArray(p.requestedAction) ? (p.requestedAction as string[]) : [];
+  const archivePath =
+    typeof r.repoArchivePath === 'string' && r.repoArchivePath
+      ? r.repoArchivePath
+      : typeof dl.repoArchivePath === 'string' && dl.repoArchivePath
+        ? dl.repoArchivePath
+        : null;
+  const rawArchiveBytes = r.repoArchiveBytes ?? dl.repoArchiveBytes;
+  const rawArchiveFileCount = r.repoArchiveFileCount ?? dl.repoArchiveFileCount;
   return {
     id: job.id,
     status: job.status,
@@ -360,6 +392,11 @@ export function parseJobSummary(job: typeof jobs.$inferSelect) {
     workspacePath: p.workspacePath || r.workspacePath || null,
     resultDocumentPath: r.parsedDocumentPath || null,
     errorMessage: job.errorMessage,
+    isGithubRepo: source.type === 'url' ? isGithubRepoUrl(sourceUrl) : false,
+    downloadRepo: Boolean(p.downloadRepo) || actions.includes('download_repo'),
+    repoArchivePath: archivePath,
+    repoArchiveBytes: typeof rawArchiveBytes === 'number' && Number.isFinite(rawArchiveBytes) ? Math.trunc(rawArchiveBytes) : null,
+    repoArchiveFileCount: typeof rawArchiveFileCount === 'number' && Number.isFinite(rawArchiveFileCount) ? Math.trunc(rawArchiveFileCount) : null,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   };
@@ -376,7 +413,11 @@ function countFilesRecursive(dir: string): number {
   return count;
 }
 
-export function retryParseJob(jobId: string, extraInstruction?: string) {
+export function retryParseJob(
+  jobId: string,
+  extraInstruction?: string,
+  options?: { downloadRepo?: boolean }
+) {
   const existing = getParseJob(jobId);
   if (!existing) {
     throw new WorkPlatformError(ERROR_CODES.NOT_FOUND, 'PARSE_JOB_NOT_FOUND', 404);
@@ -437,6 +478,10 @@ export function retryParseJob(jobId: string, extraInstruction?: string) {
     Array.isArray(params.requestedAction) && params.requestedAction.length > 0
       ? (params.requestedAction as string[]).filter((item) => typeof item === 'string' && item.trim())
       : ['download', 'analyze'];
+  const existingDownloadRepo =
+    Boolean(params.downloadRepo) || requestedAction.includes('download_repo');
+  const nextDownloadRepo =
+    options?.downloadRepo !== undefined ? Boolean(options.downloadRepo) : existingDownloadRepo;
 
   const out = createParseJobForSource({
     sessionId: existing.sessionId || undefined,
@@ -446,6 +491,7 @@ export function retryParseJob(jobId: string, extraInstruction?: string) {
     source: rawSource,
     instruction,
     requestedAction,
+    downloadRepo: nextDownloadRepo,
   });
 
   const workspace = {

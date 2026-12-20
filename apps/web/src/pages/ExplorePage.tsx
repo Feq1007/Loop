@@ -119,21 +119,42 @@ function cleanDisplaySource(raw: string): string {
   return normalized.split('/').pop() ?? trimmed;
 }
 
+function formatBytesShort(bytes: number | null | undefined): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function isGithubRepoJob(job: ParseJobSummary): boolean {
+  if (job.isGithubRepo) return true;
+  if (job.sourceType !== 'url' || !job.sourceLabel) return false;
+  return /^https?:\/\/(www\.)?github\.com\/[^/]+\/[^/]+\/?$/i.test(job.sourceLabel.trim());
+}
+
 function JobRow({
   job,
   onRetry,
+  onDownloadRepo,
   onDelete,
   retrying,
+  downloadingRepo,
   deleting,
 }: {
   job: ParseJobSummary;
   onRetry: (job: ParseJobSummary) => void;
+  onDownloadRepo: (job: ParseJobSummary) => void;
   onDelete: (job: ParseJobSummary) => void;
   retrying: boolean;
+  downloadingRepo: boolean;
   deleting: boolean;
 }) {
   const tone = jobStatusTone(job.status);
   const label = cleanDisplaySource(job.sourceLabel ?? job.sourceType ?? job.jobType);
+  const isGithub = isGithubRepoJob(job);
+  const hasArchive = Boolean(job.repoArchivePath);
+  const busy = retrying || downloadingRepo || deleting;
+  const archiveSize = formatBytesShort(job.repoArchiveBytes);
   return (
     <div className="explore-job">
       <div className="explore-job__head">
@@ -142,12 +163,28 @@ function JobRow({
         <span className={`pill ${tone}`}>{job.status}</span>
         <span className="muted">{job.progress}%</span>
         <span className="explore-job__actions">
+          {isGithub ? (
+            <button
+              type="button"
+              className="btn-icon sm explore-job__btn is-accent"
+              aria-label={hasArchive ? '重新下载代码仓源码包' : '下载代码仓源码包到临时空间'}
+              data-tip={hasArchive ? '重下源码包' : '下载源码包'}
+              disabled={busy}
+              onClick={() => onDownloadRepo(job)}
+            >
+              {downloadingRepo ? (
+                <Loader2 size={12} aria-hidden="true" className="spin" />
+              ) : (
+                <Download size={12} aria-hidden="true" />
+              )}
+            </button>
+          ) : null}
           <button
             type="button"
             className="btn-icon sm explore-job__btn"
             aria-label="重新解析"
             data-tip="重新解析"
-            disabled={retrying || deleting}
+            disabled={busy}
             onClick={() => onRetry(job)}
           >
             <RefreshCw size={12} aria-hidden="true" className={retrying ? 'spin' : undefined} />
@@ -157,7 +194,7 @@ function JobRow({
             className="btn-icon sm explore-job__btn is-danger"
             aria-label="删除解析任务及文件"
             data-tip="删除解析任务及文件"
-            disabled={retrying || deleting}
+            disabled={busy}
             onClick={() => onDelete(job)}
           >
             <Trash2 size={12} aria-hidden="true" />
@@ -167,7 +204,18 @@ function JobRow({
       <div className="explore-progress" aria-hidden="true">
         <i style={{ width: `${Math.min(100, Math.max(0, job.progress))}%` }} />
       </div>
-      {job.resultDocumentPath ? (
+      {hasArchive ? (
+        <div className="explore-job__archive">
+          <span className="pill ok">已下载源码</span>
+          <small className="muted">
+            {job.repoArchiveFileCount != null ? `${job.repoArchiveFileCount} 个文件` : 'ZIP 源码包'}
+            {archiveSize ? ` · ${archiveSize}` : ''}
+            {' · 立项/关联目标后自动归入目标资料'}
+          </small>
+        </div>
+      ) : job.downloadRepo && (job.status === 'queued' || job.status === 'running') ? (
+        <small className="muted">正在下载代码仓源码包到会话临时空间…</small>
+      ) : job.resultDocumentPath ? (
         <small className="muted">解析结果已就绪</small>
       ) : null}
       {job.errorMessage ? <small className="bubble-meta">{job.errorMessage}</small> : null}
@@ -253,8 +301,10 @@ function CanvasIntent({
   files,
   filesPending,
   onRetryJob,
+  onDownloadRepo,
   onDeleteJob,
   retryingJobId,
+  downloadingRepoJobId,
   deletingJobId,
 }: {
   detail: SessionDetail;
@@ -262,8 +312,10 @@ function CanvasIntent({
   files: string[];
   filesPending: boolean;
   onRetryJob: (job: ParseJobSummary) => void;
+  onDownloadRepo: (job: ParseJobSummary) => void;
   onDeleteJob: (job: ParseJobSummary) => void;
   retryingJobId: string | null;
+  downloadingRepoJobId: string | null;
   deletingJobId: string | null;
 }) {
   const jobs = detail.parseJobs;
@@ -300,8 +352,10 @@ function CanvasIntent({
                 key={job.id}
                 job={job}
                 onRetry={onRetryJob}
+                onDownloadRepo={onDownloadRepo}
                 onDelete={onDeleteJob}
                 retrying={retryingJobId === job.id}
+                downloadingRepo={downloadingRepoJobId === job.id}
                 deleting={deletingJobId === job.id}
               />
             ))}
@@ -425,6 +479,7 @@ function CanvasArchive({
   const [note, setNote] = useState('');
   const [promoteCategory, setPromoteCategory] = useState('01_idea记录');
   const [mountGoalId, setMountGoalId] = useState('');
+  const [targetGoalChoice, setTargetGoalChoice] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sessionTaskId = detail.session.taskId;
@@ -436,6 +491,7 @@ function CanvasArchive({
     setError(null);
     setPromoteCategory('01_idea记录');
     setMountGoalId('');
+    setTargetGoalChoice('');
   }, [sessionId]);
 
   const confirmIdea = async () => {
@@ -446,6 +502,11 @@ function CanvasArchive({
       await api.confirmSessionIdea(sessionId, {
         title: title.trim() || firstUserMessage.slice(0, 80) || undefined,
         goalNote: note.trim() || firstUserMessage || undefined,
+        goalId:
+          targetGoalChoice && targetGoalChoice !== '__new__'
+            ? targetGoalChoice
+            : undefined,
+        createGoal: targetGoalChoice === '__new__' ? true : undefined,
       });
       await onDone();
     } catch (cause) {
@@ -606,6 +667,21 @@ function CanvasArchive({
                 disabled={busy}
               />
             </label>
+            <div className="loop-field">
+              <small className="muted">同时归入目标（可选）</small>
+              <SelectMenu
+                variant="field"
+                ariaLabel="同时归入目标"
+                value={targetGoalChoice}
+                onChange={setTargetGoalChoice}
+                disabled={busy}
+                options={[
+                  { value: '', label: '仅生成 Idea 任务' },
+                  { value: '__new__', label: '新建同名目标并归入资料' },
+                  ...goals.map((goal) => ({ value: goal.id, label: `归入：${goal.title}` })),
+                ]}
+              />
+            </div>
             <div className="explore-archive-actions">
               <button
                 type="button"
@@ -613,9 +689,12 @@ function CanvasArchive({
                 onClick={() => void confirmIdea()}
                 disabled={busy}
               >
-                <Check size={13} aria-hidden="true" /> 确认立项
+                <Check size={13} aria-hidden="true" />{' '}
+                {targetGoalChoice ? '确认立项并归入目标' : '确认立项'}
               </button>
-              <small className="muted">确认后会创建一个真实的 Idea 任务并迁移会话资料。</small>
+              <small className="muted">
+                确认后会迁移会话临时空间中的全部资料（含已下载的源码压缩包）到对应任务/目标资料中。
+              </small>
             </div>
           </div>
         </>
@@ -677,6 +756,7 @@ export function ExplorePage() {
   const [deleteTarget, setDeleteTarget] = useState<HistoryItem | null>(null);
   const [deleteJobTarget, setDeleteJobTarget] = useState<ParseJobSummary | null>(null);
   const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
+  const [downloadingRepoJobId, setDownloadingRepoJobId] = useState<string | null>(null);
   const [jobDeleting, setJobDeleting] = useState(false);
   const [topicBusy, setTopicBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -1115,6 +1195,27 @@ export function ExplorePage() {
     }
   };
 
+  const handleDownloadRepo = async (job: ParseJobSummary) => {
+    if (downloadingRepoJobId) return;
+    setDownloadingRepoJobId(job.id);
+    setActionError(null);
+    try {
+      await api.retryParseJob(job.id, { downloadRepo: true });
+      await invalidateParseQueries(sessionId);
+      pushToast({
+        title: '已开始下载代码仓源码包',
+        body: '将保存至临时会话空间，立项或关联目标后自动归入目标资料。',
+        tone: 'ok',
+      });
+    } catch (error) {
+      const msg = errorMessage(error);
+      setActionError(`下载源码包失败：${msg}`);
+      pushToast({ title: '下载源码包失败', body: msg, tone: 'err' });
+    } finally {
+      setDownloadingRepoJobId(null);
+    }
+  };
+
   const confirmDeleteJob = async () => {
     if (!deleteJobTarget || jobDeleting) return;
     const target = deleteJobTarget;
@@ -1347,7 +1448,10 @@ export function ExplorePage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['session', sessionId] }),
       queryClient.invalidateQueries({ queryKey: ['session-history'] }),
+      queryClient.invalidateQueries({ queryKey: ['session-space', sessionId] }),
       queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+      queryClient.invalidateQueries({ queryKey: ['goals'] }),
+      queryClient.invalidateQueries({ queryKey: ['goal'] }),
     ]);
   };
 
@@ -1372,8 +1476,10 @@ export function ExplorePage() {
         files={spaceQuery.data?.files ?? []}
         filesPending={spaceQuery.isPending && spaceQuery.fetchStatus !== 'idle'}
         onRetryJob={(job) => void handleRetryJob(job)}
+        onDownloadRepo={(job) => void handleDownloadRepo(job)}
         onDeleteJob={(job) => setDeleteJobTarget(job)}
         retryingJobId={retryingJobId}
+        downloadingRepoJobId={downloadingRepoJobId}
         deletingJobId={jobDeleting && deleteJobTarget ? deleteJobTarget.id : null}
       />
     );

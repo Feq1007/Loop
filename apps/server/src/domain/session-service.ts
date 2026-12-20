@@ -4,9 +4,10 @@ import { ulid } from 'ulid';
 import { asc, desc, eq } from 'drizzle-orm';
 import { ERROR_CODES, WorkPlatformError, type UpdateSessionInput } from '@workplatform/shared';
 import { db } from '../db/index.js';
-import { aiMessages, aiSessions, artifacts, jobs, tasks } from '../db/schema.js';
+import { aiMessages, aiSessions, artifacts, goals, jobs, tasks } from '../db/schema.js';
 import { nowIso } from '../config.js';
 import { appendDomainEventTx, broadcastSse } from './events.js';
+import { createGoal, linkTaskToGoal } from './goal-service.js';
 import { createIdeaTask, promoteIdeaTask, registerArtifact } from './task-service.js';
 import {
   getActiveRunForSession,
@@ -21,6 +22,7 @@ import {
   extractUrls,
   getParseJob,
   getSessionWorkspace,
+  isGithubRepoUrl,
   listParseJobs,
   parseJobSummary,
   retryParseJob,
@@ -169,6 +171,7 @@ function guessMimeType(fileName: string): string {
     '.csv': 'text/csv',
     '.html': 'text/html',
     '.htm': 'text/html',
+    '.zip': 'application/zip',
   };
   return map[ext] || 'application/octet-stream';
 }
@@ -189,6 +192,7 @@ function artifactTypeForSource(filePath: string): string {
   if (['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v', '.flv'].includes(ext)) return 'video';
   if (['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'].includes(ext)) return 'image';
   if (['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg'].includes(ext)) return 'audio';
+  if (ext === '.zip') return 'repo_archive';
   return 'download';
 }
 
@@ -243,7 +247,15 @@ function registerMaterializedArtifacts(
       const jobDir = path.join(parseRoot, jobId);
       const sourceDir = path.join(jobDir, 'source');
       for (const file of walkFiles(sourceDir)) {
-        add(file, artifactTypeForSource(file), `原始内容 · ${path.basename(file)}`, { parseJobId: jobId });
+        const artifactType = artifactTypeForSource(file);
+        const title =
+          artifactType === 'repo_archive'
+            ? `代码仓源码包 · ${path.basename(file)}`
+            : `原始内容 · ${path.basename(file)}`;
+        add(file, artifactType, title, {
+          parseJobId: jobId,
+          ...(artifactType === 'repo_archive' ? { archive: true } : {}),
+        });
       }
       add(path.join(jobDir, 'result.md'), 'parse_result', `解析结果 · ${jobId}`, { parseJobId: jobId });
       add(path.join(jobDir, 'result.json'), 'parse_json', `结构化解析结果 · ${jobId}`, { parseJobId: jobId });
@@ -572,12 +584,18 @@ export function confirmIdeaFromSession(input: {
   title?: string;
   goalNote?: string;
   categoryDir?: string;
+  goalId?: string;
+  createGoal?: boolean;
   idempotencyKey?: string;
 }) {
   const detail = getSessionDetail(input.sessionId);
   if (!detail) throw new Error(`SESSION_NOT_FOUND: ${input.sessionId}`);
   if (input.categoryDir && input.categoryDir !== '01_idea记录') {
     throw new Error('IDEA_CONFIRM_FAILED: categoryDir must be 01_idea记录');
+  }
+  if (input.goalId) {
+    const targetGoal = db.select().from(goals).where(eq(goals.id, input.goalId)).get();
+    if (!targetGoal) throw new Error(`GOAL_NOT_FOUND: ${input.goalId}`);
   }
   if (detail.session.taskId) {
     const existingTask = db.select().from(tasks).where(eq(tasks.id, detail.session.taskId)).get();
@@ -587,6 +605,7 @@ export function confirmIdeaFromSession(input: {
       parseJobs: detail.parseJobs,
       movedFiles: [],
       alreadyMaterialized: true,
+      goalId: null,
       warnings: [] as string[],
     };
   }
@@ -706,13 +725,26 @@ export function confirmIdeaFromSession(input: {
   }
   cleanupSessionSpace(input.sessionId);
 
+  let linkedGoalId: string | null = null;
+  if (input.goalId) {
+    linkTaskToGoal({ goalId: input.goalId, taskId: task.id, isPrimary: true });
+    linkedGoalId = input.goalId;
+  } else if (input.createGoal) {
+    const createdGoal = createGoal({ title: task.title, description: goalNote });
+    linkTaskToGoal({ goalId: createdGoal.goal.id, taskId: task.id, isPrimary: true });
+    linkedGoalId = createdGoal.goal.id;
+  }
+
   appendSessionMessage({
     sessionId: input.sessionId,
     role: 'system',
-    content: `已生成 Idea **${task.displayCode}《${task.title}》**，临时会话内容已迁入 Idea 任务空间并登记产物。`,
+    content: linkedGoalId
+      ? `已生成 Idea **${task.displayCode}《${task.title}》** 并关联至目标，临时会话资料（含已下载源码包）已迁入目标资料。`
+      : `已生成 Idea **${task.displayCode}《${task.title}》**，临时会话内容已迁入 Idea 任务空间并登记产物。`,
     meta: {
       channel: 'idea_confirmed',
       ideaTaskId: task.id,
+      goalId: linkedGoalId,
       parseJobIds: allParseJobs.map((j) => j.id),
       artifactsRegistered: artifactResult.registered,
       warnings: artifactResult.warnings,
@@ -721,6 +753,7 @@ export function confirmIdeaFromSession(input: {
   broadcastSse('session.idea_confirmed', {
     sessionId: input.sessionId,
     ideaTaskId: task.id,
+    goalId: linkedGoalId,
     displayCode: task.displayCode,
   });
 
@@ -730,6 +763,7 @@ export function confirmIdeaFromSession(input: {
     parseJobs: updatedDetail?.parseJobs || [],
     movedFiles: moved.map((m) => toVaultRel(m.to)),
     alreadyMaterialized: false,
+    goalId: linkedGoalId,
     warnings: artifactResult.warnings,
   };
 }
@@ -756,10 +790,16 @@ export async function handleUserChatTurn(input: {
   });
   const requestedAction = sources.length > 0 ? extractRequestedActions(input.content) : [];
   const existingParseJobs = listParseJobs({ sessionId: input.sessionId, limit: 100 });
+  const hasGithubParseJob = existingParseJobs.some((j) => {
+    const p = (j.paramsJson || {}) as Record<string, unknown>;
+    const src = (p.source || {}) as Record<string, unknown>;
+    return src.type === 'url' && isGithubRepoUrl(src.url);
+  });
   const intent = classifyChatTurnIntent({
     content: input.content,
     sources,
     existingParseJobsCount: existingParseJobs.length,
+    hasGithubParseJob,
     forceDeep: input.forceDeep,
     agentId: input.agentId,
     teamId: input.teamId,
@@ -811,6 +851,7 @@ export async function handleUserChatTurn(input: {
       sessionId: input.sessionId,
       taskId: detail.session.taskId || undefined,
     });
+    const wantsRepoArchive = requestedAction.includes('download_repo');
     const created = sources.map((source) =>
       createParseJobForSource({
         sessionId: input.sessionId,
@@ -820,6 +861,7 @@ export async function handleUserChatTurn(input: {
         source,
         instruction: input.content,
         requestedAction,
+        downloadRepo: wantsRepoArchive,
         userMessageId: userMsg.id,
       })
     );
@@ -845,7 +887,7 @@ export async function handleUserChatTurn(input: {
       appendSessionMessage({
         sessionId: input.sessionId,
         role: 'system',
-        content: `已识别来源${hintSummary ? `：${hintSummary}` : ''}，正在后台抓取并解析内容，同时先为你展开首轮初步探讨；解析完成后会自动汇总结果并补充核实。`,
+        content: `已识别来源${hintSummary ? `：${hintSummary}` : ''}${wantsRepoArchive ? '（含代码仓源码包下载）' : ''}，正在后台抓取并解析内容，同时先为你展开首轮初步探讨；解析完成后会自动汇总结果并补充核实。`,
         meta: {
           channel: 'parse_task',
           parseEvent: 'started',
@@ -900,7 +942,7 @@ export async function handleUserChatTurn(input: {
     const assistantMsg = appendSessionMessage({
       sessionId: input.sessionId,
       role: 'assistant',
-      content: `已识别为内容解析请求，正在后台处理 ${jobsCreated.length} 项来源：\n${cleanLines}\n\n解析完成后会自动在对话中汇总并补充分析，你现在可以继续提问。`,
+      content: `已识别为内容解析请求${wantsRepoArchive ? '（含代码仓源码包下载）' : ''}，正在后台处理 ${jobsCreated.length} 项来源：\n${cleanLines}\n\n解析完成后会自动在对话中汇总并补充分析，你现在可以继续提问。`,
       meta: {
         channel: 'parse_task',
         parseEvent: 'started',
@@ -955,6 +997,66 @@ export async function handleUserChatTurn(input: {
         taskId: detail.session.taskId,
         sessionSpacePath: detail.sessionSpacePath,
         parseJobs: existingParseJobs.slice(0, 8).map(parseJobSummary),
+        userMessage: userMsg,
+        assistantMessage: assistantMsg,
+      };
+    }
+
+    if (intent.intent === 'parse_download_repo') {
+      const target =
+        existingParseJobs.find((j) => {
+          const p = (j.paramsJson || {}) as Record<string, unknown>;
+          const src = (p.source || {}) as Record<string, unknown>;
+          return src.type === 'url' && isGithubRepoUrl(src.url);
+        }) || existingParseJobs[0];
+      const retried = retryParseJob(target.id, input.content, { downloadRepo: true });
+      const cleanSource = friendlySourceLabel(String(retried.summary.sourceLabel || ''));
+
+      appendSessionMessage({
+        sessionId: input.sessionId,
+        role: 'system',
+        content: `已开始下载代码仓源码包${cleanSource ? `：${cleanSource}` : ''}，将保存在临时会话空间并在立项/关联目标时自动归入目标资料。`,
+        meta: {
+          channel: 'parse_task',
+          parseEvent: 'started',
+          intent,
+          jobIds: [retried.job.id],
+          parseJobs: [retried.summary],
+          workspaceKind: retried.workspace.workspaceKind,
+          workspacePath: retried.workspace.workspacePath,
+          temporary: retried.workspace.workspaceKind === 'session_temp',
+          sourceLabel: cleanSource || null,
+        },
+      });
+
+      const assistantMsg = appendSessionMessage({
+        sessionId: input.sessionId,
+        role: 'assistant',
+        content: `好的，已在后台开始下载${cleanSource ? ` **${cleanSource}** ` : ''}的源码压缩包（ZIP），先保存到当前临时会话空间。\n\n生成目标或关联目标时，该源码包会自动归入对应目标的资料中。`,
+        meta: {
+          channel: 'parse_task',
+          parseEvent: 'started',
+          intent,
+          jobIds: [retried.job.id],
+          parseJobs: [retried.summary],
+          workspaceKind: retried.workspace.workspaceKind,
+          workspacePath: retried.workspace.workspacePath,
+          temporary: retried.workspace.workspaceKind === 'session_temp',
+          sourceLabel: cleanSource || null,
+        },
+      });
+
+      return {
+        mode: 'parse_task' as const,
+        intent,
+        sessionId: input.sessionId,
+        taskId: retried.workspace.taskId,
+        sessionSpacePath:
+          retried.workspace.workspaceKind === 'session_temp'
+            ? retried.workspace.workspacePath
+            : null,
+        parseJobs: [retried.summary],
+        reused: [retried.reused],
         userMessage: userMsg,
         assistantMessage: assistantMsg,
       };

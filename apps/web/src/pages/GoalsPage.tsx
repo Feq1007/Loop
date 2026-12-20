@@ -5,6 +5,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  FileArchive,
   Flag,
   Link2,
   Pencil,
@@ -717,6 +718,60 @@ export function GoalsPage() {
             onLinkTask={linkTask}
             allTasks={tasksQuery.data ?? []}
           />
+
+          <section className="goal-materials" aria-label="目标资料">
+            <div className="goal-materials__head">
+              <div>
+                <h3>目标资料</h3>
+                <small>
+                  汇总关联任务及来源会话的附件、解析报告与代码仓源码包（共 {detail.materials.length} 项）
+                </small>
+              </div>
+              <FileArchive size={16} aria-hidden="true" />
+            </div>
+            {detail.materials.length === 0 ? (
+              <p className="goal-materials__empty">
+                暂无资料。在「探索与设计」中下载 GitHub 源码包或解析链接后，立项并归入此目标即可自动汇聚到这里。
+              </p>
+            ) : (
+              <ul className="goal-materials__list">
+                {detail.materials.map((item) => {
+                  const typeLabel =
+                    item.artifactType === 'repo_archive'
+                      ? '代码仓源码包'
+                      : item.artifactType === 'parse_result'
+                        ? '解析结果'
+                        : item.artifactType === 'parse_json'
+                          ? '结构化数据'
+                          : item.artifactType === 'analysis'
+                            ? '分析报告'
+                            : item.artifactType === 'attachment'
+                              ? '附件'
+                              : item.artifactType === 'transcript'
+                                ? '转写文本'
+                                : '资料';
+                  const pillTone =
+                    item.artifactType === 'repo_archive'
+                      ? 'ok'
+                      : item.artifactType === 'parse_result' || item.artifactType === 'analysis'
+                        ? 'warn'
+                        : '';
+                  return (
+                    <li key={item.id} className="goal-materials__item">
+                      <div className="goal-materials__title">
+                        <span className={`pill ${pillTone}`}>{typeLabel}</span>
+                        <b>{item.title}</b>
+                        {item.taskDisplayCode ? (
+                          <small className="goal-materials__code">{item.taskDisplayCode}</small>
+                        ) : null}
+                      </div>
+                      <small className="goal-materials__path">{item.vaultPath}</small>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </>
       )}
 
