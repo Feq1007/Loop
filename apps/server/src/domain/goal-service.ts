@@ -2,6 +2,7 @@ import { ulid } from 'ulid';
 import { asc, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
+  aiSessions,
   artifacts,
   goals,
   goalTasks,
@@ -156,7 +157,21 @@ export function getGoalDetail(goalId: string) {
           })
       : [];
 
-  return { goal: publicGoal(goal), stages, tasks: linkedTasks, materials };
+  let sourceSessionId: string | null =
+    typeof goal.metaJson?.sourceSessionId === 'string' && goal.metaJson.sourceSessionId.trim()
+      ? goal.metaJson.sourceSessionId.trim()
+      : null;
+  if (!sourceSessionId && materialTaskIdList.length > 0) {
+    const linkedSession = db
+      .select({ id: aiSessions.id })
+      .from(aiSessions)
+      .where(inArray(aiSessions.taskId, materialTaskIdList))
+      .orderBy(desc(aiSessions.updatedAt))
+      .get();
+    sourceSessionId = linkedSession?.id ?? null;
+  }
+
+  return { goal: publicGoal(goal), stages, tasks: linkedTasks, materials, sourceSessionId };
 }
 
 export function createGoal(input: {
@@ -240,6 +255,18 @@ export function updateGoal(input: {
   priority?: number;
   startDate?: string | null;
   targetDate?: string | null;
+  stages?: Array<{
+    id?: string;
+    title: string;
+    outcome: string;
+    targetDate?: string;
+    milestones?: Array<{
+      id?: string;
+      title: string;
+      targetDate?: string;
+      status?: string;
+    }>;
+  }>;
   expectedVersion?: number;
 }) {
   const goal = db.select().from(goals).where(eq(goals.id, input.goalId)).get();
@@ -254,6 +281,41 @@ export function updateGoal(input: {
 
   const ts = nowIso();
   const nextVersion = goal.version + 1;
+  const existingStages = stagesFromGoal(goal);
+  const existingStageMap = new Map(existingStages.map((st) => [st.id, st]));
+  const nextMetaJson =
+    input.stages !== undefined
+      ? {
+          ...(goal.metaJson || {}),
+          stages: input.stages.map((st, idx) => {
+            const stageId = st.id?.trim() || `stg_${ulid()}`;
+            const prevStage = existingStageMap.get(stageId);
+            const prevMsMap = new Map((prevStage?.milestones || []).map((m) => [m.id, m]));
+            return {
+              id: stageId,
+              goalId: goal.id,
+              title: st.title,
+              outcome: st.outcome,
+              sortOrder: idx + 1,
+              targetDate: st.targetDate || null,
+              createdAt: prevStage?.createdAt || ts,
+              milestones: (st.milestones || []).map((ms) => {
+                const msId = ms.id?.trim() || `mst_${ulid()}`;
+                const prevMs = prevMsMap.get(msId);
+                return {
+                  id: msId,
+                  stageId,
+                  title: ms.title,
+                  status: ms.status || prevMs?.status || 'pending',
+                  targetDate: ms.targetDate ?? prevMs?.targetDate ?? null,
+                  achievedAt: prevMs?.achievedAt ?? null,
+                };
+              }),
+            };
+          }),
+        }
+      : goal.metaJson;
+
   const updated = db.transaction((tx) => {
     tx.update(goals)
       .set({
@@ -262,6 +324,7 @@ export function updateGoal(input: {
         priority: input.priority ?? goal.priority,
         startDate: input.startDate !== undefined ? input.startDate : goal.startDate,
         targetDate: input.targetDate !== undefined ? input.targetDate : goal.targetDate,
+        metaJson: nextMetaJson,
         version: nextVersion,
         updatedAt: ts,
       })

@@ -85,6 +85,7 @@ export const GoalDetailSchema = z
     stages: z.array(GoalStageWithMilestonesSchema),
     tasks: z.array(GoalLinkedTaskSchema),
     materials: z.array(GoalMaterialSchema),
+    sourceSessionId: z.string().nullable().optional(),
   })
   .strict();
 
@@ -98,14 +99,17 @@ export const GoalDetailResponseSchema = ApiDataSchema(GoalDetailSchema);
 export const GoalListResponseSchema = ApiDataSchema(z.array(GoalListItemSchema));
 
 const GoalStageInputSchema = z.object({
+  id: z.string().min(1).optional(),
   title: z.string().trim().min(1),
   outcome: z.string().trim().min(1),
   targetDate: z.string().optional(),
   milestones: z
     .array(
       z.object({
+        id: z.string().min(1).optional(),
         title: z.string().trim().min(1),
         targetDate: z.string().optional(),
+        status: z.string().optional(),
       })
     )
     .optional(),
@@ -143,6 +147,7 @@ export const UpdateGoalInputSchema = z.object({
   priority: z.number().int().min(1).max(5).optional(),
   startDate: z.string().nullable().optional(),
   targetDate: z.string().nullable().optional(),
+  stages: z.array(GoalStageInputSchema).optional(),
   expectedVersion: z.number().int().min(1).optional(),
 });
 

@@ -1,21 +1,34 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowLeft,
+  CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
+  Compass,
   FileArchive,
+  FileText,
   Flag,
   Link2,
+  Paperclip,
   Pencil,
   Plus,
-  RefreshCw,
   Search,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
+import type { ClosureType } from '@workplatform/shared';
 import { api } from '../api/client';
-import { Dialog, SegmentedControl, SelectMenu, TimeField } from '../design-system';
+import {
+  ClosureProofDialog,
+  Dialog,
+  SegmentedControl,
+  SelectMenu,
+  TimeField,
+  type ClosureProofDraft,
+} from '../design-system';
 import { errorMessage, formatDateLabel } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
 
@@ -24,6 +37,39 @@ type GoalDetail = Awaited<ReturnType<typeof api.getGoal>>;
 type LinkedTask = GoalDetail['tasks'][number];
 
 export type GoalFilter = 'all' | 'risk' | 'studio';
+
+interface StageDraft {
+  id?: string;
+  title: string;
+  outcome: string;
+  targetDate: string;
+  milestonesText: string;
+  rawMilestones?: Array<{ id?: string; title: string; targetDate?: string; status?: string }>;
+}
+
+const GOAL_HUES = ['var(--c-plan)', 'var(--c-execute)', 'var(--c-research)', 'var(--c-schedule)'];
+
+const CLOSURE_LABELS: Record<ClosureType, string> = {
+  check: '勾选确认',
+  file: '文件产物',
+  link: '链接证据',
+  note: '文字说明',
+};
+
+function closureClass(task: LinkedTask): string {
+  if (task.status === 'done') return 'is-proved';
+  if (task.closureType === 'file') return 'is-file';
+  if (task.closureType === 'link') return 'is-link';
+  if (task.closureType === 'note') return 'is-note';
+  return '';
+}
+
+function ClosureIcon({ type }: { type: string }) {
+  if (type === 'file') return <Paperclip size={11} aria-hidden="true" />;
+  if (type === 'link') return <Link2 size={11} aria-hidden="true" />;
+  if (type === 'note') return <FileText size={11} aria-hidden="true" />;
+  return <Check size={11} aria-hidden="true" />;
+}
 
 export function filterGoals(goals: GoalItem[], filter: GoalFilter, search: string): GoalItem[] {
   const query = search.trim().toLowerCase();
@@ -45,32 +91,126 @@ export function filterGoals(goals: GoalItem[], filter: GoalFilter, search: strin
 }
 
 export function isOverdueTask(task: LinkedTask): boolean {
-  return task.status !== 'done' && task.status !== 'canceled' && Boolean(task.dueAt) && new Date(task.dueAt as string).getTime() < Date.now();
+  return (
+    task.status !== 'done' &&
+    task.status !== 'canceled' &&
+    Boolean(task.dueAt) &&
+    new Date(task.dueAt as string).getTime() < Date.now()
+  );
 }
 
 function goalTone(goal: GoalItem): { label: string; cls: string } {
   if (goal.progressPct >= 100) return { label: '已完成', cls: 'ok' };
   if (goal.targetDate && new Date(goal.targetDate).getTime() < Date.now()) return { label: '已到期', cls: 'warn' };
   if (goal.linkedTaskCount === 0) return { label: '未拆解', cls: 'warn' };
-  return { label: '正常', cls: '' };
+  return { label: '推进中', cls: '' };
 }
 
-function TaskActionRow({ task }: { task: LinkedTask }) {
+function toStageDrafts(detail: GoalDetail | null): StageDraft[] {
+  if (!detail) return [];
+  return detail.stages.map((stage) => ({
+    id: stage.id,
+    title: stage.title,
+    outcome: stage.outcome,
+    targetDate: stage.targetDate ?? '',
+    milestonesText: stage.milestones.map((m) => m.title).join('、'),
+    rawMilestones: stage.milestones.map((m) => ({
+      id: m.id,
+      title: m.title,
+      targetDate: m.targetDate ?? undefined,
+      status: m.status,
+    })),
+  }));
+}
+
+function buildStagePayload(drafts: StageDraft[]) {
+  return drafts
+    .filter((d) => d.title.trim())
+    .map((d) => {
+      const names = d.milestonesText
+        .split(/[、,，;；\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const prevByTitle = new Map((d.rawMilestones ?? []).map((m) => [m.title, m]));
+      return {
+        ...(d.id ? { id: d.id } : {}),
+        title: d.title.trim(),
+        outcome: d.outcome.trim() || d.title.trim(),
+        ...(d.targetDate ? { targetDate: d.targetDate } : {}),
+        milestones: names.map((name) => {
+          const prev = prevByTitle.get(name);
+          return {
+            ...(prev?.id ? { id: prev.id } : {}),
+            title: name,
+            ...(prev?.targetDate ? { targetDate: prev.targetDate } : {}),
+            ...(prev?.status ? { status: prev.status } : {}),
+          };
+        }),
+      };
+    });
+}
+
+function buildTimelineMonths(detail: GoalDetail): Date[] {
+  const candidates: number[] = [];
+  if (detail.goal.startDate) {
+    const t = Date.parse(detail.goal.startDate);
+    if (Number.isFinite(t)) candidates.push(t);
+  }
+  for (const st of detail.stages) {
+    if (st.targetDate) {
+      const t = Date.parse(st.targetDate);
+      if (Number.isFinite(t)) candidates.push(t);
+    }
+  }
+  const baseDate = candidates.length > 0 ? new Date(Math.min(...candidates)) : new Date();
+  const startMonth = new Date(baseDate.getFullYear(), baseDate.getMonth(), 1);
+  return Array.from({ length: 8 }, (_, idx) => new Date(startMonth.getFullYear(), startMonth.getMonth() + idx, 1));
+}
+
+function TaskActionRow({
+  task,
+  busy,
+  onToggleCheck,
+  onPushSchedule,
+}: {
+  task: LinkedTask;
+  busy: boolean;
+  onToggleCheck: (task: LinkedTask) => void;
+  onPushSchedule: (task: LinkedTask) => void;
+}) {
   const navigateHub = useUiStore((state) => state.navigateHub);
   const done = task.status === 'done';
+  const closureLabel =
+    done ? '已闭环' : CLOSURE_LABELS[task.closureType as ClosureType] ?? '勾选确认';
+
   return (
     <li className={`action ${done ? 'is-done' : ''}`}>
-      <span className={`check-box ${done ? 'is-on' : ''}`} aria-hidden="true">
-        {done ? <Check size={13} /> : null}
-      </span>
+      <button
+        type="button"
+        className={`check-box ${done ? 'is-on' : ''}`}
+        aria-label={done ? `重开「${task.title}」` : `完成「${task.title}」`}
+        disabled={busy}
+        onClick={() => onToggleCheck(task)}
+      >
+        {done ? <Check size={13} aria-hidden="true" /> : null}
+      </button>
       <span className="action-text">{task.title}</span>
-      <span className={`closure-badge ${done ? 'is-proved' : ''}`}>
-        {done ? '已闭环' : task.closureType}
+      <span className={`closure-badge ${closureClass(task)}`}>
+        <ClosureIcon type={done ? 'check' : task.closureType} />
+        {closureLabel}
       </span>
       <em className={`ac ${task.goalNote ? '' : 'is-missing'}`}>
         {task.goalNote || '验收标准缺失'}
       </em>
       <span className="action-links">
+        <button
+          type="button"
+          className="push-sched-btn"
+          onClick={() => onPushSchedule(task)}
+        >
+          <CalendarPlus size={11} aria-hidden="true" style={{ marginRight: 3, verticalAlign: 'middle' }} />
+          推入排期
+        </button>
         <button
           type="button"
           className="ent-link"
@@ -80,6 +220,12 @@ function TaskActionRow({ task }: { task: LinkedTask }) {
           去执行 ↗
         </button>
       </span>
+      {done && task.closureSummary ? (
+        <div className="action-proof-line">
+          <Check size={12} aria-hidden="true" />
+          <span>{task.closureSummary}</span>
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -88,55 +234,118 @@ function GoalDetailView({
   detail,
   activeId,
   view,
+  listFilter,
   busy,
+  onSwitchToSplit,
   onLinkTask,
+  onCreateAction,
+  onToggleTask,
+  onPushSchedule,
   allTasks,
 }: {
   detail: GoalDetail;
   activeId: string;
   view: 'split' | 'timeline' | 'list';
+  listFilter: 'all' | 'todo' | 'missing';
   busy: boolean;
+  onSwitchToSplit: (stageId: string) => void;
   onLinkTask: (taskId: string, stageId: string | null) => Promise<void>;
+  onCreateAction: (input: {
+    title: string;
+    goalNote: string;
+    closureType: ClosureType;
+    stageId: string | null;
+  }) => Promise<void>;
+  onToggleTask: (task: LinkedTask) => void;
+  onPushSchedule: (task: LinkedTask) => void;
   allTasks: Awaited<ReturnType<typeof api.listTasks>>;
 }) {
   const [stageId, setStageId] = useState<string | null>(null);
+  const [milestoneId, setMilestoneId] = useState<string | null>(null);
   const [linkTaskId, setLinkTaskId] = useState('');
-  const [linkStageId, setLinkStageId] = useState<string>('');
+  const [newActionTitle, setNewActionTitle] = useState('');
+  const [newActionAc, setNewActionAc] = useState('');
+  const [newActionClosure, setNewActionClosure] = useState<ClosureType>('check');
+
   const stages = detail.stages;
   const effectiveStageId = stageId ?? stages[0]?.id ?? null;
+  const activeStage = stages.find((st) => st.id === effectiveStageId) ?? null;
   const stagedTasks = detail.tasks.filter((task) =>
     effectiveStageId ? task.stageId === effectiveStageId : true
   );
+  const stagedDone = stagedTasks.filter((task) => task.status === 'done').length;
   const linkedIds = new Set(detail.tasks.map((task) => task.id));
   const candidates = allTasks.filter((task) => !linkedIds.has(task.id) && task.status !== 'canceled');
-  const [filter, setFilter] = useState<'all' | 'todo' | 'missing'>('all');
 
   useEffect(() => {
     setStageId(null);
+    setMilestoneId(null);
     setLinkTaskId('');
-    setLinkStageId('');
   }, [activeId]);
 
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const targetStageId = (event as CustomEvent<string>).detail;
+      if (targetStageId) setStageId(targetStageId);
+    };
+    window.addEventListener('wp-goal-select-stage', handler);
+    return () => window.removeEventListener('wp-goal-select-stage', handler);
+  }, []);
+
   const visibleList = detail.tasks.filter((task) => {
-    if (filter === 'todo') return task.status !== 'done';
-    if (filter === 'missing') return !task.goalNote;
+    if (listFilter === 'todo') return task.status !== 'done';
+    if (listFilter === 'missing') return !task.goalNote;
     return true;
   });
 
   if (view === 'timeline') {
+    const months = buildTimelineMonths(detail);
+    const rangeStartMs = months[0].getTime();
+    const rangeEndMs = new Date(months[7].getFullYear(), months[7].getMonth() + 1, 0, 23, 59, 59).getTime();
+    const spanMs = Math.max(1, rangeEndMs - rangeStartMs);
+    const nowPct = ((Date.now() - rangeStartMs) / spanMs) * 100;
+    const showToday = nowPct >= 0 && nowPct <= 100;
+
     return (
       <div className="plan-timeline">
         <div className="tl-grid-head">
-          <span>阶段 / 目标日期</span>
-          <span>任务完成情况</span>
+          <span>阶段 / 交付物</span>
+          {months.map((m) => (
+            <span key={`${m.getFullYear()}-${m.getMonth()}`}>
+              {m.getMonth() === 0 ? `${m.getFullYear()}年1月` : `${m.getMonth() + 1}月`}
+            </span>
+          ))}
         </div>
         {stages.length === 0 ? (
-          <p className="muted">还没有阶段。目标详情中暂无可视化时间轴。</p>
+          <p className="muted" style={{ padding: '16px 0' }}>
+            还没有阶段。点击「编辑目标」添加阶段与目标日期即可生成时间轴。
+          </p>
         ) : (
-          stages.map((stage) => {
-            const tasks = detail.tasks.filter((task) => task.stageId === stage.id);
-            const done = tasks.filter((task) => task.status === 'done').length;
-            const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
+          stages.map((stage, idx) => {
+            const stageTasks = detail.tasks.filter((task) => task.stageId === stage.id);
+            const done = stageTasks.filter((task) => task.status === 'done').length;
+            const prevDateMs =
+              idx > 0 && stages[idx - 1].targetDate
+                ? Date.parse(stages[idx - 1].targetDate as string)
+                : detail.goal.startDate
+                  ? Date.parse(detail.goal.startDate)
+                  : NaN;
+            const curDateMs = stage.targetDate ? Date.parse(stage.targetDate) : NaN;
+            let leftPct: number;
+            let widthPct: number;
+            if (Number.isFinite(curDateMs)) {
+              const sMs = Number.isFinite(prevDateMs) && prevDateMs < curDateMs
+                ? prevDateMs
+                : Math.max(rangeStartMs, curDateMs - 28 * 86_400_000);
+              leftPct = Math.max(0, Math.min(88, ((sMs - rangeStartMs) / spanMs) * 100));
+              const endPct = Math.max(leftPct + 10, Math.min(100, ((curDateMs - rangeStartMs) / spanMs) * 100));
+              widthPct = endPct - leftPct;
+            } else {
+              const slice = 100 / Math.max(1, stages.length);
+              leftPct = idx * slice;
+              widthPct = Math.max(14, slice - 2);
+            }
+
             return (
               <div key={stage.id} className="tl-row">
                 <div className="tl-row-lbl">
@@ -144,15 +353,29 @@ function GoalDetailView({
                   <small>{stage.targetDate ? formatDateLabel(stage.targetDate) : '未设日期'}</small>
                 </div>
                 <div className="tl-track">
-                  <div
+                  {showToday ? (
+                    <span className="tl-today-mark" style={{ left: `${nowPct}%` }} />
+                  ) : null}
+                  <button
+                    type="button"
                     className="tl-bar"
-                    style={{ '--width': `${Math.max(6, pct)}%`, '--hue': 'var(--c-plan)' } as CSSProperties}
+                    style={
+                      {
+                        '--left': `${leftPct}%`,
+                        '--width': `${widthPct}%`,
+                        '--hue': GOAL_HUES[idx % GOAL_HUES.length],
+                      } as CSSProperties
+                    }
+                    title={`点击查看「${stage.title}」的拆解行动`}
+                    onClick={() => onSwitchToSplit(stage.id)}
                   >
-                    <span>{stage.outcome}</span>
-                    <span>
-                      {done}/{tasks.length}
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {stage.outcome}
                     </span>
-                  </div>
+                    <span style={{ flex: 'none', marginLeft: 8 }}>
+                      {done}/{stageTasks.length}
+                    </span>
+                  </button>
                 </div>
               </div>
             );
@@ -165,26 +388,21 @@ function GoalDetailView({
   if (view === 'list') {
     return (
       <div className="plan-flat">
-        <SegmentedControl
-          ariaLabel="行动筛选"
-          value={filter}
-          onChange={setFilter}
-          style={{ marginBottom: 'var(--s-3)' }}
-          options={
-            [
-              ['all', '全部行动'],
-              ['todo', '仅看未完成'],
-              ['missing', '缺验收标准'],
-            ] as Array<[typeof filter, string]>
-          }
-        />
         <ul className="actions">
           {visibleList.length === 0 ? (
             <li className="muted" style={{ textAlign: 'center', padding: 24 }}>
               没有匹配的行动
             </li>
           ) : (
-            visibleList.map((task) => <TaskActionRow key={task.id} task={task} />)
+            visibleList.map((task) => (
+              <TaskActionRow
+                key={task.id}
+                task={task}
+                busy={busy}
+                onToggleCheck={onToggleTask}
+                onPushSchedule={onPushSchedule}
+              />
+            ))
           )}
         </ul>
       </div>
@@ -195,50 +413,65 @@ function GoalDetailView({
     <div className="plan-split">
       <nav className="plan-nav" aria-label="阶段与里程碑">
         {stages.length === 0 ? (
-          <p className="muted" style={{ fontSize: 12 }}>
-            该目标尚未规划阶段，下面显示未分组行动。
+          <p className="muted" style={{ fontSize: 12, padding: 10 }}>
+            该目标尚未规划阶段，右侧显示全部关联行动。点击「编辑目标」即可添加阶段与里程碑。
           </p>
         ) : (
           stages.map((stage, index) => {
-            const tasks = detail.tasks.filter((task) => task.stageId === stage.id);
-            const done = tasks.filter((task) => task.status === 'done').length;
+            const stageTasks = detail.tasks.filter((task) => task.stageId === stage.id);
+            const done = stageTasks.filter((task) => task.status === 'done').length;
+            const stageActive = effectiveStageId === stage.id;
             return (
               <div key={stage.id} className="pnav-phase">
                 <div className="pnav-phase-hd">
-                  <span className={`phase-idx ${effectiveStageId === stage.id ? 'is-current' : ''}`}>
+                  <span className={`phase-idx ${stageActive ? 'is-current' : ''}`}>
                     {index + 1}
                   </span>
                   <b>{stage.title}</b>
-                  <small className="muted">{stage.outcome}</small>
+                  <small className="muted">{done}/{stageTasks.length}</small>
                 </div>
-                <button
-                  type="button"
-                  className={`pnav-ms ${effectiveStageId === stage.id ? 'is-active' : ''}`}
-                  onClick={() => setStageId(stage.id)}
-                >
-                  <Flag size={14} aria-hidden="true" className="ic" />
-                  <span>
-                    {stage.milestones.length > 0 ? stage.milestones[0].title : stage.title}
-                  </span>
-                  <em>
-                    {done}/{tasks.length}
-                  </em>
-                </button>
-                {stage.milestones.length > 1 ? (
-                  <ul className="intent-verify-list" style={{ marginTop: 6 }}>
-                    {stage.milestones.slice(1).map((milestone) => (
-                      <li key={milestone.id} className="intent-verify-item">
-                        <span className="verify-mark" aria-hidden="true" />
-                        <div className="verify-body">
-                          <p>{milestone.title}</p>
-                          <small>
-                            {milestone.status} · {milestone.targetDate ? formatDateLabel(milestone.targetDate) : '未设日期'}
-                          </small>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+                {stage.milestones.length === 0 ? (
+                  <button
+                    type="button"
+                    className={`pnav-ms ${stageActive && !milestoneId ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setStageId(stage.id);
+                      setMilestoneId(null);
+                    }}
+                  >
+                    <Flag size={14} aria-hidden="true" className="ic" />
+                    <span>{stage.outcome || stage.title}</span>
+                    <em>
+                      {done}/{stageTasks.length}
+                    </em>
+                  </button>
+                ) : (
+                  stage.milestones.map((milestone) => (
+                    <button
+                      key={milestone.id}
+                      type="button"
+                      className={`pnav-ms ${
+                        stageActive && (milestoneId === milestone.id || (!milestoneId && stage.milestones[0]?.id === milestone.id))
+                          ? 'is-active'
+                          : ''
+                      }`}
+                      onClick={() => {
+                        setStageId(stage.id);
+                        setMilestoneId(milestone.id);
+                      }}
+                    >
+                      <Flag size={14} aria-hidden="true" className="ic" />
+                      <span>{milestone.title}</span>
+                      <em>
+                        {milestone.status === 'achieved'
+                          ? '✓'
+                          : milestone.targetDate
+                            ? formatDateLabel(milestone.targetDate)
+                            : `${done}/${stageTasks.length}`}
+                      </em>
+                    </button>
+                  ))
+                )}
               </div>
             );
           })
@@ -249,22 +482,36 @@ function GoalDetailView({
         <div className="pdet-head">
           <div>
             <span className="eyebrow" style={{ marginBottom: 4 }}>
-              {stages.find((stage) => stage.id === effectiveStageId)?.title ?? '未分组行动'}
+              {activeStage?.title ?? '全部行动'}
             </span>
             <h3>
-              {detail.tasks.length} 条关联行动 · {detail.tasks.filter((task) => task.status === 'done').length} 条已完成
+              {activeStage?.outcome || detail.goal.title}
             </h3>
-            <small>全部来自真实任务与 goal-task 关联</small>
+            <small>
+              当前阶段 {stagedDone}/{stagedTasks.length} 已完成
+              {activeStage?.targetDate ? ` · 目标日 ${formatDateLabel(activeStage.targetDate)}` : ''}
+            </small>
           </div>
+          {activeStage && effectiveStageId ? (
+            <span className="pill">{stagedTasks.length} 项</span>
+          ) : null}
         </div>
 
         <ul className="actions">
           {stagedTasks.length === 0 ? (
             <li className="muted" style={{ textAlign: 'center', padding: 24 }}>
-              这个阶段还没有行动，可在下方关联已有任务或去执行跟踪新建。
+              这个阶段还没有行动，可以直接在下方新建或关联已有任务。
             </li>
           ) : (
-            stagedTasks.map((task) => <TaskActionRow key={task.id} task={task} />)
+            stagedTasks.map((task) => (
+              <TaskActionRow
+                key={task.id}
+                task={task}
+                busy={busy}
+                onToggleCheck={onToggleTask}
+                onPushSchedule={onPushSchedule}
+              />
+            ))
           )}
         </ul>
 
@@ -272,47 +519,84 @@ function GoalDetailView({
           className="pdet-add"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!linkTaskId) return;
-            void onLinkTask(linkTaskId, linkStageId || effectiveStageId).then(() => {
-              setLinkTaskId('');
+            const title = newActionTitle.trim();
+            if (!title) return;
+            void onCreateAction({
+              title,
+              goalNote: newActionAc.trim(),
+              closureType: newActionClosure,
+              stageId: effectiveStageId,
+            }).then(() => {
+              setNewActionTitle('');
+              setNewActionAc('');
+              setNewActionClosure('check');
             });
           }}
         >
+          <input
+            className="loop-input"
+            value={newActionTitle}
+            onChange={(event) => setNewActionTitle(event.target.value)}
+            placeholder="新增一条具体行动…"
+            aria-label="新行动标题"
+            disabled={busy}
+          />
+          <input
+            className="loop-input"
+            value={newActionAc}
+            onChange={(event) => setNewActionAc(event.target.value)}
+            placeholder="验收标准（如：产出可读文档）"
+            aria-label="验收标准"
+            disabled={busy}
+          />
           <SelectMenu
             variant="pill"
-            ariaLabel="选择要关联的真实任务"
-            placeholder="关联已有任务…"
-            value={linkTaskId}
-            onChange={setLinkTaskId}
-            disabled={busy || candidates.length === 0}
+            ariaLabel="闭环证据类型"
+            value={newActionClosure}
+            onChange={(val) => setNewActionClosure(val as ClosureType)}
+            disabled={busy}
             options={[
-              { value: '', label: '关联已有任务…' },
-              ...candidates.map((task) => ({
-                value: task.id,
-                label: `${task.displayCode} · ${task.title}`,
-              })),
+              { value: 'check', label: '勾选确认' },
+              { value: 'file', label: '文件产物' },
+              { value: 'link', label: '链接证据' },
+              { value: 'note', label: '文字说明' },
             ]}
           />
-          {stages.length > 0 ? (
+          <button type="submit" className="btn btn-primary sm" disabled={busy || !newActionTitle.trim()}>
+            <Plus size={13} aria-hidden="true" /> 添加行动
+          </button>
+        </form>
+
+        {candidates.length > 0 ? (
+          <div className="goal-link-existing">
             <SelectMenu
               variant="pill"
-              ariaLabel="挂载阶段"
-              value={linkStageId}
-              onChange={setLinkStageId}
+              ariaLabel="关联已有任务"
+              placeholder="或关联已有任务…"
+              value={linkTaskId}
+              onChange={setLinkTaskId}
               disabled={busy}
               options={[
-                { value: '', label: '未分组' },
-                ...stages.map((stage) => ({
-                  value: stage.id,
-                  label: stage.title,
+                { value: '', label: '或关联已有任务…' },
+                ...candidates.map((task) => ({
+                  value: task.id,
+                  label: `${task.displayCode} · ${task.title}`,
                 })),
               ]}
             />
-          ) : null}
-          <button type="submit" className="btn btn-ghost sm" disabled={busy || !linkTaskId}>
-            <Link2 size={13} aria-hidden="true" /> 关联任务
-          </button>
-        </form>
+            <button
+              type="button"
+              className="btn btn-ghost sm"
+              disabled={busy || !linkTaskId}
+              onClick={() => {
+                if (!linkTaskId) return;
+                void onLinkTask(linkTaskId, effectiveStageId).then(() => setLinkTaskId(''));
+              }}
+            >
+              <Link2 size={13} aria-hidden="true" /> 关联
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -323,25 +607,38 @@ export function GoalsPage() {
   const pushToast = useUiStore((state) => state.pushToast);
   const navigateHub = useUiStore((state) => state.navigateHub);
   const setActiveSessionId = useUiStore((state) => state.setActiveSessionId);
+  const setActiveScheduleDate = useUiStore((state) => state.setActiveScheduleDate);
   const activeGoalId = useUiStore((state) => state.activeGoalId);
   const setActiveGoalId = useUiStore((state) => state.setActiveGoalId);
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<GoalFilter>('all');
   const [search, setSearch] = useState('');
   const [view, setView] = useState<'split' | 'timeline' | 'list'>('split');
+  const [listFilter, setListFilter] = useState<'all' | 'todo' | 'missing'>('all');
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [editTargetDate, setEditTargetDate] = useState('');
   const [editPriority, setEditPriority] = useState('2');
+  const [editStages, setEditStages] = useState<StageDraft[]>([]);
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newTargetDate, setNewTargetDate] = useState('');
   const [newPriority, setNewPriority] = useState('2');
+  const [newStages, setNewStages] = useState<StageDraft[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [healthOpen, setHealthOpen] = useState(false);
+  const [proofTask, setProofTask] = useState<LinkedTask | null>(null);
+
+  const switcherRef = useRef<HTMLDivElement>(null);
+  const dragState = useRef<{ active: boolean; startX: number; scrollLeft: number }>({
+    active: false,
+    startX: 0,
+    scrollLeft: 0,
+  });
 
   const goalsQuery = useQuery({
     queryKey: ['goals'],
@@ -349,6 +646,12 @@ export function GoalsPage() {
     refetchInterval: 30_000,
   });
   const tasksQuery = useQuery({ queryKey: ['tasks'], queryFn: api.listTasks, staleTime: 30_000 });
+  const memoriesQuery = useQuery({
+    queryKey: ['memories', 'confirmed', 'goals'],
+    queryFn: () => api.listMemories('', { confirmedOnly: true }),
+    staleTime: 30_000,
+  });
+
   const goals = useMemo(() => goalsQuery.data ?? [], [goalsQuery.data]);
   const filteredGoals = useMemo(() => filterGoals(goals, filter, search), [filter, goals, search]);
   const activeId = selectedId ?? filteredGoals[0]?.id ?? goals[0]?.id ?? null;
@@ -358,6 +661,13 @@ export function GoalsPage() {
     enabled: Boolean(activeId),
   });
   const detail = detailQuery.data ?? null;
+
+  const principleMemory = useMemo(() => {
+    const confirmed = (memoriesQuery.data ?? []).filter(
+      (m) => m.confirmationStatus === 'user_confirmed' || m.confirmationStatus === 'confirmed'
+    );
+    return confirmed[0]?.content ?? null;
+  }, [memoriesQuery.data]);
 
   useEffect(() => {
     if (!activeGoalId) return;
@@ -376,6 +686,7 @@ export function GoalsPage() {
     setEditDescription(detail.goal.description ?? '');
     setEditTargetDate(detail.goal.targetDate ?? '');
     setEditPriority(String(detail.goal.priority));
+    setEditStages(toStageDrafts(detail));
   }, [detail]);
 
   const invalidate = async () => {
@@ -403,6 +714,7 @@ export function GoalsPage() {
         description: editDescription.trim() || null,
         targetDate: editTargetDate || null,
         priority: Number(editPriority) || 2,
+        stages: buildStagePayload(editStages),
         expectedVersion: detail.goal.version,
       });
       await invalidate();
@@ -424,11 +736,13 @@ export function GoalsPage() {
     setBusy(true);
     setError(null);
     try {
+      const stagesPayload = buildStagePayload(newStages);
       const created = await api.createGoal({
         title,
         description: newDescription.trim() || undefined,
         targetDate: newTargetDate || undefined,
         priority: Number(newPriority) || 2,
+        ...(stagesPayload.length > 0 ? { stages: stagesPayload } : {}),
       });
       await invalidate();
       setSelectedId(created.goal.id);
@@ -437,6 +751,7 @@ export function GoalsPage() {
       setNewDescription('');
       setNewTargetDate('');
       setNewPriority('2');
+      setNewStages([]);
       pushToast({ title: '目标已创建', body: title, tone: 'ok' });
     } catch (cause) {
       setError(errorMessage(cause));
@@ -455,6 +770,115 @@ export function GoalsPage() {
         stageId: stageId || undefined,
       });
       await invalidate();
+      pushToast({ title: '已关联任务', body: '已归入当前目标', tone: 'ok' });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createAction = async (input: {
+    title: string;
+    goalNote: string;
+    closureType: ClosureType;
+    stageId: string | null;
+  }) => {
+    if (!activeId || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const task = await api.createTask({
+        categoryDir: '05_开发计划',
+        title: input.title,
+        closureType: input.closureType,
+        goalNote: input.goalNote || undefined,
+      });
+      await api.linkTaskToGoal(activeId, {
+        taskId: task.id,
+        stageId: input.stageId || undefined,
+      });
+      await invalidate();
+      pushToast({ title: '已添加行动', body: input.title, tone: 'ok' });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleTask = async (task: LinkedTask) => {
+    if (busy) return;
+    if (task.status === 'done') {
+      setBusy(true);
+      setError(null);
+      try {
+        await api.updateTask(task.id, { status: 'todo' });
+        await invalidate();
+        pushToast({ title: '已重开行动', body: task.title, tone: 'ok' });
+      } catch (cause) {
+        setError(errorMessage(cause));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (task.closureType === 'file' || task.closureType === 'link' || task.closureType === 'note') {
+      setProofTask(task);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api.submitClosureProof(task.id, {
+        closureType: 'check',
+        proofValue: '在目标规划中确认完成',
+        note: '在目标规划中确认完成',
+      });
+      await invalidate();
+      pushToast({ title: '行动已闭环', body: task.title, tone: 'ok' });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitClosureProof = async (draft: ClosureProofDraft) => {
+    if (!proofTask || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const ref = draft.evidenceRef?.trim() ?? '';
+      await api.submitClosureProof(proofTask.id, {
+        closureType: draft.closureType,
+        proofValue: ref || draft.summary,
+        note: draft.summary,
+      });
+      await invalidate();
+      setProofTask(null);
+      pushToast({ title: '已提交闭环证据', body: proofTask.title, tone: 'ok' });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fillMissingAc = async () => {
+    if (!detail || busy) return;
+    const missing = detail.tasks.filter((task) => !task.goalNote);
+    if (missing.length === 0) return;
+    setBusy(true);
+    setError(null);
+    try {
+      for (const task of missing) {
+        await api.updateTask(task.id, {
+          goalNote: `完成「${task.title}」并提交${CLOSURE_LABELS[task.closureType as ClosureType] ?? '确认证据'}`,
+        });
+      }
+      await invalidate();
+      pushToast({ title: '已补全验收标准', body: `已更新 ${missing.length} 条行动`, tone: 'ok' });
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -464,10 +888,18 @@ export function GoalsPage() {
 
   const continueDiscussion = async () => {
     if (!detail || busy) return;
+    if (detail.sourceSessionId) {
+      setActiveSessionId(detail.sourceSessionId);
+      navigateHub('explore');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const session = await api.createSession({ agentProfile: 'explore' });
+      const session = await api.createSession({
+        agentProfile: 'explore',
+        title: `优化目标：${detail.goal.title}`,
+      });
       setActiveSessionId(session.id);
       navigateHub('explore');
     } catch (cause) {
@@ -477,12 +909,41 @@ export function GoalsPage() {
     }
   };
 
+  const handlePushSchedule = (task: LinkedTask) => {
+    setActiveScheduleDate(task.dueAt ?? new Date().toISOString());
+    navigateHub('schedule');
+  };
+
+  const onSwitcherMouseDown = (event: MouseEvent<HTMLDivElement>) => {
+    const el = switcherRef.current;
+    if (!el) return;
+    dragState.current = { active: true, startX: event.pageX - el.offsetLeft, scrollLeft: el.scrollLeft };
+  };
+  const onSwitcherMouseMove = (event: MouseEvent<HTMLDivElement>) => {
+    if (!dragState.current.active || !switcherRef.current) return;
+    const x = event.pageX - switcherRef.current.offsetLeft;
+    switcherRef.current.scrollLeft = dragState.current.scrollLeft - (x - dragState.current.startX);
+  };
+  const stopSwitcherDrag = () => {
+    dragState.current.active = false;
+  };
+
   const activeGoalItem = goals.find((goal) => goal.id === activeId) ?? null;
   const overdueActions = detail ? detail.tasks.filter(isOverdueTask) : [];
+  const missingAcActions = detail ? detail.tasks.filter((task) => !task.goalNote) : [];
+  const healthIssuesCount = detail
+    ? (overdueActions.length > 0 ? 1 : 0) +
+      (missingAcActions.length > 0 ? 1 : 0) +
+      (detail.stages.length === 0 ? 1 : 0) +
+      (detail.tasks.length === 0 ? 1 : 0)
+    : 0;
+
   const scrollGoals = (direction: number) => {
-    const container = document.getElementById('goal-switcher');
-    container?.scrollBy({ left: direction * 280, behavior: 'smooth' });
+    switcherRef.current?.scrollBy({ left: direction * 280, behavior: 'smooth' });
   };
+
+  const stageDrafts = creating ? newStages : editStages;
+  const setStageDrafts = creating ? setNewStages : setEditStages;
 
   return (
     <section className="page hub-page" data-page="plan">
@@ -492,7 +953,7 @@ export function GoalsPage() {
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="快速搜索目标名称或编号…"
+            placeholder="快速搜索目标名称…"
             aria-label="搜索目标"
             autoComplete="off"
           />
@@ -533,27 +994,36 @@ export function GoalsPage() {
         </p>
       ) : null}
 
-      <div className="goal-switcher" id="goal-switcher">
+      <div
+        className="goal-switcher"
+        id="goal-switcher"
+        ref={switcherRef}
+        onMouseDown={onSwitcherMouseDown}
+        onMouseMove={onSwitcherMouseMove}
+        onMouseUp={stopSwitcherDrag}
+        onMouseLeave={stopSwitcherDrag}
+      >
         {goalsQuery.isPending ? (
           <p className="muted" style={{ padding: 12 }}>
             正在读取目标…
           </p>
         ) : filteredGoals.length === 0 ? (
           <p className="muted" style={{ padding: 12 }}>
-            {goals.length === 0 ? '还没有目标，点击 + 新建第一个目标。' : '没有匹配的目标。'}
+            {goals.length === 0 ? '还没有目标，点击右侧新建或从探索页立项。' : '没有匹配的目标。'}
           </p>
         ) : (
-          filteredGoals.map((goal) => {
+          filteredGoals.map((goal, idx) => {
             const tone = goalTone(goal);
+            const hue = GOAL_HUES[idx % GOAL_HUES.length];
             return (
               <button
                 key={goal.id}
                 type="button"
                 className={`goal-tab ${goal.id === activeId ? 'is-active' : ''}`}
-                style={{ '--hue': 'var(--c-plan)' } as CSSProperties}
+                style={{ '--hue': hue } as CSSProperties}
                 onClick={() => setSelectedId(goal.id)}
               >
-                <span className="big-ring" style={{ '--p': String(goal.progressPct) } as CSSProperties}>
+                <span className="ring" style={{ '--p': String(goal.progressPct), '--hue': hue } as CSSProperties}>
                   <b>{goal.progressPct}</b>
                 </span>
                 <span className="goal-tab-info">
@@ -573,10 +1043,18 @@ export function GoalsPage() {
           onClick={() => {
             setError(null);
             setEditing(false);
+            setNewStages([]);
             setCreating(true);
           }}
         >
           <Plus size={16} aria-hidden="true" /> 新建目标
+        </button>
+        <button
+          type="button"
+          className="goal-tab goal-tab-add"
+          onClick={() => navigateHub('explore')}
+        >
+          <Compass size={15} aria-hidden="true" /> 从 01 探索立项
         </button>
       </div>
 
@@ -586,11 +1064,11 @@ export function GoalsPage() {
             <p className="eyebrow" style={{ margin: 0 }}>
               目标规划
             </p>
-            <h2 className="h1">{goalsQuery.isPending ? '正在读取真实目标…' : '还没有目标'}</h2>
+            <h2 className="h1">{goalsQuery.isPending ? '正在读取目标…' : '还没有目标'}</h2>
             <p className="lede">
               {goalsQuery.isPending
-                ? '目标详情来自 Core 的真实 goals 接口。'
-                : '新建一个目标并把真实任务关联进来，就能看到真实的阶段、里程碑与行动进度。'}
+                ? '正在加载你的目标与阶段规划。'
+                : '新建一个目标并拆分阶段与行动，或前往「01 探索与设计」讨论立项。'}
             </p>
           </div>
         </div>
@@ -600,17 +1078,17 @@ export function GoalsPage() {
             <div className="goal-main">
               <div className="goal-meta-row">
                 <p className="eyebrow" style={{ margin: 0 }}>
-                  目标 · {detail.goal.id}
+                  目标 · 优先级 P{detail.goal.priority}
                 </p>
                 <button
                   type="button"
-                  className={`health-pill ${overdueActions.length > 0 ? 'warn' : ''}`}
+                  className={`health-pill ${healthIssuesCount === 0 ? 'ok' : ''}`}
                   onClick={() => setHealthOpen((value) => !value)}
-                  data-tip="查看真实规划体检"
+                  data-tip="查看规划体检详情"
                 >
                   <Sparkles size={13} aria-hidden="true" className="ic" />
                   <span>
-                    {overdueActions.length > 0 ? `规划体检：${overdueActions.length} 项逾期行动` : '规划体检：暂无逾期'}
+                    {healthIssuesCount === 0 ? '规划体检：健康' : `规划体检：${healthIssuesCount} 项待完善`}
                   </span>
                 </button>
                 <button
@@ -623,6 +1101,7 @@ export function GoalsPage() {
                     setEditDescription(detail.goal.description ?? '');
                     setEditTargetDate(detail.goal.targetDate ?? '');
                     setEditPriority(String(detail.goal.priority));
+                    setEditStages(toStageDrafts(detail));
                     setEditing(true);
                   }}
                 >
@@ -668,26 +1147,55 @@ export function GoalsPage() {
           </div>
 
           {healthOpen ? (
-            <div className="health-panel" style={{ marginBottom: 'var(--s-4)' }}>
+            <div className="health-panel">
               <ul className="checks">
                 <li className={overdueActions.length === 0 ? 'ok' : 'bad'}>
-                  <Check size={16} aria-hidden="true" />
+                  {overdueActions.length === 0 ? (
+                    <Check size={16} aria-hidden="true" className="ic" />
+                  ) : (
+                    <AlertTriangle size={16} aria-hidden="true" className="ic" />
+                  )}
                   {overdueActions.length === 0
                     ? '没有逾期的未完成行动'
-                    : `${overdueActions.length} 项未完成行动已逾期：${overdueActions
-                        .slice(0, 3)
-                        .map((task) => task.title)
-                        .join('、')}`}
+                    : `${overdueActions.length} 项未完成行动已逾期`}
+                </li>
+                <li className={missingAcActions.length === 0 ? 'ok' : 'bad'}>
+                  {missingAcActions.length === 0 ? (
+                    <Check size={16} aria-hidden="true" className="ic" />
+                  ) : (
+                    <AlertTriangle size={16} aria-hidden="true" className="ic" />
+                  )}
+                  {missingAcActions.length === 0
+                    ? '所有行动均已明确验收标准'
+                    : `${missingAcActions.length} 项行动缺少验收标准`}
                 </li>
                 <li className={detail.stages.length > 0 ? 'ok' : 'bad'}>
-                  <Check size={16} aria-hidden="true" />
+                  {detail.stages.length > 0 ? (
+                    <Check size={16} aria-hidden="true" className="ic" />
+                  ) : (
+                    <AlertTriangle size={16} aria-hidden="true" className="ic" />
+                  )}
                   {detail.stages.length > 0 ? `已设置 ${detail.stages.length} 个阶段` : '还没有设置阶段'}
                 </li>
                 <li className={detail.tasks.length > 0 ? 'ok' : 'bad'}>
-                  <Check size={16} aria-hidden="true" />
-                  {detail.tasks.length > 0 ? `已关联 ${detail.tasks.length} 条真实行动` : '还没有关联行动'}
+                  {detail.tasks.length > 0 ? (
+                    <Check size={16} aria-hidden="true" className="ic" />
+                  ) : (
+                    <AlertTriangle size={16} aria-hidden="true" className="ic" />
+                  )}
+                  {detail.tasks.length > 0 ? `已关联 ${detail.tasks.length} 条行动` : '还没有关联行动'}
                 </li>
               </ul>
+              {missingAcActions.length > 0 ? (
+                <button
+                  type="button"
+                  className="btn btn-primary sm"
+                  disabled={busy}
+                  onClick={() => void fillMissingAc()}
+                >
+                  <Sparkles size={13} aria-hidden="true" /> 一键补全验收标准
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -704,9 +1212,29 @@ export function GoalsPage() {
                 ] as Array<[typeof view, string]>
               }
             />
-            <div className="plan-principle">
-              <RefreshCw size={14} aria-hidden="true" className="ic" />
-              <span>真实数据：阶段来自目标 meta，行动来自 goal-task 关联。</span>
+            {view === 'list' ? (
+              <SegmentedControl
+                ariaLabel="行动筛选"
+                value={listFilter}
+                onChange={setListFilter}
+                options={
+                  [
+                    ['all', '全部行动'],
+                    ['todo', '仅看未完成'],
+                    ['missing', '缺验收标准'],
+                  ] as Array<[typeof listFilter, string]>
+                }
+              />
+            ) : null}
+            <div className="plan-principle" title={principleMemory ?? undefined}>
+              <Sparkles size={14} aria-hidden="true" className="ic" />
+              <span>
+                {principleMemory
+                  ? principleMemory.length > 34
+                    ? `${principleMemory.slice(0, 34)}…`
+                    : principleMemory
+                  : '每条行动需明确验收标准与闭环证据'}
+              </span>
             </div>
           </div>
 
@@ -714,8 +1242,19 @@ export function GoalsPage() {
             detail={detail}
             activeId={activeId}
             view={view}
+            listFilter={listFilter}
             busy={busy}
+            onSwitchToSplit={(targetStageId) => {
+              setView('split');
+              setTimeout(() => {
+                const evt = new CustomEvent('wp-goal-select-stage', { detail: targetStageId });
+                window.dispatchEvent(evt);
+              }, 0);
+            }}
             onLinkTask={linkTask}
+            onCreateAction={createAction}
+            onToggleTask={(task) => void handleToggleTask(task)}
+            onPushSchedule={handlePushSchedule}
             allTasks={tasksQuery.data ?? []}
           />
 
@@ -786,8 +1325,8 @@ export function GoalsPage() {
         title={creating ? '新建目标' : '编辑目标'}
         description={
           creating
-            ? '设置清晰的目标标题、说明、截止日期与优先级，创建后即可关联真实任务与阶段。'
-            : `正在编辑目标 ${detail?.goal.id ?? ''}`
+            ? '设置目标标题、说明、截止日期与阶段拆解，创建后即可关联真实行动。'
+            : '更新目标信息、阶段与里程碑。'
         }
         size="md"
         dismissible={!busy}
@@ -825,7 +1364,7 @@ export function GoalsPage() {
             <span className="loop-field__label">目标说明（可选）</span>
             <textarea
               className="loop-textarea"
-              rows={3}
+              rows={2}
               value={creating ? newDescription : editDescription}
               onChange={(event) =>
                 creating
@@ -881,6 +1420,89 @@ export function GoalsPage() {
             </div>
           </div>
 
+          <div className="goal-stage-editor">
+            <div className="goal-stage-editor__head">
+              <span className="loop-field__label">阶段与里程碑（可选）</span>
+              <button
+                type="button"
+                className="btn btn-ghost sm"
+                onClick={() =>
+                  setStageDrafts((prev) => [
+                    ...prev,
+                    { title: '', outcome: '', targetDate: '', milestonesText: '' },
+                  ])
+                }
+              >
+                <Plus size={12} aria-hidden="true" /> 添加阶段
+              </button>
+            </div>
+            {stageDrafts.length === 0 ? (
+              <p className="hub-inline-note">暂无阶段。点击右上角「添加阶段」进行拆分。</p>
+            ) : (
+              stageDrafts.map((stage, idx) => (
+                <div key={stage.id ?? `draft-${idx}`} className="goal-stage-row">
+                  <div className="goal-stage-row__top">
+                    <input
+                      className="loop-input"
+                      value={stage.title}
+                      placeholder={`阶段 ${idx + 1} 名称`}
+                      onChange={(event) => {
+                        const val = event.target.value;
+                        setStageDrafts((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, title: val } : item))
+                        );
+                      }}
+                    />
+                    <TimeField
+                      variant="date"
+                      compact
+                      label="日期"
+                      allowClear
+                      emptyLabel="目标日"
+                      value={stage.targetDate}
+                      onChange={(val) =>
+                        setStageDrafts((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, targetDate: val } : item))
+                        )
+                      }
+                      ariaLabel={`阶段 ${idx + 1} 目标日`}
+                    />
+                    <button
+                      type="button"
+                      className="btn-icon sm"
+                      aria-label={`删除阶段 ${idx + 1}`}
+                      onClick={() => setStageDrafts((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <input
+                    className="loop-input"
+                    value={stage.outcome}
+                    placeholder="阶段交付物 / 目标成果"
+                    onChange={(event) => {
+                      const val = event.target.value;
+                      setStageDrafts((prev) =>
+                        prev.map((item, i) => (i === idx ? { ...item, outcome: val } : item))
+                      );
+                    }}
+                  />
+                  <input
+                    className="loop-input"
+                    value={stage.milestonesText}
+                    placeholder="里程碑（多个用顿号或逗号分隔）"
+                    onChange={(event) => {
+                      const val = event.target.value;
+                      setStageDrafts((prev) =>
+                        prev.map((item, i) => (i === idx ? { ...item, milestonesText: val } : item))
+                      );
+                    }}
+                  />
+                </div>
+              ))
+            )}
+          </div>
+
           <div className="loop-actions" style={{ justifyContent: 'flex-end' }}>
             <button
               type="button"
@@ -901,6 +1523,16 @@ export function GoalsPage() {
           </div>
         </form>
       </Dialog>
+
+      <ClosureProofDialog
+        open={Boolean(proofTask)}
+        onClose={() => {
+          if (busy) return;
+          setProofTask(null);
+        }}
+        onSubmit={submitClosureProof}
+        defaultType={(proofTask?.closureType as ClosureType) ?? 'check'}
+      />
     </section>
   );
 }

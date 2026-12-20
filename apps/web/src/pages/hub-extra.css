@@ -558,3 +558,58 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ================= Goals 阶段编辑与行动区扩展 ================= */
+.goal-link-existing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.goal-stage-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-top: var(--s-2);
+  border-top: 1px dashed var(--line-2);
+}
+
+.goal-stage-editor__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.goal-stage-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.goal-stage-row__top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 136px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.goal-switcher {
+  user-select: none;
+  cursor: grab;
+}
+
+.goal-switcher:active {
+  cursor: grabbing;
+}
+
+@media (max-width: 640px) {
+  .goal-stage-row__top {
+    grid-template-columns: 1fr;
+  }
+}

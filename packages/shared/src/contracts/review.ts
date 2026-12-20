@@ -72,7 +72,26 @@ const ReviewGoalProgressSchema = z
     title: z.string(),
     status: z.string(),
     progressPct: z.number().int(),
+    expectedProgressPct: z.number().int().min(0).max(100),
     linkedTaskCount: z.number().int(),
+  })
+  .strict();
+
+export const ReviewPlanVsActualPointSchema = z
+  .object({
+    label: z.string(),
+    plannedHours: z.number(),
+    actualHours: z.number(),
+  })
+  .strict();
+
+export const ReviewSuggestionSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    scope: z.string(),
+    actionType: z.enum(['propose_memory', 'open_schedule', 'open_goals', 'open_execute']),
+    memoryContent: z.string().optional(),
   })
   .strict();
 
@@ -86,6 +105,8 @@ export const ReviewMetricsSchema = z
     rescheduleHotspots: z.array(ReviewHotspotSchema),
     recentClosureHighlights: z.array(ReviewClosureHighlightSchema),
     goalProgress: z.array(ReviewGoalProgressSchema),
+    planVsActualSeries: z.array(ReviewPlanVsActualPointSchema),
+    suggestions: z.array(ReviewSuggestionSchema),
   })
   .strict();
 

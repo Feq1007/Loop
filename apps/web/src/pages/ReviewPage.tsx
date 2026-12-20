@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, RefreshCw, Sparkles } from 'lucide-react';
 import { api } from '../api/client';
-import { SegmentedControl } from '../design-system';
+import { MarkdownView, SegmentedControl } from '../design-system';
 import {
   errorMessage,
   formatDateLabel,
@@ -28,7 +28,6 @@ export function toDateOnly(date: Date): string {
 
 export function reviewRange(period: ReviewPeriod, now = new Date()): { start: Date; end: Date } {
   if (period === 'w') {
-    // endOfLocalWeek 是下周一 00:00（排他边界）；复盘指标按包含式日期，需要回退 1ms 到周日。
     return { start: startOfLocalWeek(now), end: new Date(endOfLocalWeek(now).getTime() - 1) };
   }
   if (period === 'm') {
@@ -96,7 +95,8 @@ export function buildHeatmap(entries: TimeEntry[], now = new Date()): HeatmapDat
       totalMinutes += minutes;
       days.push({ date, key, minutes, level: levelFor(minutes) });
     }
-    weeks.push({ label: `${weekStart.getMonth() + 1}月`, days });
+    const label = weekIndex === 0 || weekStart.getDate() <= 7 ? `${weekStart.getMonth() + 1}月` : '';
+    weeks.push({ label, days });
   }
 
   let streak = 0;
@@ -128,7 +128,7 @@ function hours(minutes: number): string {
 
 function GoalBars({ metrics }: { metrics: ReviewMetrics }) {
   if (metrics.goalProgress.length === 0) {
-    return <p className="hub-inline-note">当前窗口内还没有目标。</p>;
+    return <p className="hub-inline-note">当前周期内还没有目标。</p>;
   }
   return (
     <ul className="goal-bars">
@@ -137,7 +137,7 @@ function GoalBars({ metrics }: { metrics: ReviewMetrics }) {
           <div className="gb-top">
             <b>{goal.title}</b>
             <span>
-              {goal.progressPct}% · {goal.linkedTaskCount} 行动
+              实际 {goal.progressPct}% / 应达 {goal.expectedProgressPct}%
             </span>
           </div>
           <div className="gb">
@@ -152,6 +152,11 @@ function GoalBars({ metrics }: { metrics: ReviewMetrics }) {
                 } as CSSProperties
               }
             />
+            <i
+              className="gb-exp"
+              style={{ '--w': `${Math.max(0, Math.min(100, goal.expectedProgressPct))}%` } as CSSProperties}
+              data-tip={`应达进度 ${goal.expectedProgressPct}%`}
+            />
           </div>
         </li>
       ))}
@@ -162,8 +167,11 @@ function GoalBars({ metrics }: { metrics: ReviewMetrics }) {
 export function ReviewPage() {
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
+  const navigateHub = useUiStore((state) => state.navigateHub);
   const [period, setPeriod] = useState<ReviewPeriod>('w');
   const [generated, setGenerated] = useState<Awaited<ReturnType<typeof api.generateReview>> | null>(null);
+  const [adoptedIds, setAdoptedIds] = useState<Record<string, boolean>>({});
+  const [confirmedMemoryIds, setConfirmedMemoryIds] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -183,6 +191,11 @@ export function ReviewPage() {
   const metrics = metricsQuery.data ?? null;
   const heatmap = useMemo(() => buildHeatmap(entriesQuery.data ?? []), [entriesQuery.data]);
   const periodLabel = period === 'w' ? '周复盘' : period === 'm' ? '月复盘' : '季复盘';
+
+  const maxSeriesHours = useMemo(() => {
+    const pts = metrics?.planVsActualSeries ?? [];
+    return Math.max(1, ...pts.flatMap((p) => [p.plannedHours, p.actualHours]));
+  }, [metrics?.planVsActualSeries]);
 
   const generate = async () => {
     if (busy) return;
@@ -205,11 +218,12 @@ export function ReviewPage() {
 
   const confirmProposedMemory = async () => {
     const proposed = generated?.proposedMemory?.memory;
-    if (!proposed || busy) return;
+    if (!proposed || busy || confirmedMemoryIds[proposed.id]) return;
     setBusy(true);
     setError(null);
     try {
       await api.confirmMemory(proposed.id, { action: 'confirm' });
+      setConfirmedMemoryIds((prev) => ({ ...prev, [proposed.id]: true }));
       await queryClient.invalidateQueries({ queryKey: ['memories'] });
       pushToast({ title: '复盘记忆已确认', body: proposed.content.slice(0, 60), tone: 'ok' });
     } catch (cause) {
@@ -219,7 +233,51 @@ export function ReviewPage() {
     }
   };
 
+  const adoptSuggestion = async (suggestion: ReviewMetrics['suggestions'][number]) => {
+    if (busy || adoptedIds[suggestion.id]) return;
+    setError(null);
+    if (suggestion.actionType === 'open_schedule') {
+      setAdoptedIds((prev) => ({ ...prev, [suggestion.id]: true }));
+      navigateHub('schedule');
+      return;
+    }
+    if (suggestion.actionType === 'open_goals') {
+      setAdoptedIds((prev) => ({ ...prev, [suggestion.id]: true }));
+      navigateHub('goals');
+      return;
+    }
+    if (suggestion.actionType === 'open_execute') {
+      setAdoptedIds((prev) => ({ ...prev, [suggestion.id]: true }));
+      navigateHub('execute');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.proposeMemoryCandidate({
+        scope: 'global',
+        type: 'procedural',
+        content: suggestion.memoryContent || suggestion.title,
+        sourceType: 'action_review',
+        confidence: 0.85,
+      });
+      setAdoptedIds((prev) => ({ ...prev, [suggestion.id]: true }));
+      await queryClient.invalidateQueries({ queryKey: ['memories'] });
+      pushToast({ title: '已采纳并写入待确认记忆', body: suggestion.title, tone: 'ok' });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const metricsUnavailable = metricsQuery.isError;
+  const topHotspot = metrics?.rescheduleHotspots[0] ?? null;
+  const rankedCategories = metrics
+    ? [...metrics.byCategory].filter((c) => c.total > 0).sort((a, b) => a.completionRatePct - b.completionRatePct)
+    : [];
+  const weakestCategory = rankedCategories[0] ?? null;
+  const proposedMem = generated?.proposedMemory?.memory ?? null;
+  const proposedConfirmed = proposedMem ? Boolean(confirmedMemoryIds[proposedMem.id]) : false;
 
   return (
     <section className="page hub-page" data-page="review">
@@ -301,7 +359,6 @@ export function ReviewPage() {
           <div className="heatmap-wrap">
             <div className="hm-layout">
               <div className="hm-days">
-                <span />
                 <span>一</span>
                 <span />
                 <span>三</span>
@@ -313,15 +370,16 @@ export function ReviewPage() {
               <div>
                 <div className="hm-months">
                   {heatmap.weeks.map((week, index) => (
-                    <span key={`${week.label}-${index}`}>{week.label}</span>
+                    <span key={`m-${index}`}>{week.label}</span>
                   ))}
                 </div>
                 <div className="hm-grid">
-                  {heatmap.weeks.flatMap((week) =>
-                    week.days.map((day) => (
+                  {heatmap.weeks.flatMap((week, weekIndex) =>
+                    week.days.map((day, dayIndex) => (
                       <i
                         key={day.key}
                         className={`hm-cell hm-lv${day.level}`}
+                        style={{ '--hi': weekIndex * 7 + dayIndex } as CSSProperties}
                         data-tip={`${day.key} · ${Math.round(day.minutes)} 分钟`}
                       />
                     ))
@@ -350,47 +408,32 @@ export function ReviewPage() {
           </div>
           {metrics ? (
             <>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-end',
-                  justifyContent: 'center',
-                  gap: 48,
-                  height: 180,
-                  paddingTop: 16,
-                }}
-              >
-                {[
-                  { label: '计划', minutes: metrics.timeVariance.totalEstimatedMinutes, tone: 'var(--ink-3)' },
-                  { label: '实际', minutes: metrics.timeVariance.totalActualMinutes, tone: 'var(--c-review)' },
-                ].map((bar) => {
-                  const max = Math.max(
-                    1,
-                    metrics.timeVariance.totalEstimatedMinutes,
-                    metrics.timeVariance.totalActualMinutes
-                  );
-                  const height = Math.max(4, Math.round((bar.minutes / max) * 150));
+              <div className="chart">
+                {metrics.planVsActualSeries.map((pt, idx) => {
+                  const planPct = pt.plannedHours > 0 ? Math.max(4, Math.round((pt.plannedHours / maxSeriesHours) * 100)) : 0;
+                  const realPct = pt.actualHours > 0 ? Math.max(4, Math.round((pt.actualHours / maxSeriesHours) * 100)) : 0;
                   return (
-                    <div key={bar.label} style={{ display: 'grid', justifyItems: 'center', gap: 6 }}>
-                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--ink-2)' }}>
-                        {hours(bar.minutes)}
-                      </span>
-                      <div
-                        style={{
-                          width: 42,
-                          height,
-                          borderRadius: '8px 8px 0 0',
-                          background: bar.tone,
-                          opacity: 0.82,
-                        }}
-                      />
-                      <small style={{ color: 'var(--ink-3)', fontSize: 11 }}>{bar.label}</small>
+                    <div key={pt.label} className="ch-group">
+                      <div className="ch-bars">
+                        <div
+                          className="ch-bar plan"
+                          style={{ '--h': `${planPct}%`, '--bi': idx } as CSSProperties}
+                          data-tip={`${pt.label} · 计划 ${pt.plannedHours}h`}
+                        />
+                        <div
+                          className="ch-bar real"
+                          style={{ '--h': `${realPct}%`, '--bi': idx } as CSSProperties}
+                          data-tip={`${pt.label} · 实际 ${pt.actualHours}h`}
+                        />
+                      </div>
+                      <span className="ch-lbl">{pt.label}</span>
                     </div>
                   );
                 })}
               </div>
               <p className="review-chart-meta">
-                {metrics.timeVariance.tasksWithEstimateCount} 条有估时任务 · 偏差{' '}
+                累计计划 {hours(metrics.timeVariance.totalEstimatedMinutes)} · 实际{' '}
+                {hours(metrics.timeVariance.totalActualMinutes)} · 偏差{' '}
                 {metrics.timeVariance.varianceMinutes >= 0 ? '+' : ''}
                 {metrics.timeVariance.varianceMinutes} 分钟
               </p>
@@ -403,7 +446,7 @@ export function ReviewPage() {
         <div className="block">
           <div className="block-head">
             <h3>目标进展</h3>
-            <small className="muted">真实 progressPct / 关联行动</small>
+            <small className="muted">实际 / 应达进度</small>
           </div>
           {metrics ? <GoalBars metrics={metrics} /> : null}
         </div>
@@ -412,56 +455,53 @@ export function ReviewPage() {
       {metrics ? (
         <>
           <div className="section-title">
-            <h3>复盘事实</h3>
-            <small>来自 review/metrics 的真实聚合</small>
+            <h3>偏差分析</h3>
+            <small>基于本周期真实任务、排期与专注记录</small>
           </div>
-          <div className="exec-stats" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-            <div className="estat">
-              <small>窗口任务</small>
-              <b>{metrics.summary.totalTasks}</b>
-            </div>
-            <div className="estat ok">
-              <small>完成</small>
-              <b>{metrics.summary.completedCount}</b>
-            </div>
-            <div className="estat">
-              <small>已核验证据</small>
-              <b>{metrics.summary.verifiedEvidenceCount}</b>
-            </div>
-            <div className="estat warn">
-              <small>待确认记忆</small>
-              <b>{metrics.summary.inferredMemoriesCount}</b>
-            </div>
-          </div>
-
           <div className="devs">
-            {metrics.rescheduleHotspots.slice(0, 1).map((hotspot) => (
-              <article key={hotspot.id} className="dev warn">
+            {topHotspot ? (
+              <article className="dev warn">
                 <div className="dev-top">
-                  <span className="dev-num">×{hotspot.rescheduleCount}</span>
-                  <span className="tag">{hotspot.categoryDir}</span>
+                  <span className="dev-num">×{topHotspot.rescheduleCount}</span>
+                  <span className="tag">反复改期</span>
                 </div>
-                <p>被反复重排的任务：{hotspot.title}</p>
-                <small>证据：{hotspot.displayCode} · {hotspot.status}</small>
+                <p>高频重排任务：{topHotspot.title}</p>
+                <small>建议拆分为 30 分钟最小启动动作</small>
               </article>
-            ))}
-            {[...metrics.byCategory]
-              .filter((category) => category.total > 0)
-              .sort((a, b) => a.completionRatePct - b.completionRatePct)
-              .slice(0, 1)
-              .map((category) => (
-                <article key={category.categoryDir} className="dev bad">
-                  <div className="dev-top">
-                    <span className="dev-num">{category.completionRatePct}%</span>
-                    <span className="tag">{category.label}</span>
-                  </div>
-                  <p>
-                    本窗口共 {category.total} 条任务，完成 {category.completed}，进行中 {category.doing}。
-                  </p>
-                  <small>证据：review/metrics byCategory · {category.categoryDir}</small>
-                </article>
-              ))}
-            <article className={`dev ${metrics.timeVariance.varianceMinutes > 0 ? 'bad' : 'good'}`}>
+            ) : (
+              <article className="dev good">
+                <div className="dev-top">
+                  <span className="dev-num">0 次</span>
+                  <span className="tag">排期稳定</span>
+                </div>
+                <p>本周期没有被反复重排的任务，执行节奏稳健。</p>
+                <small>保持固定专注时段</small>
+              </article>
+            )}
+
+            {weakestCategory ? (
+              <article className={`dev ${weakestCategory.completionRatePct >= 70 ? 'good' : 'bad'}`}>
+                <div className="dev-top">
+                  <span className="dev-num">{weakestCategory.completionRatePct}%</span>
+                  <span className="tag">{weakestCategory.label}</span>
+                </div>
+                <p>
+                  该领域共 {weakestCategory.total} 项任务，已完成 {weakestCategory.completed} 项，进行中 {weakestCategory.doing} 项。
+                </p>
+                <small>完成率最低的活跃领域</small>
+              </article>
+            ) : (
+              <article className="dev good">
+                <div className="dev-top">
+                  <span className="dev-num">{metrics.summary.completedCount}</span>
+                  <span className="tag">任务完成</span>
+                </div>
+                <p>本周期暂无分类积压任务，可以开启新的探索课题。</p>
+                <small>当前共追踪 {metrics.summary.totalTasks} 项</small>
+              </article>
+            )}
+
+            <article className={`dev ${metrics.timeVariance.varianceMinutes > 30 ? 'bad' : 'good'}`}>
               <div className="dev-top">
                 <span className="dev-num">
                   {metrics.timeVariance.varianceMinutes >= 0 ? '+' : ''}
@@ -470,40 +510,47 @@ export function ReviewPage() {
                 <span className="tag">时间偏差</span>
               </div>
               <p>
-                计划 {hours(metrics.timeVariance.totalEstimatedMinutes)} · 实际{' '}
-                {hours(metrics.timeVariance.totalActualMinutes)}
+                计划投入 {hours(metrics.timeVariance.totalEstimatedMinutes)}，实际投入{' '}
+                {hours(metrics.timeVariance.totalActualMinutes)}。
               </p>
-              <small>证据：{metrics.timeVariance.tasksWithEstimateCount} 条有估时任务</small>
+              <small>
+                {metrics.timeVariance.varianceMinutes > 30 ? '建议后续排期预留缓冲' : '估时与实际偏差可控'}
+              </small>
             </article>
           </div>
 
-          {metrics.byCategory.length > 0 ? (
-            <>
-              <div className="section-title">
-                <h3>分类完成情况</h3>
-                <small>真实任务分类聚合</small>
-              </div>
-              <div className="suggests">
-                {metrics.byCategory.map((category) => (
-                  <div key={category.categoryDir} className="sug">
-                    <span className="sug-idx">{category.completionRatePct}%</span>
-                    <div>
-                      <b>{category.label}</b>
-                      <small>
-                        共 {category.total} 条 · 完成 {category.completed} · 进行中 {category.doing}
-                      </small>
-                    </div>
+          <div className="section-title">
+            <h3>调整建议</h3>
+            <small>采纳后会沉淀为待确认记忆或直达对应工作台</small>
+          </div>
+          <div className="suggests">
+            {metrics.suggestions.map((sug, idx) => {
+              const adopted = Boolean(adoptedIds[sug.id]);
+              return (
+                <div key={sug.id} className={`sug ${adopted ? 'is-adopted' : ''}`}>
+                  <span className="sug-idx">{adopted ? <Check size={14} aria-hidden="true" /> : pad(idx + 1)}</span>
+                  <div>
+                    <b>{sug.title}</b>
+                    <small>{sug.scope}</small>
                   </div>
-                ))}
-              </div>
-            </>
-          ) : null}
+                  <button
+                    type="button"
+                    className={`btn ${adopted ? 'btn-ghost' : 'btn-primary'} sm`}
+                    disabled={busy || adopted}
+                    onClick={() => void adoptSuggestion(sug)}
+                  >
+                    {adopted ? '已采纳 ✓' : sug.actionType === 'propose_memory' ? '采纳' : '前往处理'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
 
           {metrics.recentClosureHighlights.length > 0 ? (
             <>
               <div className="section-title">
                 <h3>最近闭环</h3>
-                <small>来自 verified 闭环任务</small>
+                <small>已完成并记录证据的行动</small>
               </div>
               <div className="suggests">
                 {metrics.recentClosureHighlights.map((item) => (
@@ -527,8 +574,8 @@ export function ReviewPage() {
       ) : null}
 
       <div className="section-title">
-        <h3>生成复盘</h3>
-        <small>服务端确定性复盘（narrative + 记忆候选），不会伪造 AI 归因</small>
+        <h3>复盘纪要</h3>
+        <small>基于本周期事实生成总结并提炼记忆候选</small>
       </div>
       <div className="block" style={{ padding: 'var(--s-4)', display: 'grid', gap: 'var(--s-3)' }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -536,30 +583,34 @@ export function ReviewPage() {
             <Sparkles size={13} aria-hidden="true" />
             {busy ? '生成中…' : '生成本周期复盘'}
           </button>
-          <span className="hub-inline-note">调用 POST /api/v1/review/generate，结果来自服务端。</span>
+          <span className="hub-inline-note">基于本周期任务、排期与专注记录汇总。</span>
         </div>
         {generated ? (
           <div className="review-generated">
-            <p className="review-narrative">{generated.narrative}</p>
-            {generated.proposedMemory ? (
+            <div className="review-narrative">
+              <MarkdownView content={generated.narrative} compact />
+            </div>
+            {proposedMem ? (
               <div className="review-memory-candidate">
                 <div className="review-memory-candidate__head">
                   <b>记忆候选</b>
-                  <span className="pill warn">{generated.proposedMemory.memory.confirmationStatus}</span>
+                  <span className={`pill ${proposedConfirmed ? 'ok' : 'warn'}`}>
+                    {proposedConfirmed ? '已确认' : '待确认'}
+                  </span>
                 </div>
-                <p>{generated.proposedMemory.memory.content}</p>
+                <p>{proposedMem.content}</p>
                 <small>
                   {generated.proposedMemory.deduplicated
                     ? '已存在相同候选（去重）'
-                    : `置信度 ${Math.round(generated.proposedMemory.memory.confidence * 100)}%`}
+                    : `置信度 ${Math.round(proposedMem.confidence * 100)}%`}
                 </small>
                 <button
                   type="button"
-                  className="btn btn-primary sm"
+                  className={`btn ${proposedConfirmed ? 'btn-ghost' : 'btn-primary'} sm`}
                   onClick={() => void confirmProposedMemory()}
-                  disabled={busy}
+                  disabled={busy || proposedConfirmed}
                 >
-                  <Check size={13} aria-hidden="true" /> 确认这条记忆
+                  <Check size={13} aria-hidden="true" /> {proposedConfirmed ? '已确认 ✓' : '确认这条记忆'}
                 </button>
               </div>
             ) : null}

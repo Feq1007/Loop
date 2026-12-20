@@ -70,6 +70,7 @@
 | REQ-20261221-03 | [查看](REQ-20261221-03-multiplatform-links-and-ocr-keywords/README.md) | 多平台分享链接解析与截图 OCR 关键词提取 | 已完成（抖音/X/小红书等解析 + WinRT OCR 兜底 + 关键词注入 + 粘贴截图 + 安全文件预览） | 2026-12-21 |
 | REQ-20261221-04 | [查看](REQ-20261221-04-explore-demo-parity/README.md) | 「01 探索与设计」工作台对齐 Loop Demo 重写 | 已完成（迁移 0008 + 意图确认卡/约束记忆确认/资料预览弹窗/多方案权重矩阵/立项 Decision Log） | 2026-12-21 |
 | REQ-20261221-05 | [查看](REQ-20261221-05-schedule-fixes-and-multi-views/README.md) | 时间安排缺陷修复与日/周/月/年多视图 | 已完成（含 inbox/避重叠/constraints 修复/手动排期弹窗/四视图切换/门禁全绿） | 2026-12-21 |
+| REQ-20261221-06 | [查看](REQ-20261221-06-goals-and-review-demo-parity/README.md) | 「02 目标规划」与「05 复盘评估」对齐 Loop Demo | 已完成（圆环/阶段编辑/闭环勾选/时间轴/热点图/分组柱图/可采纳建议/门禁全绿） | 2026-12-21 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

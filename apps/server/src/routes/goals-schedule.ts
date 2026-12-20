@@ -72,6 +72,7 @@ export function registerGoalsScheduleRoutes(app: FastifyInstance) {
           priority: body.priority,
           startDate: body.startDate,
           targetDate: body.targetDate,
+          stages: body.stages,
           expectedVersion: body.expectedVersion,
         }),
       });
