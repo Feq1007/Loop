@@ -71,7 +71,6 @@ describe('Phase 1 HTTP idempotency and GET zero-write', () => {
       '/api/v1/proposals',
       '/api/v1/runtime/overview',
       '/api/v1/orchestrator/executors',
-      '/api/v1/auth/users',
       '/api/v1/plugins',
     ];
 

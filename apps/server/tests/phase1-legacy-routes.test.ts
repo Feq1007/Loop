@@ -41,10 +41,18 @@ describe('Phase 1 removed legacy routes', () => {
       expect(res.statusCode).toBe(404);
     }
 
-    for (const url of ['/api/v1/time-entries', '/api/v1/auth/users', '/api/v1/proposals']) {
+    for (const url of ['/api/v1/time-entries', '/api/v1/proposals']) {
       const res = await app!.inject({ method: 'GET', url });
       expect(res.statusCode).toBe(200);
     }
+    const authUsers = await app!.inject({ method: 'GET', url: '/api/v1/auth/users' });
+    expect(authUsers.statusCode).toBe(404);
+    const authLogin = await app!.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { username: 'legacy' },
+    });
+    expect(authLogin.statusCode).toBe(404);
     const review = await app!.inject({
       method: 'POST',
       url: '/api/v1/review/generate',

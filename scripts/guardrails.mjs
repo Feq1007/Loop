@@ -244,6 +244,19 @@ if (fs.existsSync(dbBootstrapPath)) {
   }
 }
 
+// 12. 禁止已删除的旧适配器与假多用户登录文件回潮
+const removedLegacyFiles = [
+  'apps/server/src/ai-runtime/adapters/mock-external.adapter.ts',
+  'apps/server/src/ai-runtime/adapters/local-process.adapter.ts',
+  'apps/server/src/domain/workspace-auth-service.ts',
+  'apps/server/src/routes/auth.ts',
+];
+for (const relPath of removedLegacyFiles) {
+  if (fs.existsSync(path.join(ROOT, relPath))) {
+    failures.push(`removedLegacyFile: 已删除的旧文件回潮 ${relPath}`);
+  }
+}
+
 if (failures.length > 0) {
   console.error('\n[guardrails] FAILED');
   for (const failure of failures) console.error(`  - ${failure}`);

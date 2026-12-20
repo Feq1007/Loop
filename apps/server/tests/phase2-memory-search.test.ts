@@ -39,6 +39,5 @@ describe('Phase 2 memory search fallback', () => {
     expect(searched.statusCode).toBe(200);
     const memories = MemoryListResponseSchema.parse(searched.json()).data;
     expect(memories.some((memory) => memory.content.includes('视频发布前'))).toBe(true);
-    expect(memories.some((memory) => memory.id === 'mem_seed_video_style')).toBe(true);
   });
 });

@@ -1,0 +1,1 @@
+DROP TABLE `explore_topics`;

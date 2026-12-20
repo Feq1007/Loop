@@ -1,9 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
-  AuthLogoutResponseSchema,
-  AuthMeResponseSchema,
-  AuthUsersResponseSchema,
   CoreHealthResponseSchema,
   TaskDependencyListResponseSchema,
   TaskDetailResponseSchema,
@@ -79,22 +76,10 @@ describe('Phase 1 task read, dependency, approval and system contracts', () => {
     expect(ValidationErrorSchema.parse(invalid.json()).error).toBe('VALIDATION_ERROR');
   });
 
-  it('validates health, auth read/logout and internal worker event responses', async () => {
+  it('validates health and internal worker event responses', async () => {
     const health = await app!.inject({ method: 'GET', url: '/api/v1/health' });
     expect(health.statusCode).toBe(200);
     expect(CoreHealthResponseSchema.parse(health.json()).service).toBe('workplatform-v3-core');
-
-    const users = await app!.inject({ method: 'GET', url: '/api/v1/auth/users' });
-    expect(users.statusCode).toBe(200);
-    AuthUsersResponseSchema.parse(users.json());
-
-    const me = await app!.inject({ method: 'GET', url: '/api/v1/auth/me' });
-    expect(me.statusCode).toBe(200);
-    AuthMeResponseSchema.parse(me.json());
-
-    const logout = await app!.inject({ method: 'POST', url: '/api/v1/auth/logout' });
-    expect(logout.statusCode).toBe(200);
-    expect(AuthLogoutResponseSchema.parse(logout.json()).data.ok).toBe(true);
 
     const workerEvent = await app!.inject({
       method: 'POST',

@@ -704,32 +704,3 @@ export const timeEntries = sqliteTable(
     taskIdx: index('idx_time_entries_task').on(t.taskId),
   })
 );
-
-export const exploreTopics = sqliteTable(
-  'explore_topics',
-  {
-    id: text('id').primaryKey(),
-    sessionId: text('session_id')
-      .notNull()
-      .unique()
-      .references(() => aiSessions.id, { onDelete: 'cascade' }),
-    title: text('title').notNull(),
-    sub: text('sub'),
-    status: text('status').notNull().default('exploring'), // exploring | designing | planned
-    clarity: integer('clarity').notNull().default(24),
-    step: integer('step').notNull().default(0),
-    studioId: text('studio_id'),
-    goalId: text('goal_id').references(() => goals.id, { onDelete: 'set null' }),
-    intentJson: text('intent_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
-    researchJson: text('research_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
-    archiveJson: text('archive_json', { mode: 'json' }).$type<Record<string, unknown> | null>(),
-    planStale: integer('plan_stale', { mode: 'boolean' }).notNull().default(false),
-    pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (t) => ({
-    updatedIdx: index('idx_explore_topics_updated').on(t.updatedAt),
-    goalIdx: index('idx_explore_topics_goal').on(t.goalId),
-  })
-);

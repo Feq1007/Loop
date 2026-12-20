@@ -30,7 +30,6 @@ describe('Phase 1 Drizzle migration baseline', () => {
       expect.arrayContaining([
         'tasks',
         'time_entries',
-        'explore_topics',
         'memories_fts',
         'document_chunks_fts',
         '__drizzle_migrations',
@@ -50,6 +49,7 @@ describe('Phase 1 Drizzle migration baseline', () => {
       'milestones',
       'plans',
       'plan_versions',
+      'explore_topics',
     ]) {
       expect(tables).not.toContain(removed);
     }
@@ -57,10 +57,10 @@ describe('Phase 1 Drizzle migration baseline', () => {
     const journal = dbModule!.sqlite
       .prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations')
       .get() as { c: number };
-    expect(journal.c).toBeGreaterThanOrEqual(5);
+    expect(journal.c).toBeGreaterThanOrEqual(6);
   });
 
-  it('re-runs startup safely without duplicating the seed memory', () => {
+  it('re-runs startup safely without inserting demo memories', () => {
     dbModule!.initDatabase();
     const first = dbModule!.sqlite
       .prepare('SELECT COUNT(*) AS c FROM memories')
@@ -70,7 +70,7 @@ describe('Phase 1 Drizzle migration baseline', () => {
       .prepare('SELECT COUNT(*) AS c FROM memories')
       .get() as { c: number };
     expect(second.c).toBe(first.c);
-    expect(first.c).toBe(1);
+    expect(first.c).toBe(0);
   });
 
   it('baseline SQL is replayable over an existing schema', () => {

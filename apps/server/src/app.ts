@@ -6,7 +6,6 @@ import { config, corsHeadersForOrigin, isOriginAllowed, nowIso } from './config.
 import { db, initDatabase } from './db/index.js';
 import { idempotencyCache } from './db/schema.js';
 import { registerRoutes } from './routes/api.js';
-import { registerAuthRoutes } from './routes/auth.js';
 import { registerTimeEntryRoutes } from './routes/time-entries.js';
 import { discoverPlugins } from './plugins/plugin-host.js';
 import {
@@ -146,7 +145,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   });
 
   await registerRoutes(app);
-  registerAuthRoutes(app);
   registerTimeEntryRoutes(app);
   return app;
 }

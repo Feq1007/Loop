@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { ApiDataSchema } from './common.js';
 
 const CategoryMetaSchema = z
   .object({
@@ -24,54 +23,6 @@ export const CoreHealthSchema = z
     pluginsCount: z.number().int(),
   })
   .strict();
-
-export const WorkspaceUserSchema = z
-  .object({
-    uid: z.string(),
-    username: z.string(),
-    workspacePath: z.string(),
-    createdAt: z.string(),
-    lastLoginAt: z.string(),
-  })
-  .strict();
-
-export const AuthUsersResponseSchema = ApiDataSchema(
-  z
-    .object({
-      activeUid: z.string().nullable(),
-      users: z.array(WorkspaceUserSchema),
-    })
-    .strict()
-);
-
-export const AuthMeResponseSchema = ApiDataSchema(
-  z
-    .object({
-      user: WorkspaceUserSchema.nullable(),
-    })
-    .strict()
-);
-
-export const AuthLoginInputSchema = z.object({
-  username: z.string().trim().min(1),
-});
-
-export const AuthLoginResponseSchema = ApiDataSchema(
-  z
-    .object({
-      user: WorkspaceUserSchema,
-      isNew: z.boolean(),
-    })
-    .strict()
-);
-
-export const AuthLogoutResponseSchema = ApiDataSchema(
-  z
-    .object({
-      ok: z.literal(true),
-    })
-    .strict()
-);
 
 export const WorkerEventInputSchema = z.object({
   type: z.string().optional(),
