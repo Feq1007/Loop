@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, Check, Loader2, Sparkles, ShieldAlert, X } from 'lucide-react';
 import { api } from '../api/client';
 import { streamSessionMessage } from '../api/session-stream';
-import { AutoGrowTextarea } from '../design-system';
+import { AutoGrowTextarea, MarkdownView } from '../design-system';
 import { errorMessage, formatDateTime } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
 
@@ -288,7 +288,11 @@ export function CopilotChat() {
               </span>
             ) : null}
             <div className="copilot-chat__bubble">
-              <p>{message.content}</p>
+              {message.role === 'user' ? (
+                <p>{message.content}</p>
+              ) : (
+                <MarkdownView content={message.content} compact />
+              )}
               <small>{formatDateTime(message.createdAt)}</small>
             </div>
           </div>
@@ -307,7 +311,7 @@ export function CopilotChat() {
                 </div>
               ))}
               {streaming.assistantText ? (
-                <p>{streaming.assistantText}</p>
+                <MarkdownView content={streaming.assistantText} compact />
               ) : (
                 <span className="copilot-chat__typing" aria-label="正在生成回复">
                   <Loader2 size={13} aria-hidden="true" />

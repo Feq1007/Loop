@@ -64,6 +64,7 @@
 | REQ-20261220-09 | [查看](REQ-20261220-09-explore-ui-worker-startup-and-clean-parse-card/README.md) | 探索页输入/气泡对比度修复、Worker 派发修复与解析卡片去技术噪声 | 已完成（UI 对比度 + .venv 启动脚本 & Worker 在线 + 卡片去 session/job 路径） | 2026-12-20 |
 | REQ-20261220-10 | [查看](REQ-20261220-10-session-diagnostic-export/README.md) | 会话诊断导出（一键复制 / Markdown / JSON，自动脱敏） | 已完成（共享契约 + 脱敏导出 API + 探索页双入口 + 单测全绿） | 2026-12-20 |
 | REQ-20261220-11 | [查看](REQ-20261220-11-github-fallback-parse-retry-and-delete/README.md) | GitHub HTML 回退解析、对话/UI 重试解析与解析任务删除清理 | 已完成（HTML codeViewRepoRoute 回退 + parse_retry + retry/delete API & UI + 门禁全绿） | 2026-12-20 |
+| REQ-20261220-12 | [查看](REQ-20261220-12-ai-reply-markdown-rendering/README.md) | AI 回复安全 React Markdown 渲染 | 已完成（零原始 HTML 注入 MarkdownView + 接入探索页/Copilot + 安全单测） | 2026-12-20 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

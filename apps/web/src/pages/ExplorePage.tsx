@@ -42,6 +42,7 @@ import {
   AutoGrowTextarea,
   Dialog,
   DropdownMenu,
+  MarkdownView,
   Portal,
   SegmentedControl,
   SelectMenu,
@@ -232,7 +233,11 @@ function MessageBubble({ message }: { message: SessionMessage }) {
         </span>
       ) : null}
       <div className="bubble">
-        <p className="bubble-text">{message.content}</p>
+        {isUser ? (
+          <p className="bubble-text">{message.content}</p>
+        ) : (
+          <MarkdownView content={message.content} />
+        )}
         <span className="bubble-meta">
           {channel ? `${channel} · ` : ''}
           {formatDateTime(message.createdAt)}
@@ -358,7 +363,7 @@ function CanvasOptions({
                 <b>第 {index + 1} 轮回复</b>
                 <small>{formatDateTime(message.createdAt)}</small>
               </div>
-              <p className="bubble-text">{message.content}</p>
+              <MarkdownView content={message.content} compact />
             </article>
           ))}
           {streaming ? (
@@ -381,7 +386,11 @@ function CanvasOptions({
                   ))}
                 </ul>
               ) : null}
-              <p className="bubble-text">{streaming.assistantText || '等待 Runtime 输出…'}</p>
+              {streaming.assistantText ? (
+                <MarkdownView content={streaming.assistantText} compact />
+              ) : (
+                <p className="bubble-text">等待 Runtime 输出…</p>
+              )}
             </article>
           ) : null}
         </div>
@@ -1672,7 +1681,7 @@ export function ExplorePage() {
                     </div>
                   ))}
                   {streaming.assistantText ? (
-                    <p className="bubble-text">{streaming.assistantText}</p>
+                    <MarkdownView content={streaming.assistantText} />
                   ) : (
                     <span className="typing" aria-label="正在生成回复">
                       <i />

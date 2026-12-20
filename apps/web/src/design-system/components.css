@@ -884,6 +884,177 @@
   font-size: var(--t-sm);
 }
 
+/* 安全 React Markdown 排版（零硬编码色值） */
+.loop-md {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--t-sm);
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+}
+
+.loop-md.is-compact {
+  gap: 6px;
+  font-size: var(--t-xs);
+  line-height: 1.55;
+}
+
+.loop-md__p {
+  margin: 0;
+  color: var(--ink);
+}
+
+.loop-md__h {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.loop-md__h1 {
+  font-size: 1.18em;
+}
+
+.loop-md__h2 {
+  font-size: 1.08em;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--line);
+}
+
+.loop-md__h3,
+.loop-md__h4,
+.loop-md__h5,
+.loop-md__h6 {
+  font-size: 1em;
+}
+
+.loop-md__h:first-child {
+  margin-top: 0;
+}
+
+.loop-md__list {
+  margin: 0;
+  padding-left: 1.35em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ink);
+}
+
+.loop-md ul.loop-md__list {
+  list-style: disc;
+}
+
+.loop-md ol.loop-md__list {
+  list-style: decimal;
+}
+
+.loop-md__list li {
+  color: var(--ink);
+}
+
+.loop-md__quote {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--c-explore);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: var(--surface);
+  color: var(--ink-2);
+}
+
+.loop-md__inline-code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--surface-3);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  color: var(--ink);
+}
+
+.loop-md__code-block {
+  position: relative;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.loop-md__code-lang {
+  display: block;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-3);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+  text-transform: lowercase;
+}
+
+.loop-md__pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: pre;
+}
+
+.loop-md__link {
+  color: var(--c-explore);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.loop-md__link:hover {
+  color: var(--accent);
+}
+
+.loop-md__hr {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line-2);
+}
+
+.loop-md__table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.loop-md__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-xs);
+}
+
+.loop-md__table th,
+.loop-md__table td {
+  padding: 6px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.loop-md__table th {
+  font-weight: 600;
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.loop-md__table tr:last-child td {
+  border-bottom: 0;
+}
+
 @media (max-width: 780px) {
   .loop-dialog {
     padding: var(--s-5);
