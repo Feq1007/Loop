@@ -94,6 +94,7 @@ export function AppShell() {
   const quickCaptureOpen = useUiStore((state) => state.quickCaptureOpen);
   const timeRecordsOpen = useUiStore((state) => state.timeRecordsOpen);
   const copilotOpen = useUiStore((state) => state.copilotOpen);
+  const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
   const toasts = useUiStore((state) => state.toasts);
   const dismissToast = useUiStore((state) => state.dismissToast);
   const pushToast = useUiStore((state) => state.pushToast);
@@ -369,7 +370,9 @@ export function AppShell() {
   };
 
   return (
-    <div className={`loop-shell ${navOpen ? 'is-nav-open' : ''}`}>
+    <div
+      className={`loop-shell ${navOpen ? 'is-nav-open' : ''} ${sidebarCollapsed ? 'is-sidebar-collapsed' : ''}`}
+    >
       <PointerField />
       <PointerTrail />
       <CustomCursor />

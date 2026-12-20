@@ -9,25 +9,43 @@ import {
 } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Archive,
+  ArchiveRestore,
+  ArrowUp,
   Check,
   ChevronLeft,
   ChevronRight,
   FileText,
+  FolderOpen,
   Link2,
   Loader2,
+  MoreHorizontal,
+  Pencil,
+  Pin,
+  PinOff,
   Plus,
   RefreshCw,
   Search,
   Sparkles,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { streamSessionMessage } from '../api/session-stream';
-import { SelectMenu } from '../design-system';
+import {
+  AutoGrowTextarea,
+  Dialog,
+  DropdownMenu,
+  Portal,
+  SegmentedControl,
+  SelectMenu,
+  type DropdownItem,
+} from '../design-system';
 import { errorMessage, formatDateTime } from '../lib/format';
 import { fileToBase64, MAX_ATTACHMENT_BYTES } from '../lib/files';
 import { useUiStore } from '../stores/ui-store';
+import { groupTopics, resolveTopicTitle } from './explore-topics-utils';
 import './explore.css';
 
 type SessionDetail = Awaited<ReturnType<typeof api.getSession>>;
@@ -61,11 +79,7 @@ const CHANNEL_LABELS: Record<string, string> = {
 };
 
 function sessionTitle(item: HistoryItem): string {
-  const linked = item.linkedTask?.title;
-  if (linked) return linked;
-  const text = item.firstUserMessage?.replace(/\s+/g, ' ').trim();
-  if (text) return text.length > 28 ? `${text.slice(0, 28)}…` : text;
-  return '新课题';
+  return resolveTopicTitle(item);
 }
 
 function readStepSummary(event: Record<string, unknown>): string | null {
@@ -160,7 +174,7 @@ function CanvasIntent({
         </p>
       </div>
 
-      <div className="cv-section">
+      <div className="cv-card">
         <div className="cv-section-hd">
           <h4>解析任务</h4>
           <small className="muted">{jobs.length} 项</small>
@@ -176,7 +190,7 @@ function CanvasIntent({
         )}
       </div>
 
-      <div className="cv-section">
+      <div className="cv-card">
         <div className="cv-section-hd">
           <h4>会话临时空间</h4>
           <small className="muted">{detail.sessionSpacePath || '—'}</small>
@@ -484,7 +498,7 @@ function CanvasArchive({
         </>
       )}
 
-      <div className="cv-section">
+      <div className="cv-card">
         <div className="cv-section-hd">
           <h4>决策记录</h4>
           <small className="muted">来自本会话消息</small>
@@ -514,11 +528,15 @@ function CanvasArchive({
 
 export function ExplorePage() {
   const queryClient = useQueryClient();
+  const pushToast = useUiStore((state) => state.pushToast);
   const activeSessionId = useUiStore((state) => state.activeSessionId);
   const setActiveSessionId = useUiStore((state) => state.setActiveSessionId);
+  const pendingExploreDraft = useUiStore((state) => state.pendingExploreDraft);
+  const setPendingExploreDraft = useUiStore((state) => state.setPendingExploreDraft);
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [canvasCollapsed, setCanvasCollapsed] = useState(false);
   const [canvasTab, setCanvasTab] = useState<0 | 1 | 2>(0);
+  const [topicView, setTopicView] = useState<'active' | 'archived'>('active');
   const [topicFilter, setTopicFilter] = useState('');
   const [composer, setComposer] = useState('');
   const [attachment, setAttachment] = useState<PendingAttachment | null>(null);
@@ -527,30 +545,48 @@ export function ExplorePage() {
   const [streaming, setStreaming] = useState<StreamState | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [hoveredTopic, setHoveredTopic] = useState<{ item: HistoryItem; left: number; top: number } | null>(null);
+  const [renameTarget, setRenameTarget] = useState<HistoryItem | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [groupTarget, setGroupTarget] = useState<HistoryItem | null>(null);
+  const [groupDraft, setGroupDraft] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<HistoryItem | null>(null);
+  const [topicBusy, setTopicBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
 
   const historyQuery = useQuery({
     queryKey: ['session-history'],
-    queryFn: () => api.listSessionHistory(50),
+    queryFn: () => api.listSessionHistory(100),
     refetchInterval: 15_000,
   });
   const history = useMemo(
     () => (historyQuery.data ?? []).filter((item) => item.agentProfile !== 'copilot'),
     [historyQuery.data]
   );
-  const filteredHistory = useMemo(() => {
-    const query = topicFilter.trim().toLowerCase();
-    if (!query) return history;
-    return history.filter((item) =>
-      `${sessionTitle(item)} ${item.firstUserMessage ?? ''} ${item.linkedTask?.title ?? ''}`
-        .toLowerCase()
-        .includes(query)
-    );
-  }, [history, topicFilter]);
+  const groupedTopics = useMemo(
+    () => groupTopics(history, topicView, topicFilter),
+    [history, topicView, topicFilter]
+  );
+  const visibleTopicCount =
+    groupedTopics.pinned.length +
+    groupedTopics.groups.reduce((sum, g) => sum + g.items.length, 0) +
+    groupedTopics.ungrouped.length;
 
-  const sessionId = activeSessionId ?? history[0]?.id ?? null;
+  useEffect(() => {
+    if (!pendingExploreDraft) return;
+    setComposer(pendingExploreDraft);
+    setPendingExploreDraft(null);
+    window.requestAnimationFrame(() => composerRef.current?.focus());
+  }, [pendingExploreDraft, setPendingExploreDraft]);
+
+  const activeList = useMemo(
+    () => history.filter((item) => item.status !== 'archived'),
+    [history]
+  );
+  const sessionId = activeSessionId ?? activeList[0]?.id ?? history[0]?.id ?? null;
   const detailQuery = useQuery({
     queryKey: ['session', sessionId],
     queryFn: () => api.getSession(sessionId as string),
@@ -602,8 +638,9 @@ export function ExplorePage() {
 
   const activeHistory = history.find((item) => item.id === sessionId);
   const title =
-    taskQuery.data?.task.title ??
-    activeHistory?.linkedTask?.title ??
+    activeHistory?.title?.trim() ||
+    taskQuery.data?.task.title ||
+    activeHistory?.linkedTask?.title ||
     (firstUserMessage ? firstUserMessage.slice(0, 48) : '新课题');
   const runningJobs = parseJobs.filter(
     (job) => job.status === 'queued' || job.status === 'running'
@@ -802,6 +839,238 @@ export function ExplorePage() {
     }
   };
 
+  const refreshHistory = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['session-history'] }),
+      queryClient.invalidateQueries({ queryKey: ['global-search'] }),
+    ]);
+  };
+
+  const handleTogglePin = async (item: HistoryItem) => {
+    setHoveredTopic(null);
+    setActionError(null);
+    try {
+      await api.updateSession(item.id, { pinned: !item.pinned });
+      await refreshHistory();
+      pushToast({
+        title: item.pinned ? '已取消置顶' : '已置顶课题',
+        body: sessionTitle(item),
+        tone: 'ok',
+      });
+    } catch (error) {
+      setActionError(`更新置顶失败：${errorMessage(error)}`);
+    }
+  };
+
+  const handleToggleArchive = async (item: HistoryItem) => {
+    setHoveredTopic(null);
+    setActionError(null);
+    const nextStatus = item.status === 'archived' ? 'active' : 'archived';
+    try {
+      await api.updateSession(item.id, { status: nextStatus });
+      await refreshHistory();
+      pushToast({
+        title: nextStatus === 'archived' ? '已归档课题' : '已恢复课题',
+        body: sessionTitle(item),
+        tone: 'ok',
+      });
+    } catch (error) {
+      setActionError(`更新归档状态失败：${errorMessage(error)}`);
+    }
+  };
+
+  const submitRename = async () => {
+    if (!renameTarget || topicBusy) return;
+    const trimmed = renameDraft.trim();
+    setTopicBusy(true);
+    setActionError(null);
+    try {
+      await api.updateSession(renameTarget.id, { title: trimmed || null });
+      await Promise.all([
+        refreshHistory(),
+        queryClient.invalidateQueries({ queryKey: ['session', renameTarget.id] }),
+      ]);
+      pushToast({
+        title: '课题已重命名',
+        body: trimmed || '已恢复默认标题',
+        tone: 'ok',
+      });
+      setRenameTarget(null);
+    } catch (error) {
+      setActionError(`重命名失败：${errorMessage(error)}`);
+    } finally {
+      setTopicBusy(false);
+    }
+  };
+
+  const submitGroup = async (nextGroupRaw: string) => {
+    if (!groupTarget || topicBusy) return;
+    const trimmed = nextGroupRaw.trim();
+    setTopicBusy(true);
+    setActionError(null);
+    try {
+      await api.updateSession(groupTarget.id, { topicGroup: trimmed || null });
+      await refreshHistory();
+      pushToast({
+        title: trimmed ? '已设置课题分组' : '已清除课题分组',
+        body: `${sessionTitle(groupTarget)}${trimmed ? ` → ${trimmed}` : ''}`,
+        tone: 'ok',
+      });
+      setGroupTarget(null);
+    } catch (error) {
+      setActionError(`设置分组失败：${errorMessage(error)}`);
+    } finally {
+      setTopicBusy(false);
+    }
+  };
+
+  const confirmDeleteTopic = async () => {
+    if (!deleteTarget || topicBusy) return;
+    const targetId = deleteTarget.id;
+    const targetName = sessionTitle(deleteTarget);
+    setTopicBusy(true);
+    setActionError(null);
+    try {
+      await api.deleteSession(targetId);
+      const remaining = history.filter((item) => item.id !== targetId);
+      if (sessionId === targetId) {
+        setActiveSessionId(remaining.find((item) => item.status !== 'archived')?.id ?? remaining[0]?.id ?? null);
+      }
+      await refreshHistory();
+      queryClient.removeQueries({ queryKey: ['session', targetId] });
+      pushToast({ title: '已永久删除课题', body: targetName, tone: 'ok' });
+      setDeleteTarget(null);
+    } catch (error) {
+      setActionError(`永久删除失败：${errorMessage(error)}`);
+    } finally {
+      setTopicBusy(false);
+    }
+  };
+
+  const showTopicHover = (item: HistoryItem, el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    const cardW = 276;
+    const cardH = 220;
+    const left =
+      rect.right + 10 + cardW <= window.innerWidth - 8
+        ? rect.right + 10
+        : Math.max(8, rect.left - cardW - 10);
+    const top = Math.min(Math.max(12, rect.top), Math.max(12, window.innerHeight - cardH - 12));
+    setHoveredTopic({ item, left, top });
+  };
+
+  const buildTopicMenuItems = (item: HistoryItem): DropdownItem[] => {
+    const isArchived = item.status === 'archived';
+    return [
+      {
+        kind: 'item',
+        id: 'pin',
+        label: item.pinned ? '取消置顶' : '置顶课题',
+        icon: item.pinned ? <PinOff size={14} aria-hidden="true" /> : <Pin size={14} aria-hidden="true" />,
+        onSelect: () => void handleTogglePin(item),
+      },
+      {
+        kind: 'item',
+        id: 'rename',
+        label: '重命名',
+        icon: <Pencil size={14} aria-hidden="true" />,
+        onSelect: () => {
+          setHoveredTopic(null);
+          setRenameDraft(item.title ?? sessionTitle(item));
+          setRenameTarget(item);
+        },
+      },
+      {
+        kind: 'item',
+        id: 'group',
+        label: '设置分组',
+        icon: <FolderOpen size={14} aria-hidden="true" />,
+        onSelect: () => {
+          setHoveredTopic(null);
+          setGroupDraft(item.topicGroup ?? '');
+          setGroupTarget(item);
+        },
+      },
+      {
+        kind: 'item',
+        id: 'archive',
+        label: isArchived ? '恢复课题' : '归档课题',
+        icon: isArchived ? <ArchiveRestore size={14} aria-hidden="true" /> : <Archive size={14} aria-hidden="true" />,
+        onSelect: () => void handleToggleArchive(item),
+      },
+      { kind: 'separator' },
+      {
+        kind: 'item',
+        id: 'delete',
+        label: '永久删除',
+        tone: 'danger',
+        icon: <Trash2 size={14} aria-hidden="true" />,
+        onSelect: () => {
+          setHoveredTopic(null);
+          setDeleteTarget(item);
+        },
+      },
+    ];
+  };
+
+  const renderTopicItem = (item: HistoryItem) => {
+    const pill =
+      item.status === 'archived'
+        ? { label: '已归档', cls: '' }
+        : item.linkedTask
+          ? { label: '已立项', cls: 'ok' }
+          : item.parseJobsRunning > 0
+            ? { label: '解析中', cls: 'warn' }
+            : { label: '探索中', cls: '' };
+    return (
+      <li key={item.id}>
+        <div
+          className={[
+            'topic-item',
+            item.id === sessionId ? 'is-active' : '',
+            item.pinned ? 'is-pinned' : '',
+            item.status === 'archived' ? 'is-archived' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          onMouseEnter={(event) => showTopicHover(item, event.currentTarget)}
+          onMouseLeave={() => setHoveredTopic((curr) => (curr?.item.id === item.id ? null : curr))}
+        >
+          <button
+            type="button"
+            className="topic-item__main"
+            onClick={() => selectSession(item.id)}
+          >
+            <div className="topic-item-top">
+              <span className="topic-item__title-wrap">
+                {item.pinned ? <Pin size={11} aria-hidden="true" className="topic-pin-ic" /> : null}
+                <b>{sessionTitle(item)}</b>
+              </span>
+              <span className={`pill ${pill.cls}`}>{pill.label}</span>
+            </div>
+            <div className="topic-item-meta">
+              <span>{formatDateTime(item.updatedAt)}</span>
+              <span>{item.messageCount} 条</span>
+            </div>
+          </button>
+          <div
+            className="topic-item__actions"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <DropdownMenu
+              align="end"
+              label={`管理课题 ${sessionTitle(item)}`}
+              triggerLabel="课题操作"
+              triggerClassName="topic-menu-btn"
+              trigger={<MoreHorizontal size={14} aria-hidden="true" />}
+              items={buildTopicMenuItems(item)}
+            />
+          </div>
+        </div>
+      </li>
+    );
+  };
+
   const refreshSession = async () => {
     if (!sessionId) return;
     await Promise.all([
@@ -923,6 +1192,19 @@ export function ExplorePage() {
               aria-label="筛选历史课题"
             />
           </div>
+          <SegmentedControl
+            ariaLabel="课题状态"
+            className="topic-rail-seg"
+            value={topicView}
+            onChange={(next) => {
+              setHoveredTopic(null);
+              setTopicView(next);
+            }}
+            options={[
+              ['active', `进行中 ${groupedTopics.activeCount}`],
+              ['archived', `已归档 ${groupedTopics.archivedCount}`],
+            ]}
+          />
           {historyQuery.isError ? (
             <p className="explore-error" role="alert">
               历史课题读取失败：{errorMessage(historyQuery.error)}
@@ -930,37 +1212,58 @@ export function ExplorePage() {
           ) : null}
           {historyQuery.isPending ? (
             <p className="intent-empty">正在读取历史课题…</p>
-          ) : filteredHistory.length === 0 ? (
+          ) : visibleTopicCount === 0 ? (
             <p className="intent-empty">
-              {history.length === 0 ? '还没有课题。点击 + 开始第一次探索。' : '没有匹配的课题。'}
+              {topicView === 'archived'
+                ? '还没有已归档课题。'
+                : history.length === 0
+                  ? '还没有课题。点击 + 开始第一次探索。'
+                  : '没有匹配的课题。'}
             </p>
           ) : (
-            <ul className="topic-list">
-              {filteredHistory.map((item) => {
-                const pill = item.linkedTask
-                  ? { label: '已立项', cls: 'ok' }
-                  : item.parseJobsRunning > 0
-                    ? { label: '解析中', cls: 'warn' }
-                    : { label: '探索中', cls: '' };
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className={`topic-item ${item.id === sessionId ? 'is-active' : ''}`}
-                      onClick={() => selectSession(item.id)}
-                    >
-                      <div className="topic-item-top">
-                        <b>{sessionTitle(item)}</b>
-                        <span className={`pill ${pill.cls}`}>{pill.label}</span>
-                      </div>
-                      <div className="topic-item-meta">
-                        <span>{formatDateTime(item.updatedAt)}</span>
-                        <span>{item.messageCount} 条消息</span>
-                      </div>
-                    </button>
-                  </li>
-                );
-              })}
+            <ul
+              className="topic-list"
+              onScroll={() => setHoveredTopic(null)}
+            >
+              {groupedTopics.pinned.length > 0 ? (
+                <li className="topic-group-block">
+                  <div className="topic-group-head">
+                    <Pin size={11} aria-hidden="true" />
+                    <span>置顶课题</span>
+                    <small>{groupedTopics.pinned.length}</small>
+                  </div>
+                  <ul className="topic-list" style={{ overflow: 'visible', paddingRight: 0 }}>
+                    {groupedTopics.pinned.map(renderTopicItem)}
+                  </ul>
+                </li>
+              ) : null}
+
+              {groupedTopics.groups.map((group) => (
+                <li key={group.name} className="topic-group-block">
+                  <div className="topic-group-head">
+                    <FolderOpen size={11} aria-hidden="true" />
+                    <span>{group.name}</span>
+                    <small>{group.items.length}</small>
+                  </div>
+                  <ul className="topic-list" style={{ overflow: 'visible', paddingRight: 0 }}>
+                    {group.items.map(renderTopicItem)}
+                  </ul>
+                </li>
+              ))}
+
+              {groupedTopics.ungrouped.length > 0 ? (
+                <li className="topic-group-block">
+                  {groupedTopics.pinned.length > 0 || groupedTopics.groups.length > 0 ? (
+                    <div className="topic-group-head">
+                      <span>未分组</span>
+                      <small>{groupedTopics.ungrouped.length}</small>
+                    </div>
+                  ) : null}
+                  <ul className="topic-list" style={{ overflow: 'visible', paddingRight: 0 }}>
+                    {groupedTopics.ungrouped.map(renderTopicItem)}
+                  </ul>
+                </li>
+              ) : null}
             </ul>
           )}
         </aside>
@@ -1085,59 +1388,67 @@ export function ExplorePage() {
             </p>
           ) : null}
 
-          <div className="chat-mm-bar">
-            <label className={`mm-chip ${uploading ? 'is-disabled' : ''}`} data-tip="上传截图 / 文档 / 视频 / 音频">
-              {uploading ? (
-                <Loader2 size={13} aria-hidden="true" />
-              ) : (
-                <Upload size={13} aria-hidden="true" />
-              )}
-              {uploading ? '上传中…' : '上传资料'}
-              <input
-                ref={fileInputRef}
-                type="file"
-                hidden
-                disabled={uploading}
-                onChange={(event) => void handleFile(event.target.files?.[0])}
-              />
-            </label>
-            {attachment && attachment.sessionId === sessionId ? (
-              <span className="explore-attachment">
-                <FileText size={13} aria-hidden="true" />
-                <span>{attachment.fileName}</span>
-                <button
-                  type="button"
-                  className="btn-icon sm"
-                  aria-label="移除待发送附件"
-                  onClick={() => setAttachment(null)}
-                >
-                  <X size={13} aria-hidden="true" />
-                </button>
+          <form className="explore-composer-card" onSubmit={(event) => void send(event)}>
+            <div className="explore-composer-tools">
+              <label className={`mm-chip ${uploading ? 'is-disabled' : ''}`} data-tip="上传截图 / 文档 / 视频 / 音频">
+                {uploading ? (
+                  <Loader2 size={13} aria-hidden="true" />
+                ) : (
+                  <Upload size={13} aria-hidden="true" />
+                )}
+                {uploading ? '上传中…' : '上传资料'}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  hidden
+                  disabled={uploading}
+                  onChange={(event) => void handleFile(event.target.files?.[0])}
+                />
+              </label>
+              {attachment && attachment.sessionId === sessionId ? (
+                <span className="explore-attachment">
+                  <FileText size={13} aria-hidden="true" />
+                  <span>{attachment.fileName}</span>
+                  <button
+                    type="button"
+                    className="btn-icon sm"
+                    aria-label="移除待发送附件"
+                    onClick={() => setAttachment(null)}
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                </span>
+              ) : null}
+              <span className="explore-spacer" />
+              <span className="muted" style={{ fontSize: 11 }}>
+                本地 Core / 统一 Runtime
               </span>
-            ) : null}
-            <span className="explore-spacer" />
-            <span className="muted" style={{ fontSize: 11 }}>
-              解析与对话均来自本地 Core / 统一 Runtime
-            </span>
-          </div>
+            </div>
 
-          <form className="chat-composer" onSubmit={(event) => void send(event)}>
-            <input
+            <AutoGrowTextarea
+              ref={composerRef}
+              className="explore-composer-textarea"
               value={composer}
               onChange={(event) => setComposer(event.target.value)}
+              onSubmit={() => void send()}
               placeholder="贴 GitHub 链接、输入想法，或直接说「把周期压到 5 周 / 融合 A+B」…"
               aria-label="向当前课题发送消息"
-              autoComplete="off"
               disabled={streaming?.pending || uploading}
+              minHeight={28}
+              maxHeight={180}
             />
-            <button
-              type="submit"
-              className={`send-btn sm ${composer.trim() || attachment ? 'is-ready' : ''}`}
-              aria-label="发送"
-              disabled={streaming?.pending || uploading || (!composer.trim() && !attachment)}
-            >
-              <Sparkles size={16} aria-hidden="true" />
-            </button>
+
+            <div className="explore-composer-foot">
+              <span className="explore-composer-hint">Enter 发送 · Shift+Enter 换行</span>
+              <button
+                type="submit"
+                className={`send-btn sm ${composer.trim() || attachment ? 'is-ready' : ''}`}
+                aria-label="发送"
+                disabled={streaming?.pending || uploading || (!composer.trim() && !attachment)}
+              >
+                <ArrowUp size={16} aria-hidden="true" />
+              </button>
+            </div>
           </form>
         </div>
 
@@ -1198,6 +1509,181 @@ export function ExplorePage() {
           </div>
         </aside>
       </div>
+
+      {hoveredTopic ? (
+        <Portal>
+          <div
+            className="topic-hover-card"
+            role="tooltip"
+            style={{ left: hoveredTopic.left, top: hoveredTopic.top }}
+          >
+            <div className="topic-hover-card__head">
+              <b>{sessionTitle(hoveredTopic.item)}</b>
+              <span className={`pill ${hoveredTopic.item.status === 'archived' ? '' : hoveredTopic.item.linkedTask ? 'ok' : ''}`}>
+                {hoveredTopic.item.status === 'archived'
+                  ? '已归档'
+                  : hoveredTopic.item.linkedTask
+                    ? '已立项'
+                    : '探索中'}
+              </span>
+            </div>
+            {(hoveredTopic.item.pinned || hoveredTopic.item.topicGroup) ? (
+              <div className="topic-hover-card__badges">
+                {hoveredTopic.item.pinned ? <span className="pill warn">已置顶</span> : null}
+                {hoveredTopic.item.topicGroup ? (
+                  <span className="pill">分组：{hoveredTopic.item.topicGroup}</span>
+                ) : null}
+              </div>
+            ) : null}
+            {hoveredTopic.item.linkedTask ? (
+              <div className="topic-hover-card__task">
+                关联任务：{hoveredTopic.item.linkedTask.displayCode} · {hoveredTopic.item.linkedTask.title}
+              </div>
+            ) : null}
+            <p className="topic-hover-card__preview">
+              {hoveredTopic.item.lastMessagePreview || hoveredTopic.item.firstUserMessage || '暂无对话内容'}
+            </p>
+            <div className="topic-hover-card__meta">
+              <span>消息：<strong>{hoveredTopic.item.messageCount} 条</strong></span>
+              <span>
+                解析：<strong>{hoveredTopic.item.parseJobsCompleted}/{hoveredTopic.item.parseJobCount}</strong>
+              </span>
+              <span>创建：<strong>{formatDateTime(hoveredTopic.item.createdAt)}</strong></span>
+              <span>更新：<strong>{formatDateTime(hoveredTopic.item.updatedAt)}</strong></span>
+            </div>
+          </div>
+        </Portal>
+      ) : null}
+
+      <Dialog
+        open={Boolean(renameTarget)}
+        onClose={() => !topicBusy && setRenameTarget(null)}
+        title="重命名课题"
+        description="留空保存将恢复使用关联任务或首条消息作为标题。"
+        size="sm"
+        dismissible={!topicBusy}
+      >
+        <form
+          className="loop-form-grid"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitRename();
+          }}
+        >
+          <label className="loop-field">
+            <span className="loop-field__label">课题名称</span>
+            <input
+              className="loop-input"
+              value={renameDraft}
+              onChange={(event) => setRenameDraft(event.target.value)}
+              placeholder="输入清晰简短的课题名称"
+              maxLength={120}
+              data-autofocus
+            />
+          </label>
+          <div className="loop-actions" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-ghost sm" disabled={topicBusy} onClick={() => setRenameTarget(null)}>
+              取消
+            </button>
+            <button type="submit" className="btn btn-primary sm" disabled={topicBusy}>
+              {topicBusy ? '保存中…' : '保存名称'}
+            </button>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(groupTarget)}
+        onClose={() => !topicBusy && setGroupTarget(null)}
+        title="设置课题分组"
+        description={groupTarget ? `课题：${sessionTitle(groupTarget)}` : undefined}
+        size="sm"
+        dismissible={!topicBusy}
+      >
+        <form
+          className="loop-form-grid"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitGroup(groupDraft);
+          }}
+        >
+          <label className="loop-field">
+            <span className="loop-field__label">分组名称</span>
+            <input
+              className="loop-input"
+              value={groupDraft}
+              onChange={(event) => setGroupDraft(event.target.value)}
+              placeholder="例如：产品研究、开源调研、内容选题"
+              maxLength={40}
+              data-autofocus
+            />
+          </label>
+          {groupedTopics.existingGroups.length > 0 ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {groupedTopics.existingGroups.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className={`chip static ${groupDraft.trim() === name ? 'is-picked' : ''}`}
+                  onClick={() => setGroupDraft(name)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className="loop-actions" style={{ justifyContent: 'space-between' }}>
+            <button
+              type="button"
+              className="btn btn-ghost sm"
+              disabled={topicBusy}
+              onClick={() => void submitGroup('')}
+            >
+              清除分组
+            </button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn-ghost sm" disabled={topicBusy} onClick={() => setGroupTarget(null)}>
+                取消
+              </button>
+              <button type="submit" className="btn btn-primary sm" disabled={topicBusy}>
+                {topicBusy ? '保存中…' : '保存分组'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onClose={() => !topicBusy && setDeleteTarget(null)}
+        title="永久删除课题"
+        description="该操作不可撤销，会同时删除此课题下的所有对话消息与临时空间文件。"
+        size="sm"
+        dismissible={!topicBusy}
+      >
+        <div className="loop-form-grid">
+          <div className="intent-item">
+            <b>{deleteTarget ? sessionTitle(deleteTarget) : ''}</b>
+            <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }}>
+              共 {deleteTarget?.messageCount ?? 0} 条消息
+              {deleteTarget?.linkedTask ? ` · 关联任务 ${deleteTarget.linkedTask.displayCode}（不会被删除）` : ''}
+            </p>
+          </div>
+          <div className="loop-actions" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-ghost sm" disabled={topicBusy} onClick={() => setDeleteTarget(null)}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary sm"
+              disabled={topicBusy}
+              onClick={() => void confirmDeleteTopic()}
+            >
+              {topicBusy ? '删除中…' : '确认永久删除'}
+            </button>
+          </div>
+        </div>
+      </Dialog>
     </section>
   );
 }

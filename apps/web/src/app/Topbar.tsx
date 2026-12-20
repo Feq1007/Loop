@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Clock, Menu, Moon, Plus, Search, Sparkles, Sun } from 'lucide-react';
+import { Clock, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Sparkles, Sun } from 'lucide-react';
 import { api } from '../api/client';
 import { useUiStore } from '../stores/ui-store';
 import { AppearanceMenu } from './AppearanceMenu';
@@ -21,6 +21,8 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
   const setQuickCaptureOpen = useUiStore((state) => state.setQuickCaptureOpen);
   const setTimeRecordsOpen = useUiStore((state) => state.setTimeRecordsOpen);
   const setCopilotOpen = useUiStore((state) => state.setCopilotOpen);
+  const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
+  const toggleSidebarCollapsed = useUiStore((state) => state.toggleSidebarCollapsed);
   const { data: proposals = [] } = useQuery({
     queryKey: ['proposals', 'pending'],
     queryFn: () => api.listPendingProposals(20),
@@ -38,6 +40,17 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
         onClick={onOpenNav}
       >
         <Menu size={19} aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
+        className="loop-icon-btn loop-sidebar-toggle"
+        aria-label={sidebarCollapsed ? '展开左侧导航栏' : '收起左侧导航栏'}
+        aria-expanded={!sidebarCollapsed}
+        data-tip={sidebarCollapsed ? '展开左侧导航栏' : '收起左侧导航栏'}
+        onClick={toggleSidebarCollapsed}
+      >
+        {sidebarCollapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
       </button>
 
       <div className="loop-crumb" data-tip={`${routeLabel} · ${subtitle}`}>

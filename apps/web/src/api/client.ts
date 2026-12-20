@@ -18,6 +18,7 @@ import {
   CreateTimeEntryInputSchema,
   DeleteMemoryResponseSchema,
   DeleteScheduleAllocationResponseSchema,
+  DeleteSessionResponseSchema,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
   KnowledgeSearchResponseSchema,
@@ -63,6 +64,7 @@ import {
   UpdateGoalInputSchema,
   UpdateScheduleAllocationInputSchema,
   UpdateScheduleAllocationResponseSchema,
+  UpdateSessionInputSchema,
   UpdateTaskInputSchema,
   UploadSessionAttachmentInputSchema,
 } from '@workplatform/shared';
@@ -88,6 +90,7 @@ import type {
   TypedTaskClosureInput,
   UpdateGoalInput,
   UpdateScheduleAllocationInput,
+  UpdateSessionInput,
   UpdateTaskInput,
   UploadSessionAttachmentInput,
 } from '@workplatform/shared';
@@ -373,6 +376,20 @@ export const api = {
       method: 'POST',
       body: CreateSessionInputSchema.parse(input),
     }),
+
+  updateSession: (id: string, input: UpdateSessionInput) =>
+    requestData(
+      `/api/v1/sessions/${encodeURIComponent(id)}`,
+      (raw) => SessionResponseSchema.parse(raw),
+      { method: 'PATCH', body: UpdateSessionInputSchema.parse(input) }
+    ),
+
+  deleteSession: (id: string) =>
+    requestData(
+      `/api/v1/sessions/${encodeURIComponent(id)}`,
+      (raw) => DeleteSessionResponseSchema.parse(raw),
+      { method: 'DELETE' }
+    ),
 
   getSession: (id: string) =>
     requestData(`/api/v1/sessions/${encodeURIComponent(id)}`, (raw) =>

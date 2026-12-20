@@ -19,6 +19,25 @@ import {
 
 const AUTH_TOKEN_STORAGE = 'loop.authToken';
 const MOTION_SETTINGS_STORAGE = 'loop.motionSettings';
+const SIDEBAR_COLLAPSED_STORAGE = 'loop.sidebarCollapsed';
+
+function loadSidebarCollapsed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function persistSidebarCollapsed(collapsed: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE, collapsed ? 'true' : 'false');
+  } catch {
+    // 忽略隐私模式写入异常
+  }
+}
 
 export interface MotionEffects {
   cursor: boolean;
@@ -100,8 +119,11 @@ export interface UiState {
   paletteOpen: boolean;
   authDialogOpen: boolean;
   quickCaptureOpen: boolean;
+  flashPoolOpen: boolean;
   timeRecordsOpen: boolean;
   copilotOpen: boolean;
+  sidebarCollapsed: boolean;
+  pendingExploreDraft: string | null;
   toasts: ToastNotice[];
 
   setTheme: (theme: Theme) => void;
@@ -120,8 +142,12 @@ export interface UiState {
   togglePalette: () => void;
   setAuthDialogOpen: (open: boolean) => void;
   setQuickCaptureOpen: (open: boolean) => void;
+  setFlashPoolOpen: (open: boolean) => void;
   setTimeRecordsOpen: (open: boolean) => void;
   setCopilotOpen: (open: boolean) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  toggleSidebarCollapsed: () => void;
+  setPendingExploreDraft: (draft: string | null) => void;
   pushToast: (toast: Omit<ToastNotice, 'id'>) => void;
   dismissToast: (id: string) => void;
 }
@@ -143,8 +169,11 @@ export const useUiStore = create<UiState>((set, get) => ({
   paletteOpen: false,
   authDialogOpen: false,
   quickCaptureOpen: false,
+  flashPoolOpen: false,
   timeRecordsOpen: false,
   copilotOpen: false,
+  sidebarCollapsed: loadSidebarCollapsed(),
+  pendingExploreDraft: null,
   toasts: [],
 
   setTheme: (theme) => {
@@ -209,8 +238,19 @@ export const useUiStore = create<UiState>((set, get) => ({
   togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen })),
   setAuthDialogOpen: (open) => set({ authDialogOpen: open }),
   setQuickCaptureOpen: (open) => set({ quickCaptureOpen: open }),
+  setFlashPoolOpen: (open) => set({ flashPoolOpen: open }),
   setTimeRecordsOpen: (open) => set({ timeRecordsOpen: open }),
   setCopilotOpen: (open) => set({ copilotOpen: open }),
+  setSidebarCollapsed: (collapsed) => {
+    persistSidebarCollapsed(collapsed);
+    set({ sidebarCollapsed: collapsed });
+  },
+  toggleSidebarCollapsed: () => {
+    const next = !get().sidebarCollapsed;
+    persistSidebarCollapsed(next);
+    set({ sidebarCollapsed: next });
+  },
+  setPendingExploreDraft: (draft) => set({ pendingExploreDraft: draft }),
 
   pushToast: (toast) => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;

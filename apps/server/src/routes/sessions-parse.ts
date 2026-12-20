@@ -4,6 +4,7 @@ import {
   ConfirmIdeaResponseSchema,
   CreateParseJobInputSchema,
   CreateSessionInputSchema,
+  DeleteSessionResponseSchema,
   JobListResponseSchema,
   JobResponseSchema,
   ParseJobCreateResponseSchema,
@@ -19,6 +20,7 @@ import {
   SessionPromoteResponseSchema,
   SessionResponseSchema,
   SessionSpaceResponseSchema,
+  UpdateSessionInputSchema,
   UploadSessionAttachmentInputSchema,
 } from '@workplatform/shared';
 import { getJob, listJobs } from '../domain/job-service.js';
@@ -31,12 +33,14 @@ import {
 import {
   confirmIdeaFromSession,
   createSession,
+  deleteSessionPermanently,
   getSessionDetail,
   getSessionSpaceInfo,
   handleUserChatTurn,
   listSessions,
   promoteSessionToCategory,
   querySessionHistory,
+  updateSession,
   uploadSessionAttachment,
 } from '../domain/session-service.js';
 import { streamSessionChatTurn, wantsEventStream } from './session-chat-stream.js';
@@ -74,6 +78,17 @@ export function registerSessionParseRoutes(app: FastifyInstance) {
     const detail = getSessionDetail(id);
     if (!detail) return reply.code(404).send({ error: 'SESSION_NOT_FOUND' });
     return SessionDetailResponseSchema.parse({ data: detail });
+  });
+
+  app.patch('/api/v1/sessions/:id', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = UpdateSessionInputSchema.parse(req.body ?? {});
+    return SessionResponseSchema.parse({ data: updateSession(id, body) });
+  });
+
+  app.delete('/api/v1/sessions/:id', async (req) => {
+    const { id } = req.params as { id: string };
+    return DeleteSessionResponseSchema.parse({ data: deleteSessionPermanently(id) });
   });
 
   app.post('/api/v1/sessions/:id/messages', async (req, reply) => {

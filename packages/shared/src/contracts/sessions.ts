@@ -9,6 +9,9 @@ export const SessionSchema = z
     taskId: z.string().nullable(),
     channel: z.string(),
     agentProfile: z.string().nullable(),
+    title: z.string().nullable(),
+    topicGroup: z.string().nullable(),
+    pinned: z.boolean(),
     workerThreadId: z.string().nullable(),
     status: z.string(),
     createdAt: z.string(),
@@ -81,9 +84,29 @@ export const AttachmentResultSchema = z
 export const CreateSessionInputSchema = z.object({
   taskId: z.string().optional(),
   agentProfile: z.string().optional(),
+  title: z.string().trim().max(120).optional(),
+  topicGroup: z.string().trim().max(40).optional(),
 });
 
 export type CreateSessionInput = z.infer<typeof CreateSessionInputSchema>;
+
+export const UpdateSessionInputSchema = z.object({
+  title: z.string().trim().max(120).nullable().optional(),
+  topicGroup: z.string().trim().max(40).nullable().optional(),
+  pinned: z.boolean().optional(),
+  status: z.enum(['active', 'archived']).optional(),
+});
+
+export type UpdateSessionInput = z.infer<typeof UpdateSessionInputSchema>;
+
+export const DeleteSessionResponseSchema = ApiDataSchema(
+  z
+    .object({
+      deleted: z.literal(true),
+      sessionId: z.string(),
+    })
+    .strict()
+);
 
 export const UploadSessionAttachmentInputSchema = z.object({
   fileName: z.string().min(1),

@@ -9,6 +9,50 @@
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   overflow: hidden;
   isolation: isolate;
+  transition: grid-template-columns var(--d-3) var(--ease-out);
+}
+
+@media (min-width: 901px) {
+  .loop-shell.is-sidebar-collapsed {
+    --sidebar-w: 0px;
+    grid-template-columns: 0px minmax(0, 1fr);
+  }
+
+  .loop-shell.is-sidebar-collapsed .loop-sidebar {
+    opacity: 0;
+    padding-inline: 0;
+    border-right-color: transparent;
+    pointer-events: none;
+  }
+}
+
+.loop-sidebar-toggle {
+  display: inline-grid;
+  flex: none;
+}
+
+@media (max-width: 900px) {
+  .loop-sidebar-toggle {
+    display: none;
+  }
+}
+
+.loop-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.loop-brand-collapse {
+  flex: none;
+  color: var(--ink-3);
+}
+
+@media (max-width: 900px) {
+  .loop-brand-collapse {
+    display: none;
+  }
 }
 
 .loop-pointer-field {
@@ -38,6 +82,7 @@
 .loop-sidebar {
   display: flex;
   width: var(--sidebar-w);
+  min-width: 0;
   min-height: 0;
   flex-direction: column;
   gap: var(--s-4);
@@ -47,6 +92,7 @@
   border-right: 1px solid var(--line);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+  transition: opacity var(--d-2) var(--ease-out), padding var(--d-3) var(--ease-out), border-color var(--d-2) var(--ease-out);
 }
 
 .loop-brand {
@@ -1445,25 +1491,33 @@ html.loop-idle .loop-side-cycle__steps i.is-now {
 
 .copilot-chat__form {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--s-2);
-  padding: var(--s-3) var(--s-4);
-  border-top: 1px solid var(--line);
+  margin: var(--s-2) var(--s-3) var(--s-3);
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  transition: border-color var(--d-2) var(--ease-out), box-shadow var(--d-2) var(--ease-out);
 }
 
-.copilot-chat__form input {
+.copilot-chat__form:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.copilot-chat__form textarea {
   flex: 1;
   min-width: 0;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-pill);
+  padding: 4px 2px;
+  border: 0;
   outline: 0;
-  background: var(--surface-2);
+  background: transparent;
   color: var(--ink);
   font-size: var(--t-sm);
+  line-height: 1.5;
 }
 
-.copilot-chat__form input:focus {
-  border-color: var(--accent);
+.copilot-chat__form textarea::placeholder {
+  color: var(--ink-4);
 }

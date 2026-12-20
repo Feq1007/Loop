@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, Check, Loader2, Sparkles, ShieldAlert, X } from 'lucide-react';
 import { api } from '../api/client';
 import { streamSessionMessage } from '../api/session-stream';
+import { AutoGrowTextarea } from '../design-system';
 import { errorMessage, formatDateTime } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
 
@@ -330,13 +331,15 @@ export function CopilotChat() {
       </div>
 
       <form className="copilot-chat__form" onSubmit={(event) => void send(event)}>
-        <input
+        <AutoGrowTextarea
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="问副驾驶：今天先做什么…"
+          onSubmit={() => void send()}
+          placeholder="问副驾驶：今天先做什么…（Enter 发送，Shift+Enter 换行）"
           aria-label="向副驾驶提问"
           disabled={streaming?.pending}
-          autoComplete="off"
+          minHeight={28}
+          maxHeight={140}
         />
         <button
           type="submit"

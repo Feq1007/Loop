@@ -58,6 +58,7 @@
 | REQ-20261220-03 | [查看](REQ-20261220-03-phase01-debt-cleanup/README.md) | Phase 0/1 收口切片 B：技术债清理与巨石路由领域拆分 | 已完成（删假登录与死适配器 + 0006 删空表 + 零示例记忆 + 9 域路由拆分 + 守卫防回潮） | 2026-12-20 |
 | REQ-20261220-04 | [查看](REQ-20261220-04-unified-controls-timefield-select-goal-modal/README.md) | 设计系统统一控件（TimeField + SelectMenu）与全站表单/弹窗一致化 | 已完成（TimeField + SelectMenu + 目标弹窗 + 全站去原生控件 + E2E 通过） | 2026-12-20 |
 | REQ-20261220-05 | [查看](REQ-20261220-05-quick-capture-demo-parity/README.md) | 快速记录（Quick Capture）完全对齐 Demo（闪念灵感 + 临时任务） | 已完成（双模式 + .mm-chip + TimeField + 冲突检测 + 排期落库 + E2E 通过） | 2026-12-20 |
+| REQ-20261220-06 | [查看](REQ-20261220-06-explore-topics-sidebar-composer/README.md) | 课题管理全能力、侧栏隐藏展开、自适应输入框与探索页卡片化 | 已完成（迁移 0007 + 置顶/重命名/分组/归档/删除 + 悬停卡 + AutoGrowTextarea） | 2026-12-20 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

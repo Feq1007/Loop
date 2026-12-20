@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   BookOpen,
   Code2,
+  PanelLeftClose,
   Plug,
   Video,
   Wallet,
@@ -164,6 +165,8 @@ function pluginIcon(id: string): ReactNode {
 export function Sidebar({ onNavigate, inert = false }: SidebarProps) {
   const location = useUiStore((state) => state.location);
   const navigateSpace = useUiStore((state) => state.navigateSpace);
+  const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
+  const setSidebarCollapsed = useUiStore((state) => state.setSidebarCollapsed);
   const { data: plugins = [], isPending } = useQuery({
     queryKey: ['plugins'],
     queryFn: api.listPlugins,
@@ -195,8 +198,8 @@ export function Sidebar({ onNavigate, inert = false }: SidebarProps) {
     <aside
       className={`loop-sidebar ${isHub ? 'is-hub' : 'is-spoke'}`}
       id="loop-sidebar"
-      aria-hidden={inert ? true : undefined}
-      inert={inert ? true : undefined}
+      aria-hidden={inert || sidebarCollapsed ? true : undefined}
+      inert={inert || sidebarCollapsed ? true : undefined}
     >
       <button
         type="button"
@@ -207,7 +210,18 @@ export function Sidebar({ onNavigate, inert = false }: SidebarProps) {
         <X size={18} aria-hidden="true" />
       </button>
 
-      <Brand onNavigate={onNavigate} />
+      <div className="loop-brand-row">
+        <Brand onNavigate={onNavigate} />
+        <button
+          type="button"
+          className="loop-icon-btn sm loop-brand-collapse"
+          aria-label="收起左侧导航栏"
+          data-tip="收起左侧导航栏"
+          onClick={() => setSidebarCollapsed(true)}
+        >
+          <PanelLeftClose size={15} aria-hidden="true" />
+        </button>
+      </div>
       <WorkspaceSwitcher onNavigate={onNavigate} />
 
       {isHub ? (

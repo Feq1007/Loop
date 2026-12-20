@@ -2,10 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ulid } from 'ulid';
 import { asc, desc, eq } from 'drizzle-orm';
+import { ERROR_CODES, WorkPlatformError, type UpdateSessionInput } from '@workplatform/shared';
 import { db } from '../db/index.js';
 import { aiMessages, aiSessions, artifacts, jobs, tasks } from '../db/schema.js';
 import { nowIso } from '../config.js';
-import { broadcastSse } from './events.js';
+import { appendDomainEventTx, broadcastSse } from './events.js';
 import { createIdeaTask, promoteIdeaTask, registerArtifact } from './task-service.js';
 import {
   getActiveRunForSession,
@@ -223,7 +224,12 @@ export function querySessionHistory(filter?: {
   const channelFilter = filter?.channel && filter.channel !== 'all' ? filter.channel : null;
   const bindingFilter = filter?.binding && filter.binding !== 'all' ? filter.binding : null;
 
-  const allSessions = db.select().from(aiSessions).orderBy(desc(aiSessions.updatedAt)).limit(300).all();
+  const allSessions = db
+    .select()
+    .from(aiSessions)
+    .orderBy(desc(aiSessions.pinned), desc(aiSessions.updatedAt))
+    .limit(300)
+    .all();
   const allTasks = db.select().from(tasks).all();
   const taskMap = new Map(allTasks.map((t) => [t.id, t]));
 
@@ -248,6 +254,8 @@ export function querySessionHistory(filter?: {
     if (q) {
       const haystacks = [
         s.id,
+        s.title || '',
+        s.topicGroup || '',
         s.agentProfile || '',
         linkedTask?.displayCode || '',
         linkedTask?.title || '',
@@ -288,15 +296,25 @@ export function querySessionHistory(filter?: {
   return results;
 }
 
-export function createSession(input: { taskId?: string; agentProfile?: string }) {
+export function createSession(input: {
+  taskId?: string;
+  agentProfile?: string;
+  title?: string;
+  topicGroup?: string;
+}) {
   const id = `ses_${ulid()}`;
   const ts = nowIso();
+  const normalizedTitle = input.title?.trim() || null;
+  const normalizedGroup = input.topicGroup?.trim() || null;
   db.insert(aiSessions)
     .values({
       id,
       taskId: input.taskId || null,
       channel: 'fast_lane',
       agentProfile: input.agentProfile || null,
+      title: normalizedTitle,
+      topicGroup: normalizedGroup,
+      pinned: false,
       status: 'active',
       createdAt: ts,
       updatedAt: ts,
@@ -304,6 +322,94 @@ export function createSession(input: { taskId?: string; agentProfile?: string })
     .run();
 
   return db.select().from(aiSessions).where(eq(aiSessions.id, id)).get()!;
+}
+
+export function updateSession(sessionId: string, patch: UpdateSessionInput) {
+  const current = db.select().from(aiSessions).where(eq(aiSessions.id, sessionId)).get();
+  if (!current) {
+    throw new WorkPlatformError(ERROR_CODES.NOT_FOUND, `SESSION_NOT_FOUND: ${sessionId}`, 404);
+  }
+  const ts = nowIso();
+  const nextTitle =
+    patch.title === undefined ? current.title : patch.title?.trim() ? patch.title.trim() : null;
+  const nextGroup =
+    patch.topicGroup === undefined
+      ? current.topicGroup
+      : patch.topicGroup?.trim()
+        ? patch.topicGroup.trim()
+        : null;
+  const nextPinned = patch.pinned ?? current.pinned;
+  const nextStatus = patch.status ?? current.status;
+
+  const updated = db.transaction((tx) => {
+    tx.update(aiSessions)
+      .set({
+        title: nextTitle,
+        topicGroup: nextGroup,
+        pinned: nextPinned,
+        status: nextStatus,
+        updatedAt: ts,
+      })
+      .where(eq(aiSessions.id, sessionId))
+      .run();
+
+    appendDomainEventTx(tx, {
+      aggregateType: 'session',
+      aggregateId: sessionId,
+      aggregateVersion: 1,
+      eventType: 'session.updated',
+      actorType: 'user',
+      actorId: 'user',
+      payload: {
+        sessionId,
+        title: nextTitle,
+        topicGroup: nextGroup,
+        pinned: nextPinned,
+        status: nextStatus,
+      },
+    });
+
+    return tx.select().from(aiSessions).where(eq(aiSessions.id, sessionId)).get()!;
+  });
+
+  broadcastSse('session.updated', {
+    sessionId,
+    title: updated.title,
+    topicGroup: updated.topicGroup,
+    pinned: updated.pinned,
+    status: updated.status,
+  });
+
+  return updated;
+}
+
+export function deleteSessionPermanently(sessionId: string): { deleted: true; sessionId: string } {
+  const current = db.select().from(aiSessions).where(eq(aiSessions.id, sessionId)).get();
+  if (!current) {
+    throw new WorkPlatformError(ERROR_CODES.NOT_FOUND, `SESSION_NOT_FOUND: ${sessionId}`, 404);
+  }
+
+  db.transaction((tx) => {
+    tx.delete(aiSessions).where(eq(aiSessions.id, sessionId)).run();
+    appendDomainEventTx(tx, {
+      aggregateType: 'session',
+      aggregateId: sessionId,
+      aggregateVersion: 1,
+      eventType: 'session.deleted',
+      actorType: 'user',
+      actorId: 'user',
+      payload: { sessionId },
+    });
+  });
+
+  try {
+    cleanupSessionSpace(sessionId);
+  } catch {
+    // 临时空间目录不存在或已清理时忽略
+  }
+
+  broadcastSse('session.deleted', { sessionId });
+  return { deleted: true, sessionId };
 }
 
 export function getSessionDetail(sessionId: string) {
