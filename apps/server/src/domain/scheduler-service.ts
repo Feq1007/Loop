@@ -16,6 +16,7 @@ import {
   taskDependencies,
   proposals,
   scheduleAllocations,
+  memories,
 } from '../db/schema.js';
 import { config, nowIso } from '../config.js';
 import { appendDomainEventTx, broadcastSse } from './events.js';
@@ -74,12 +75,68 @@ function addDaysIsoDate(baseIso: string, dayOffset: number): string {
   return addDaysToDateKey(baseDay, dayOffset);
 }
 
+function parseScheduleMemoryConstraints(nowIsoStr: string): {
+  minStartMinute: number;
+  eveningTaskCap: number | null;
+  avoidEvening: boolean;
+} {
+  const rows = db
+    .select()
+    .from(memories)
+    .where(eq(memories.confirmationStatus, 'user_confirmed'))
+    .all()
+    .filter((m) => !m.validUntil || m.validUntil >= nowIsoStr);
+
+  let minStartMinute = 9 * 60;
+  let eveningTaskCap: number | null = null;
+  let avoidEvening = false;
+
+  for (const row of rows) {
+    const text = row.content;
+    const notBeforeMatch = /不早于\s*(\d{1,2})(?::(\d{2})|点|时)?/.exec(text);
+    if (notBeforeMatch) {
+      const hour = Number(notBeforeMatch[1]);
+      const min = notBeforeMatch[2] ? Number(notBeforeMatch[2]) : 0;
+      if (hour >= 0 && hour <= 22 && min >= 0 && min < 60) {
+        minStartMinute = Math.max(minStartMinute, hour * 60 + min);
+      }
+    }
+    const eveningCapMatch = /(?:晚上|每晚|晚间)(?:只排|最多排?|不超过)\s*(\d+)\s*(?:件|个|项)/.exec(text);
+    if (eveningCapMatch) {
+      const cap = Number(eveningCapMatch[1]);
+      if (Number.isFinite(cap) && cap >= 0) {
+        eveningTaskCap = eveningTaskCap === null ? cap : Math.min(eveningTaskCap, cap);
+      }
+    }
+    if (/晚上不排|晚间不排|避免晚上/.test(text)) {
+      avoidEvening = true;
+    }
+  }
+
+  return { minStartMinute, eveningTaskCap, avoidEvening };
+}
+
+function diffDateKeys(fromKey: string, toKey: string): number {
+  const [fy, fm, fd] = fromKey.split('-').map(Number);
+  const [ty, tm, td] = toKey.split('-').map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
+}
+
+function hasOverlap(
+  intervals: Array<{ start: number; end: number }>,
+  start: number,
+  end: number
+): boolean {
+  return intervals.some((iv) => iv.start < end && start < iv.end);
+}
+
 /**
  * 确定性排期优化器：
- * 1) 对候选任务与前置依赖做拓扑排序（确保 finish_to_start 上游先于下游排期）；
- * 2) 尊重已锁定日程块（locked=true）占用的时间与精力配额；
- * 3) 每天按工作日/周末窗口分配专注时段，严格不超过 dailyEnergyBudget 与 dailyFocusMinutes；
- * 4) 产出可审阅、可回滚的 plan_versions(status='draft')，绝不未经确认覆盖正式日程。
+ * 1) 对候选任务（含 inbox/todo/doing，自动排除窗口内已排期任务）与前置依赖做拓扑排序；
+ * 2) 尊重已确认排期记忆约束与所有既有日程块（避免重叠）；
+ * 3) 当今天落入排期窗口时，自动跳过已过去的日期；
+ * 4) 优先尝试晚间 19:00 专注时段，若冲突则在 [09:00, 22:30] 内寻找真实空闲区间；
+ * 5) 产出可审阅、可回滚的 plan_versions(status='draft')，绝不未经确认覆盖正式日程。
  */
 export function proposeDeterministicSchedule(input: {
   goalId?: string;
@@ -91,22 +148,40 @@ export function proposeDeterministicSchedule(input: {
   dailyFocusMinutes?: number;
 }): ScheduleProposalResult {
   const now = new Date();
+  const nowMs = now.getTime();
   const windowStart = input.windowStart || now.toISOString();
   const windowEnd =
-    input.windowEnd || new Date(now.getTime() + 7 * 24 * 3600 * 1000).toISOString();
+    input.windowEnd || new Date(nowMs + 7 * 24 * 3600 * 1000).toISOString();
   const dailyEnergyBudget = Math.max(2, Math.min(20, input.dailyEnergyBudget ?? 8));
   const dailyFocusMinutes = Math.max(30, Math.min(480, input.dailyFocusMinutes ?? 180));
+
+  const startMs = Date.parse(windowStart);
+  const endMs = Date.parse(windowEnd);
+  const totalDays = Math.max(1, Math.min(30, Math.ceil((endMs - startMs) / (24 * 3600 * 1000))));
 
   const allTasks = db.select().from(tasks).all().filter((t) => !t.deletedAt);
   const taskMap = new Map(allTasks.map((t) => [t.id, t]));
   const allDeps = db.select().from(taskDependencies).all();
   assertDagAcyclic(allDeps);
 
-  // 选择候选未完成任务
+  const allAllocs = db.select().from(scheduleAllocations).all();
+  const alreadyScheduledInWindow = new Set(
+    allAllocs
+      .filter((a) => Date.parse(a.endAt) > startMs && Date.parse(a.startAt) < endMs)
+      .map((a) => a.taskId)
+  );
+
+  // 选择候选未完成任务（未显式传 taskIds 时包含 inbox/todo/doing，且排除本窗口已有排期任务）
   const candidateTasks = (
     input.taskIds && input.taskIds.length > 0
-      ? input.taskIds.map((id) => taskMap.get(id)).filter((t): t is NonNullable<typeof t> => Boolean(t))
-      : allTasks.filter((t) => t.status === 'todo' || t.status === 'doing')
+      ? input.taskIds
+          .map((id) => taskMap.get(id))
+          .filter((t): t is NonNullable<typeof t> => Boolean(t))
+      : allTasks.filter(
+          (t) =>
+            (t.status === 'inbox' || t.status === 'todo' || t.status === 'doing') &&
+            !alreadyScheduledInWindow.has(t.id)
+        )
   ).filter((t) => t.status !== 'done' && t.status !== 'canceled');
 
   // 计算拓扑层级（上游未完成任务越深，层级越靠后）
@@ -132,31 +207,47 @@ export function proposeDeterministicSchedule(input: {
     const da = getDepth(a.id);
     const dbDepth = getDepth(b.id);
     if (da !== dbDepth) return da - dbDepth;
-    if (a.priority !== b.priority) return a.priority - b.priority;
+    if (b.priority !== a.priority) return b.priority - a.priority;
     const dueA = a.dueAt ? Date.parse(a.dueAt) : Number.MAX_SAFE_INTEGER;
     const dueB = b.dueAt ? Date.parse(b.dueAt) : Number.MAX_SAFE_INTEGER;
     return dueA - dueB;
   });
 
-  // 统计窗口内已锁定时间块的精力与分钟占用
-  const lockedAllocs = db
-    .select()
-    .from(scheduleAllocations)
-    .where(eq(scheduleAllocations.locked, true))
-    .all();
-
+  // 统计窗口内所有既有时间块的占用区间、精力与分钟（防止与已锁定或既有日程重叠）
   const dayEnergyUsed = new Map<string, number>();
   const dayMinutesUsed = new Map<string, number>();
-  for (const la of lockedAllocs) {
-    const dayKey = dateKeyInTimeZone(new Date(la.startAt), config.appTimezone);
-    dayEnergyUsed.set(dayKey, (dayEnergyUsed.get(dayKey) || 0) + la.energyCost);
-    const mins = Math.max(15, Math.round((Date.parse(la.endAt) - Date.parse(la.startAt)) / 60000));
-    dayMinutesUsed.set(dayKey, (dayMinutesUsed.get(dayKey) || 0) + mins);
+  const dayBusyIntervals = new Map<string, Array<{ start: number; end: number }>>();
+  const dayEveningCount = new Map<string, number>();
+
+  for (const alloc of allAllocs) {
+    const aStart = Date.parse(alloc.startAt);
+    const aEnd = Date.parse(alloc.endAt);
+    if (!Number.isFinite(aStart) || !Number.isFinite(aEnd) || aEnd <= aStart) continue;
+    const dayKey = dateKeyInTimeZone(new Date(aStart), config.appTimezone);
+    const list = dayBusyIntervals.get(dayKey) ?? [];
+    list.push({ start: aStart, end: aEnd });
+    dayBusyIntervals.set(dayKey, list);
+
+    if (alloc.locked) {
+      dayEnergyUsed.set(dayKey, (dayEnergyUsed.get(dayKey) || 0) + alloc.energyCost);
+      const mins = Math.max(15, Math.round((aEnd - aStart) / 60000));
+      dayMinutesUsed.set(dayKey, (dayMinutesUsed.get(dayKey) || 0) + mins);
+    }
+
+    const eveningStartMs = Date.parse(zonedDateTimeToUtcIso(dayKey, 18, 0, config.appTimezone));
+    if (aEnd > eveningStartMs) {
+      dayEveningCount.set(dayKey, (dayEveningCount.get(dayKey) || 0) + 1);
+    }
   }
 
-  const startMs = Date.parse(windowStart);
-  const endMs = Date.parse(windowEnd);
-  const totalDays = Math.max(1, Math.min(30, Math.ceil((endMs - startMs) / (24 * 3600 * 1000))));
+  const constraints = parseScheduleMemoryConstraints(now.toISOString());
+  const windowIncludesNow = nowMs >= startMs && nowMs <= endMs;
+  const windowStartKey = dateKeyInTimeZone(new Date(windowStart), config.appTimezone);
+  const todayKey = dateKeyInTimeZone(now, config.appTimezone);
+  const minDayIndex = windowIncludesNow
+    ? Math.max(0, Math.min(totalDays - 1, diffDateKeys(windowStartKey, todayKey)))
+    : 0;
+  const nextQuarterMs = Math.ceil(nowMs / (15 * 60000)) * (15 * 60000);
 
   const allocations: ProposedSlot[] = [];
   const conflicts: ScheduleProposalResult['conflicts'] = [];
@@ -168,7 +259,7 @@ export function proposeDeterministicSchedule(input: {
     const energy = Math.max(1, Math.min(5, task.energyCost || 2));
 
     // 检查前置依赖是否已在当前窗口排定或已完成
-    let earliestDay = 0;
+    let earliestDay = minDayIndex;
     let blockedByExternal = false;
     const upstreams = allDeps.filter((d) => d.taskId === task.id);
     for (const u of upstreams) {
@@ -203,46 +294,90 @@ export function proposeDeterministicSchedule(input: {
       const usedE = dayEnergyUsed.get(dayStr) || 0;
       const usedM = dayMinutesUsed.get(dayStr) || 0;
 
-      if (usedE + energy <= dailyEnergyBudget && usedM + estMins <= dailyFocusMinutes) {
-        // 默认排在该时区晚间个人专注时段 19:00，再按当日已占用分钟顺延。
-        const startHourOffset = Math.floor(usedM / 60);
-        const startMinOffset = usedM % 60;
-        const slotStart = new Date(
-          zonedDateTimeToUtcIso(dayStr, 19, 0, config.appTimezone)
-        );
-        slotStart.setUTCMinutes(slotStart.getUTCMinutes() + startHourOffset * 60 + startMinOffset);
-        const slotEnd = new Date(slotStart.getTime() + estMins * 60000);
+      if (usedE + energy > dailyEnergyBudget || usedM + estMins > dailyFocusMinutes) {
+        continue;
+      }
 
-        const reasons = [`P${task.priority}`, `精力消耗 ${energy}/${dailyEnergyBudget}`];
-        if (upstreams.length > 0) reasons.push('满足前置依赖顺序');
-        if (task.dueAt && slotEnd.toISOString() > task.dueAt) {
-          reasons.push('WARN: 排期晚于截止时间');
-          conflicts.push({
-            taskId: task.id,
-            displayCode: task.displayCode,
-            code: 'DEADLINE_OVERFLOW',
-            message: `排期结束 (${dateKeyInTimeZone(slotEnd, config.appTimezone)}) 晚于截止日期 (${dateKeyInTimeZone(new Date(task.dueAt), config.appTimezone)})`,
-          });
+      const busy = dayBusyIntervals.get(dayStr) ?? [];
+      const dayStartBaseMs = Date.parse(zonedDateTimeToUtcIso(dayStr, 0, 0, config.appTimezone));
+      const eveningBoundaryMs = dayStartBaseMs + 18 * 60 * 60000;
+      const eveningCount = dayEveningCount.get(dayStr) || 0;
+      const eveningAllowed =
+        !constraints.avoidEvening &&
+        (constraints.eveningTaskCap === null || eveningCount < constraints.eveningTaskCap);
+
+      const minStartMin = Math.max(9 * 60, constraints.minStartMinute);
+      const latestEndMin = 22 * 60 + 30;
+      const maxStartMin = latestEndMin - estMins;
+      if (maxStartMin < minStartMin) continue;
+
+      const isToday = windowIncludesNow && dayStr === todayKey;
+      const candidateStartMins: number[] = [];
+      if (eveningAllowed && 19 * 60 >= minStartMin && 19 * 60 <= maxStartMin) {
+        candidateStartMins.push(19 * 60);
+      }
+      for (let m = 19 * 60 + 15; m <= maxStartMin; m += 15) {
+        if (eveningAllowed && m >= minStartMin) candidateStartMins.push(m);
+      }
+      for (let m = minStartMin; m <= Math.min(maxStartMin, 18 * 60 - estMins); m += 15) {
+        candidateStartMins.push(m);
+      }
+      if (eveningAllowed) {
+        for (let m = Math.max(minStartMin, 18 * 60 - estMins + 15); m < 19 * 60 && m <= maxStartMin; m += 15) {
+          candidateStartMins.push(m);
         }
+      }
 
-        allocations.push({
+      let chosenStartMs: number | null = null;
+      for (const sm of candidateStartMins) {
+        const candStart = dayStartBaseMs + sm * 60000;
+        const candEnd = candStart + estMins * 60000;
+        if (isToday && candStart < nextQuarterMs) continue;
+        if (!hasOverlap(busy, candStart, candEnd)) {
+          chosenStartMs = candStart;
+          break;
+        }
+      }
+
+      if (chosenStartMs === null) continue;
+
+      const slotStart = new Date(chosenStartMs);
+      const slotEnd = new Date(chosenStartMs + estMins * 60000);
+
+      const reasons = [`P${task.priority}`, `精力消耗 ${energy}/${dailyEnergyBudget}`];
+      if (upstreams.length > 0) reasons.push('满足前置依赖顺序');
+      if (task.dueAt && slotEnd.toISOString() > task.dueAt) {
+        reasons.push('WARN: 排期晚于截止时间');
+        conflicts.push({
           taskId: task.id,
           displayCode: task.displayCode,
-          title: task.title,
-          categoryDir: task.categoryDir,
-          startAt: slotStart.toISOString(),
-          endAt: slotEnd.toISOString(),
-          durationMinutes: estMins,
-          energyCost: energy,
-          reasonCodes: reasons,
+          code: 'DEADLINE_OVERFLOW',
+          message: `排期结束 (${dateKeyInTimeZone(slotEnd, config.appTimezone)}) 晚于截止日期 (${dateKeyInTimeZone(new Date(task.dueAt), config.appTimezone)})`,
         });
-
-        dayEnergyUsed.set(dayStr, usedE + energy);
-        dayMinutesUsed.set(dayStr, usedM + estMins);
-        scheduledDayIndex.set(task.id, dIdx);
-        placed = true;
-        break;
       }
+
+      allocations.push({
+        taskId: task.id,
+        displayCode: task.displayCode,
+        title: task.title,
+        categoryDir: task.categoryDir,
+        startAt: slotStart.toISOString(),
+        endAt: slotEnd.toISOString(),
+        durationMinutes: estMins,
+        energyCost: energy,
+        reasonCodes: reasons,
+      });
+
+      busy.push({ start: chosenStartMs, end: slotEnd.getTime() });
+      dayBusyIntervals.set(dayStr, busy);
+      if (slotEnd.getTime() > eveningBoundaryMs) {
+        dayEveningCount.set(dayStr, eveningCount + 1);
+      }
+      dayEnergyUsed.set(dayStr, usedE + energy);
+      dayMinutesUsed.set(dayStr, usedM + estMins);
+      scheduledDayIndex.set(task.id, dIdx);
+      placed = true;
+      break;
     }
 
     if (!placed) {
@@ -250,7 +385,7 @@ export function proposeDeterministicSchedule(input: {
         taskId: task.id,
         displayCode: task.displayCode,
         title: task.title,
-        reason: `窗口内每日精力预算 (${dailyEnergyBudget}) 或专注时长 (${dailyFocusMinutes}m) 已满`,
+        reason: `窗口内可用时段、每日精力预算 (${dailyEnergyBudget}) 或专注时长 (${dailyFocusMinutes}m) 已满`,
       });
     }
   }
@@ -400,6 +535,11 @@ export function commitPlanVersion(input: {
           reasonCodesJson: s.reasonCodes || [],
           createdAt: ts,
         })
+        .run();
+
+      tx.update(tasks)
+        .set({ plannedStartAt: s.startAt, updatedAt: ts })
+        .where(eq(tasks.id, s.taskId))
         .run();
     }
 
@@ -693,6 +833,18 @@ export function deleteScheduleAllocation(allocationId: string): {
     tx.delete(scheduleAllocations)
       .where(eq(scheduleAllocations.id, allocationId))
       .run();
+
+    const remainingForTask = tx
+      .select({ id: scheduleAllocations.id })
+      .from(scheduleAllocations)
+      .where(eq(scheduleAllocations.taskId, current.taskId))
+      .all();
+    if (remainingForTask.length === 0) {
+      tx.update(tasks)
+        .set({ plannedStartAt: null, updatedAt: nowIso() })
+        .where(eq(tasks.id, current.taskId))
+        .run();
+    }
 
     appendDomainEventTx(tx, {
       aggregateType: 'schedule_allocation',

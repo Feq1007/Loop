@@ -205,8 +205,356 @@
   outline-offset: 2px;
 }
 
+/* ================= Schedule 视图扩展（日 / 周 / 月 / 年） ================= */
+.bl-item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bl-item-head b {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 4px;
+}
+
+.bl-item-action {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--hue, var(--c-schedule)) 38%, transparent);
+  background: color-mix(in srgb, var(--hue, var(--c-schedule)) 10%, var(--surface));
+  color: var(--hue, var(--c-schedule));
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--d-1), color var(--d-1), transform var(--d-1);
+}
+
+.bl-item-action:hover {
+  background: var(--hue, var(--c-schedule));
+  color: var(--on-color);
+  transform: translateY(-1px);
+}
+
+.cal-head.is-day {
+  grid-template-columns: 60px minmax(0, 1fr);
+}
+
+.cal-grid.is-day {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cal-col.is-interactive {
+  cursor: copy;
+}
+
+.cal-event.is-ghost {
+  opacity: 0.9;
+  border-style: dashed;
+  pointer-events: none;
+}
+
+.cal-event.is-ghost::after {
+  content: "拟";
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--hue, var(--c-schedule));
+  color: var(--on-color);
+}
+
+.cal-month {
+  display: flex;
+  flex-direction: column;
+}
+
+.cal-month-head {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.cal-month-wd {
+  padding: 10px 8px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.cal-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.cal-month-cell {
+  min-height: 112px;
+  padding: 8px;
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  background: var(--surface);
+  transition: background-color var(--d-1);
+}
+
+.cal-month-cell:nth-child(7n + 1) {
+  border-left: 0;
+}
+
+.cal-month-cell:hover {
+  background: var(--surface-2);
+}
+
+.cal-month-cell.is-muted {
+  background: color-mix(in srgb, var(--surface-2) 60%, var(--surface));
+}
+
+.cal-month-cell.is-today {
+  background: color-mix(in srgb, var(--c-schedule) 6%, var(--surface));
+}
+
+.cal-month-day-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.cal-month-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.cal-month-cell.is-muted .cal-month-num {
+  color: var(--ink-4);
+}
+
+.cal-month-cell.is-today .cal-month-num {
+  background: var(--c-schedule);
+  color: var(--on-color);
+}
+
+.cal-month-num:hover {
+  background: var(--surface-3);
+}
+
+.cal-month-cell.is-today .cal-month-num:hover {
+  background: var(--c-schedule);
+}
+
+.cal-month-add {
+  font-size: 11px;
+  color: var(--ink-4);
+  opacity: 0;
+  transition: opacity var(--d-1), color var(--d-1);
+}
+
+.cal-month-cell:hover .cal-month-add {
+  opacity: 1;
+  color: var(--c-schedule);
+}
+
+.cal-month-chip {
+  width: 100%;
+  text-align: left;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border-left: 3px solid var(--hue, var(--c-schedule));
+  background: color-mix(in srgb, var(--hue, var(--c-schedule)) 14%, var(--surface));
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.cal-month-chip:hover {
+  background: color-mix(in srgb, var(--hue, var(--c-schedule)) 24%, var(--surface));
+}
+
+.cal-month-more {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  padding-left: 4px;
+}
+
+.cal-year-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-4);
+  padding: var(--s-5);
+}
+
+.cal-year-card {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--s-4);
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: transform var(--d-2) var(--ease-out), box-shadow var(--d-2), border-color var(--d-2);
+}
+
+.cal-year-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-2);
+  border-color: color-mix(in srgb, var(--c-schedule) 45%, transparent);
+}
+
+.cal-year-card.is-current {
+  border-color: var(--c-schedule);
+  background: color-mix(in srgb, var(--c-schedule) 6%, var(--surface));
+}
+
+.cal-year-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cal-year-hd b {
+  font-family: var(--font-display);
+  font-size: var(--t-md);
+  font-weight: 600;
+}
+
+.cal-year-hd small {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.cal-year-mini {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.cal-year-dot {
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: var(--surface-3);
+  font-size: 8.5px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-4);
+}
+
+.cal-year-dot.is-blank {
+  background: transparent;
+}
+
+.cal-year-dot.lvl-1 {
+  background: color-mix(in srgb, var(--c-schedule) 24%, var(--surface));
+  color: var(--ink-2);
+}
+
+.cal-year-dot.lvl-2 {
+  background: color-mix(in srgb, var(--c-schedule) 50%, var(--surface));
+  color: var(--ink);
+}
+
+.cal-year-dot.lvl-3 {
+  background: var(--c-schedule);
+  color: var(--on-color);
+  font-weight: 700;
+}
+
+.cal-year-dot.is-today {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.sched-free-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.sched-free-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--c-schedule) 35%, transparent);
+  background: color-mix(in srgb, var(--c-schedule) 10%, var(--surface));
+  color: var(--c-schedule);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sched-free-chip:hover {
+  background: var(--c-schedule);
+  color: var(--on-color);
+}
+
+.sched-proposal-banner {
+  padding: var(--s-4);
+  margin-bottom: var(--s-4);
+}
+
+.sched-proposal-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sched-view-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1200px) {
+  .cal-year-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 780px) {
+  .cal-year-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cal-month-cell {
+    min-height: 82px;
+    padding: 5px;
+  }
+}
+
 @media (max-width: 640px) {
   .sched-edit-grid {
+    grid-template-columns: 1fr;
+  }
+  .cal-year-grid {
     grid-template-columns: 1fr;
   }
 }
