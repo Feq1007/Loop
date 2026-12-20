@@ -155,7 +155,12 @@ export function invalidationKeysForEvent(
     add(['jobs']);
     add(['parse-jobs']);
     add(['tasks']);
-    if (sessionId) add(['session', sessionId]);
+    if (sessionId) {
+      add(['session', sessionId]);
+      if (eventType.startsWith('parse_job.') || eventType.startsWith('content.parse_')) {
+        add(['session-space', sessionId]);
+      }
+    }
     if (taskId) add(['task', taskId]);
   }
 
@@ -178,9 +183,13 @@ function pushEventToast(eventType: string, payload: Record<string, unknown>): vo
     return;
   }
   if (eventType === 'content.parse_ready') {
+    const parsedTitle =
+      typeof payload.parsedTitle === 'string' && payload.parsedTitle.trim()
+        ? payload.parsedTitle.trim()
+        : '';
     store.pushToast({
-      title: '内容解析完成',
-      body: '结果已写入当前会话工作空间。',
+      title: parsedTitle ? `解析完成：${parsedTitle}` : '内容解析完成',
+      body: '解析完成 · 正在结合对话上下文补充探讨',
       tone: 'ok',
     });
     return;

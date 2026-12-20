@@ -398,6 +398,110 @@
   color: var(--ink-2);
 }
 
+.explore .explore-system-card {
+  display: grid;
+  gap: 8px;
+  padding: 11px 13px;
+  margin: 4px 0;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-1);
+}
+
+.explore .explore-system-card.is-started {
+  border-color: color-mix(in srgb, var(--c-explore) 30%, var(--line));
+  background: color-mix(in srgb, var(--c-explore) 6%, var(--surface));
+}
+
+.explore .explore-system-card.is-ready {
+  border-color: color-mix(in srgb, var(--ok) 32%, var(--line));
+  background: color-mix(in srgb, var(--ok) 6%, var(--surface));
+}
+
+.explore .explore-system-card.is-failed {
+  border-color: color-mix(in srgb, var(--err) 35%, var(--line));
+  background: color-mix(in srgb, var(--err) 6%, var(--surface));
+}
+
+.explore .explore-system-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.explore .explore-system-card__icon {
+  flex: 0 0 auto;
+  color: var(--ink-2);
+}
+
+.explore .explore-system-card.is-started .explore-system-card__icon {
+  color: var(--c-explore);
+}
+
+.explore .explore-system-card.is-ready .explore-system-card__icon {
+  color: var(--ok);
+}
+
+.explore .explore-system-card.is-failed .explore-system-card__icon {
+  color: var(--err);
+}
+
+.explore .explore-system-card__title {
+  font-size: var(--t-xs);
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.explore .explore-system-card__time {
+  font-size: 11px;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+}
+
+.explore .explore-system-card__body,
+.explore .explore-system-card__excerpt {
+  margin: 0;
+  font-size: var(--t-xs);
+  line-height: 1.55;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.explore .explore-system-card__excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.explore .explore-system-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.explore .explore-system-card__chip {
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .explore .explore-spacer {
   flex: 1;
 }

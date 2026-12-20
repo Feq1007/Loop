@@ -60,6 +60,7 @@
 | REQ-20261220-05 | [查看](REQ-20261220-05-quick-capture-demo-parity/README.md) | 快速记录（Quick Capture）完全对齐 Demo（闪念灵感 + 临时任务） | 已完成（双模式 + .mm-chip + TimeField + 冲突检测 + 排期落库 + E2E 通过） | 2026-12-20 |
 | REQ-20261220-06 | [查看](REQ-20261220-06-explore-topics-sidebar-composer/README.md) | 课题管理全能力、侧栏隐藏展开、自适应输入框与探索页卡片化 | 已完成（迁移 0007 + 置顶/重命名/分组/归档/删除 + 悬停卡 + AutoGrowTextarea + E2E 通过） | 2026-12-20 |
 | REQ-20261220-07 | [查看](REQ-20261220-07-flash-pool-and-main-flow-e2e/README.md) | 顶部闪念池弹窗（关键词/标签筛选 + 一键探索）与主流程 E2E 验收 | 已完成（顶栏闪念池 + 标签/关键词筛选 + 一键探索预填 + E2E 通过） | 2026-12-20 |
+| REQ-20261220-08 | [查看](REQ-20261220-08-tiered-url-intent-and-async-parse-loop/README.md) | 分级 URL 意图识别、双轨异步解析闭环与 GitHub/HTML 解析修复 | 已完成（rule_regex 双轨 + 6s 收尾回调 + HTML/GitHub 解析修复 + 生命周期卡片） | 2026-12-20 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

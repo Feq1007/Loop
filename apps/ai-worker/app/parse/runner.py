@@ -50,6 +50,27 @@ MAX_KEYFRAMES = max(1, int(os.getenv("PARSE_MAX_KEYFRAMES", "20")))
 UMI_OCR_URL = os.getenv("UMI_OCR_URL", "http://127.0.0.1:1260/api/ocr").strip()
 YTDLP_COOKIES_FILE = os.getenv("YTDLP_COOKIES_FILE", "").strip()
 TEXT_PREVIEW_LIMIT = 30_000
+HTML_RAW_READ_LIMIT = 2_000_000
+GITHUB_API_MAX_BYTES = 1_500_000
+GITHUB_RESERVED_OWNERS = {
+    "about",
+    "collections",
+    "events",
+    "explore",
+    "features",
+    "login",
+    "marketplace",
+    "notifications",
+    "orgs",
+    "pricing",
+    "search",
+    "settings",
+    "signup",
+    "sponsors",
+    "topics",
+    "trending",
+    "users",
+}
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".flv"}
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
@@ -396,11 +417,245 @@ def _looks_like_auth_error(text: str) -> bool:
     )
 
 
+def _extract_github_repo(url: str) -> Optional[tuple[str, str]]:
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host not in ("github.com", "www.github.com"):
+        return None
+    segments = [seg.strip() for seg in parsed.path.split("/") if seg.strip()]
+    if len(segments) != 2:
+        return None
+    owner, repo = segments[0], re.sub(r"\.git$", "", segments[1], flags=re.IGNORECASE)
+    if not owner or not repo or owner.lower() in GITHUB_RESERVED_OWNERS:
+        return None
+    if not re.match(r"^[A-Za-z0-9._-]+$", owner) or not re.match(r"^[A-Za-z0-9._-]+$", repo):
+        return None
+    return owner, repo
+
+
+async def _fetch_text_ssrf_safe(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    headers: Optional[Dict[str, str]] = None,
+    max_bytes: int = GITHUB_API_MAX_BYTES,
+) -> tuple[int, str, str, str]:
+    current_url = url
+    for hop in range(6):
+        _safe_url_or_error(current_url)
+        async with client.stream("GET", current_url, headers=headers) as resp:
+            _safe_url_or_error(str(resp.url))
+            if resp.is_redirect:
+                if hop >= 5:
+                    raise ParseJobError("TOO_MANY_REDIRECTS", "重定向次数超过上限", retryable=False)
+                location = resp.headers.get("location")
+                if not location:
+                    raise ParseJobError("DOWNLOAD_FAILED", "重定向缺少 Location", retryable=True)
+                current_url = urllib.parse.urljoin(str(resp.url), location)
+                continue
+            chunks: List[bytes] = []
+            total = 0
+            async for chunk in resp.aiter_bytes(chunk_size=32768):
+                total += len(chunk)
+                if total > max_bytes:
+                    break
+                chunks.append(chunk)
+            text = b"".join(chunks).decode("utf-8", errors="replace")
+            ctype = (resp.headers.get("content-type") or "").split(";")[0].strip()
+            return resp.status_code, text, str(resp.url), ctype
+    raise ParseJobError("DOWNLOAD_FAILED", "重定向未返回最终响应", retryable=True)
+
+
+async def _try_download_github_repo(url: str, source_dir: Path) -> Optional[Dict[str, Any]]:
+    repo_ref = _extract_github_repo(url)
+    if not repo_ref:
+        return None
+    owner, repo = repo_ref
+    api_host = "api.github.com"
+    use_proxy = api_host not in RUNTIME_FETCH_ALLOWLIST
+    base_headers = {
+        "User-Agent": "WorkPlatformAI-v3-Parse/1.0",
+        "Accept": "application/vnd.github+json",
+    }
+    gh_token = os.getenv("GITHUB_TOKEN", "").strip()
+    if gh_token:
+        base_headers["Authorization"] = f"Bearer {gh_token}"
+
+    try:
+        async with http_client_scope(timeout=25.0, trust_env=use_proxy) as client:
+            status, body, _final_url, _ctype = await _fetch_text_ssrf_safe(
+                client,
+                f"https://api.github.com/repos/{owner}/{repo}",
+                headers=base_headers,
+            )
+            if status != 200:
+                return None
+            repo_meta = json.loads(body)
+            if not isinstance(repo_meta, dict) or not repo_meta.get("full_name"):
+                return None
+
+            default_branch = str(repo_meta.get("default_branch") or "main")
+            readme_text = ""
+            readme_status, readme_body, _rf, _rc = await _fetch_text_ssrf_safe(
+                client,
+                f"https://api.github.com/repos/{owner}/{repo}/readme",
+                headers={**base_headers, "Accept": "application/vnd.github.raw+json"},
+            )
+            if readme_status == 200 and readme_body.strip():
+                readme_text = readme_body
+            else:
+                raw_status, raw_body, _rrf, _rrc = await _fetch_text_ssrf_safe(
+                    client,
+                    f"https://raw.githubusercontent.com/{owner}/{repo}/{urllib.parse.quote(default_branch, safe='')}/README.md",
+                    headers={"User-Agent": "WorkPlatformAI-v3-Parse/1.0"},
+                )
+                if raw_status == 200 and raw_body.strip():
+                    readme_text = raw_body
+
+            top_contents: List[Dict[str, Any]] = []
+            c_status, c_body, _cf, _cc = await _fetch_text_ssrf_safe(
+                client,
+                f"https://api.github.com/repos/{owner}/{repo}/contents",
+                headers=base_headers,
+            )
+            if c_status == 200:
+                try:
+                    raw_items = json.loads(c_body)
+                    if isinstance(raw_items, list):
+                        for item in raw_items[:40]:
+                            if isinstance(item, dict) and item.get("name"):
+                                top_contents.append(
+                                    {
+                                        "name": str(item.get("name")),
+                                        "type": str(item.get("type") or "file"),
+                                        "size": item.get("size"),
+                                    }
+                                )
+                except Exception:
+                    top_contents = []
+    except Exception:
+        return None
+
+    repo_record = {
+        "full_name": repo_meta.get("full_name"),
+        "description": repo_meta.get("description"),
+        "homepage": repo_meta.get("homepage"),
+        "language": repo_meta.get("language"),
+        "stargazers_count": repo_meta.get("stargazers_count"),
+        "forks_count": repo_meta.get("forks_count"),
+        "open_issues_count": repo_meta.get("open_issues_count"),
+        "default_branch": default_branch,
+        "topics": repo_meta.get("topics") or [],
+        "license": (repo_meta.get("license") or {}).get("spdx_id")
+        if isinstance(repo_meta.get("license"), dict)
+        else None,
+        "pushed_at": repo_meta.get("pushed_at"),
+        "html_url": repo_meta.get("html_url") or url,
+        "top_contents": top_contents,
+        "has_readme": bool(readme_text.strip()),
+    }
+    repo_json_path = (source_dir / "github_repo.json").resolve()
+    if not _inside_vault(repo_json_path):
+        raise ParseJobError("PATH_TRAVERSAL_BLOCKED", "下载目标路径超出 Vault")
+    repo_json_bytes = json.dumps(repo_record, ensure_ascii=False, indent=2).encode("utf-8")
+    repo_json_path.write_bytes(repo_json_bytes)
+
+    total_bytes = len(repo_json_bytes)
+    readme_rel_path: Optional[str] = None
+    if readme_text.strip():
+        readme_path = (source_dir / "README.md").resolve()
+        if _inside_vault(readme_path):
+            readme_bytes = readme_text.encode("utf-8")
+            readme_path.write_bytes(readme_bytes)
+            total_bytes += len(readme_bytes)
+            readme_rel_path = str(readme_path.relative_to(VAULT_ROOT.resolve())).replace("\\", "/")
+
+    return {
+        "path": str(repo_json_path),
+        "contentType": "application/json",
+        "url": url,
+        "sizeBytes": total_bytes,
+        "downloadMode": "github_api",
+        "readmeVaultPath": readme_rel_path,
+    }
+
+
+def _parse_github_repo(
+    path: Path,
+    source_dir: Path,
+    source: Dict[str, Any],
+    caps: Dict[str, bool],
+) -> Dict[str, Any]:
+    repo_data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    full_name = str(repo_data.get("full_name") or path.stem)
+    desc = str(repo_data.get("description") or "").strip()
+    topics = repo_data.get("topics") or []
+    top_contents = repo_data.get("top_contents") or []
+    readme_path = source_dir / "README.md"
+    readme_text = _read_text_best_effort(readme_path, limit_chars=TEXT_PREVIEW_LIMIT + 1) if readme_path.exists() else ""
+    warnings: List[str] = []
+    if len(readme_text) > TEXT_PREVIEW_LIMIT:
+        readme_text = readme_text[:TEXT_PREVIEW_LIMIT]
+        warnings.append(f"README 超过 {TEXT_PREVIEW_LIMIT} 字符，结果仅保留前段内容")
+    if not readme_text.strip():
+        warnings.append("未获取到仓库 README 正文")
+
+    metadata = {
+        "仓库": full_name,
+        "简介": desc or None,
+        "主语言": repo_data.get("language"),
+        "Stars": repo_data.get("stargazers_count"),
+        "Forks": repo_data.get("forks_count"),
+        "默认分支": repo_data.get("default_branch"),
+        "协议": repo_data.get("license"),
+        "Topics": ", ".join(str(t) for t in topics[:12]) if topics else None,
+        "官网": repo_data.get("homepage"),
+        "最近更新": repo_data.get("pushed_at"),
+        "链接": repo_data.get("html_url") or source.get("url"),
+    }
+
+    body_parts: List[str] = []
+    if desc:
+        body_parts.append(f"### 项目简介\n{desc}")
+    if top_contents:
+        tree_lines = [
+            f"- {item.get('name')}{'/' if item.get('type') == 'dir' else ''}"
+            for item in top_contents[:40]
+        ]
+        body_parts.append("### 顶层目录结构\n" + "\n".join(tree_lines))
+    if readme_text.strip():
+        body_parts.append("### README 内容\n" + readme_text.strip())
+
+    markdown = _render_markdown(
+        "github_repo",
+        full_name,
+        source,
+        metadata,
+        "\n\n".join(body_parts),
+        warnings,
+        caps,
+    )
+    return {
+        "title": full_name,
+        "markdown": markdown,
+        "metadata": metadata,
+        "warnings": warnings,
+        "capabilities": caps,
+        "sourceType": "github_repo",
+        "extra": {"githubRepo": repo_data},
+    }
+
+
 async def _download_url(url: str, source_dir: Path, caps: Dict[str, bool]) -> Dict[str, Any]:
     parsed = _safe_url_or_error(url)
     host = (parsed.hostname or "").lower()
     is_video_site = any(host == vh or host.endswith("." + vh) for vh in VIDEO_PLATFORM_HOSTS)
     is_manifest = parsed.path.lower().endswith(".m3u8")
+
+    if _extract_github_repo(url):
+        gh_out = await _try_download_github_repo(url, source_dir)
+        if gh_out is not None:
+            return gh_out
 
     if (is_video_site or is_manifest) and caps.get("yt_dlp"):
         out_tpl = str(source_dir / "video_%(id)s.%(ext)s")
@@ -760,20 +1015,27 @@ async def _parse_text_or_html(
     source: Dict[str, Any],
     caps: Dict[str, bool],
 ) -> Dict[str, Any]:
-    raw = _read_text_best_effort(path)
+    is_html = "html" in content_type.lower() or path.suffix.lower() in {".html", ".htm"}
     title = path.stem
-    body = raw
-    kind = "text"
-    if "html" in content_type.lower() or path.suffix.lower() in {".html", ".htm"}:
-        kind = "html"
-        html_title, text = _strip_html(raw)
-        title = html_title or title
-        body = text
-    elif path.suffix.lower() in {".json", ".csv", ".xml", ".yaml", ".yml"}:
-        kind = path.suffix.lower().lstrip(".")
     warnings: List[str] = []
-    if len(raw) >= TEXT_PREVIEW_LIMIT:
-        warnings.append(f"文本超过 {TEXT_PREVIEW_LIMIT} 字符，结果仅保留前段内容")
+    if is_html:
+        kind = "html"
+        raw_html = _read_text_best_effort(path, limit_chars=HTML_RAW_READ_LIMIT)
+        html_title, text = _strip_html(raw_html)
+        title = html_title or title
+        if len(text) > TEXT_PREVIEW_LIMIT:
+            body = text[:TEXT_PREVIEW_LIMIT]
+            warnings.append(f"网页正文超过 {TEXT_PREVIEW_LIMIT} 字符，结果仅保留前段内容")
+        else:
+            body = text
+    else:
+        raw = _read_text_best_effort(path, limit_chars=TEXT_PREVIEW_LIMIT + 1)
+        kind = path.suffix.lower().lstrip(".") if path.suffix.lower() in {".json", ".csv", ".xml", ".yaml", ".yml"} else "text"
+        if len(raw) > TEXT_PREVIEW_LIMIT:
+            body = raw[:TEXT_PREVIEW_LIMIT]
+            warnings.append(f"文本超过 {TEXT_PREVIEW_LIMIT} 字符，结果仅保留前段内容")
+        else:
+            body = raw
     metadata = {
         "标题": title,
         "文件": path.name,
@@ -1067,7 +1329,9 @@ async def _execute_content_parse_job_impl(job_id: str, task_id: str, params: Dic
 
         await _report(job_id, "running", 45, "来源获取完成，正在识别类型并解析...")
         kind = _classify_content(source_type_hint, ctype, media_path)
-        if kind == "video":
+        if download_meta.get("downloadMode") == "github_api" and media_path:
+            parsed = _parse_github_repo(media_path, source_dir, source, caps)
+        elif kind == "video":
             parsed = await _parse_video(job_id, job_dir, source_dir, media_path, source, kind, caps)
         elif kind in ("html", "text", "json", "csv", "xml", "yaml", "yml"):
             if not media_path:

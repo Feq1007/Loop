@@ -170,6 +170,47 @@ export type UploadSessionAttachmentInput = z.infer<typeof UploadSessionAttachmen
 export type ConfirmIdeaInput = z.infer<typeof ConfirmIdeaInputSchema>;
 export type PromoteSessionInput = z.infer<typeof PromoteSessionInputSchema>;
 
+export const UrlHintKindSchema = z.enum(['github_repo', 'github_resource', 'video', 'webpage']);
+
+export const UrlHintSchema = z
+  .object({
+    url: z.string(),
+    kind: UrlHintKindSchema,
+    platform: z.string(),
+    host: z.string(),
+    owner: z.string().optional(),
+    repo: z.string().optional(),
+    inferredSummary: z.string(),
+  })
+  .strict();
+
+export const ChatIntentKindSchema = z.enum([
+  'explore_with_source',
+  'parse_only',
+  'parse_status_query',
+  'content_followup',
+  'deep_explore',
+  'fast_lane',
+]);
+
+export const ChatIntentClassificationSchema = z
+  .object({
+    tier: z.enum(['rule_regex', 'heuristic']),
+    intent: ChatIntentKindSchema,
+    confidence: z.number().min(0).max(1),
+    needsBackgroundParse: z.boolean(),
+    needsImmediateExplore: z.boolean(),
+    userQuestion: z.string(),
+    urlHints: z.array(UrlHintSchema),
+    requestedAction: z.array(z.string()),
+    reason: z.string(),
+  })
+  .strict();
+
+export type UrlHint = z.infer<typeof UrlHintSchema>;
+export type ChatIntentKind = z.infer<typeof ChatIntentKindSchema>;
+export type ChatIntentClassification = z.infer<typeof ChatIntentClassificationSchema>;
+
 export const SessionChatResultSchema = z
   .object({
     mode: z.enum(['fast_lane', 'deep_worker', 'parse_task', 'parse_task_status']),
@@ -183,7 +224,7 @@ export const SessionChatResultSchema = z
     sessionSpacePath: z.string().nullable().optional(),
     parseJobs: z.array(ParseJobSummarySchema).optional(),
     reused: z.array(z.boolean()).optional(),
-    intent: z.unknown().optional(),
+    intent: ChatIntentClassificationSchema.nullable().optional(),
   })
   .passthrough();
 

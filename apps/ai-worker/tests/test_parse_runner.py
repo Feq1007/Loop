@@ -194,6 +194,133 @@ class ParserHardeningTests(unittest.IsolatedAsyncioTestCase):
                 )
         self.assertIn("fake_keyframes", calls)
 
+    async def test_html_strips_large_head_noise_before_truncation(self):
+        with tempfile.TemporaryDirectory() as td:
+            html_file = Path(td) / "repo.html"
+            noise = "<script>" + ("const a=1;" * 6500) + "</script>"
+            html_file.write_text(
+                f"<html><head><title>Super Repo</title>{noise}</head>"
+                "<body><main><h1>Core Project Summary</h1>"
+                "<p>这是一个非常关键的项目正文内容，不能被 head 截断丢失。</p></main></body></html>",
+                encoding="utf-8",
+            )
+            parsed = await runner._parse_text_or_html(
+                html_file,
+                "text/html",
+                {"type": "url", "url": "https://example.invalid/repo"},
+                {},
+            )
+            self.assertEqual(parsed["title"], "Super Repo")
+            self.assertIn("Core Project Summary", parsed["markdown"])
+            self.assertIn("不能被 head 截断丢失", parsed["markdown"])
+            self.assertEqual(parsed["warnings"], [])
+
+    async def test_github_repo_api_parser_and_403_fallback(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source_dir = root / "parse" / "job_gh" / "source"
+            source_dir.mkdir(parents=True)
+
+            async def fake_fetch(_client, url, headers=None, max_bytes=1_500_000):
+                if url.endswith("/repos/Feq1007/super-productivity"):
+                    return (
+                        200,
+                        json.dumps(
+                            {
+                                "full_name": "Feq1007/super-productivity",
+                                "description": "To-do list and time tracker",
+                                "language": "TypeScript",
+                                "stargazers_count": 123,
+                                "forks_count": 12,
+                                "default_branch": "master",
+                                "topics": ["productivity", "angular"],
+                                "license": {"spdx_id": "MIT"},
+                                "html_url": "https://github.com/Feq1007/super-productivity",
+                            }
+                        ),
+                        url,
+                        "application/json",
+                    )
+                if url.endswith("/readme"):
+                    return 200, "# Super Productivity\n\nTrack tasks and time.", url, "text/plain"
+                if url.endswith("/contents"):
+                    return (
+                        200,
+                        json.dumps(
+                            [
+                                {"name": "src", "type": "dir", "size": 0},
+                                {"name": "package.json", "type": "file", "size": 2048},
+                            ]
+                        ),
+                        url,
+                        "application/json",
+                    )
+                return 404, "", url, "text/plain"
+
+            with patch.object(runner, "VAULT_ROOT", root), patch.object(
+                runner, "_fetch_text_ssrf_safe", side_effect=fake_fetch
+            ):
+                dl = await runner._try_download_github_repo(
+                    "https://github.com/Feq1007/super-productivity", source_dir
+                )
+                self.assertIsNotNone(dl)
+                self.assertEqual(dl["downloadMode"], "github_api")
+                self.assertTrue((source_dir / "github_repo.json").exists())
+                self.assertTrue((source_dir / "README.md").exists())
+                parsed = runner._parse_github_repo(
+                    Path(dl["path"]),
+                    source_dir,
+                    {"type": "url", "url": "https://github.com/Feq1007/super-productivity"},
+                    {},
+                )
+                self.assertEqual(parsed["sourceType"], "github_repo")
+                self.assertIn("Feq1007/super-productivity", parsed["markdown"])
+                self.assertIn("To-do list and time tracker", parsed["markdown"])
+                self.assertIn("- src/", parsed["markdown"])
+                self.assertIn("Track tasks and time.", parsed["markdown"])
+
+            async def fake_403(_client, url, headers=None, max_bytes=1_500_000):
+                return 403, "rate limit", url, "application/json"
+
+            with patch.object(runner, "VAULT_ROOT", root), patch.object(
+                runner, "_fetch_text_ssrf_safe", side_effect=fake_403
+            ), patch.object(
+                runner,
+                "_download_http_simple",
+                new=AsyncMock(
+                    return_value={
+                        "path": str(source_dir / "fallback.html"),
+                        "contentType": "text/html",
+                        "url": "https://github.com/Feq1007/super-productivity",
+                        "sizeBytes": 120,
+                    }
+                ),
+            ) as mock_http:
+                fb = await runner._download_url(
+                    "https://github.com/Feq1007/super-productivity", source_dir, {}
+                )
+                mock_http.assert_awaited_once()
+                self.assertEqual(fb["downloadMode"], "http_stream")
+
+    def test_memory_context_keeps_parse_ready_system_message(self):
+        from app.runtime.memory_context import compact_conversation_history
+
+        messages = [
+            {"role": "user", "content": "帮我看看这个项目"},
+            {"role": "system", "content": "已启动后台解析", "metaJson": {"parseEvent": "started"}},
+            {"role": "assistant", "content": "初步推测这是一个效率工具"},
+            {
+                "role": "system",
+                "content": "后台解析已完成：《super-productivity》",
+                "metaJson": {"parseEvent": "ready"},
+            },
+        ]
+        compacted = compact_conversation_history(messages)
+        self.assertEqual(len(compacted), 3)
+        self.assertEqual(compacted[2]["role"], "assistant")
+        self.assertIn("[后台解析已汇总]", compacted[2]["content"])
+        self.assertIn("super-productivity", compacted[2]["content"])
+
 
 if __name__ == "__main__":
     unittest.main()

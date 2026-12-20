@@ -24,8 +24,13 @@ import {
   listParseJobs,
   parseJobSummary,
   type ParseAttachmentInput,
-  type ParseSource,
 } from './parse-job-service.js';
+import {
+  buildInitialExplorePrompt,
+  buildParseSupplementPrompt,
+  classifyChatTurnIntent,
+  shouldEscalateToDeepWorker,
+} from './chat-intent-classifier.js';
 import {
   cleanupSessionSpace,
   ensureSessionSpace,
@@ -39,54 +44,89 @@ import {
   toVaultRel,
 } from './session-workspace-service.js';
 
-const DEEP_TRIGGERS = [
-  '搜索',
-  '查一下',
-  '调研',
-  '对比',
-  '拆解',
-  '怎么做好',
-  '切入点',
-  '系列',
-  '大纲',
-  '深入',
-  '展开',
-  '分析一下',
-  '下载',
-  '抓取',
-  '拉片',
-  '总结这个',
-  '读取链接',
-  '帮我',
-  '执行',
-  '排期',
-  '写代码',
-  '团队',
-  '委派',
-];
-
 const MAX_SESSION_ATTACHMENT_BYTES = 15 * 1024 * 1024;
-
-function shouldEscalateToDeepWorker(
-  content: string,
-  forceDeep?: boolean,
-  agentId?: string,
-  teamId?: string
-): boolean {
-  if (forceDeep || agentId || teamId) return true;
-  if (content.length >= 90) return true;
-  return DEEP_TRIGGERS.some((kw) => content.includes(kw));
-}
+const INITIAL_EXPLORE_ALLOWED_TOOLS = [
+  'workbench.memory.search',
+  'workbench.knowledge.search',
+  'workbench.tasks.list',
+  'vault.list_files',
+  'vault.read_file',
+];
+const PARSE_READY_WAIT_CAP_MS = 6_000;
+const PARSE_READY_WAIT_POLL_MS = 300;
+const PARSED_EXCERPT_LIMIT = 1400;
 
 function extractUrl(text: string): string | undefined {
   const m = text.match(/https?:\/\/[^\s)]+/);
   return m ? m[0] : undefined;
 }
 
-function isStatusQuery(text: string): boolean {
-  const s = String(text || '').trim();
-  if (!s || s.length > 80) return false;
-  return /(解析|任务).*(进度|状态|好了|完成|到哪)|进度|好了吗|完成了吗|还在解析|还在处理|解析好了吗/.test(s);
+function readParsedSummaryInfo(
+  resultDocPath: string,
+  resultJsonPath: string,
+  fallbackSourceLabel: string
+): { parsedTitle: string; parsedExcerpt: string; sourceLabel: string } {
+  let parsedTitle = '';
+  let sourceLabel = fallbackSourceLabel;
+  if (resultJsonPath) {
+    try {
+      const jsonAbs = resolveVaultRel(resultJsonPath);
+      if (fs.existsSync(jsonAbs)) {
+        const parsed = JSON.parse(fs.readFileSync(jsonAbs, 'utf-8')) as Record<string, unknown>;
+        if (typeof parsed.title === 'string' && parsed.title.trim()) {
+          parsedTitle = parsed.title.trim();
+        }
+        const src = (parsed.source || {}) as Record<string, unknown>;
+        if (typeof src.url === 'string' && src.url.trim()) sourceLabel = src.url.trim();
+        else if (typeof src.vaultPath === 'string' && src.vaultPath.trim()) {
+          sourceLabel = src.vaultPath.trim();
+        }
+      }
+    } catch {
+      // 忽略损坏的 result.json，回退到 result.md 摘要
+    }
+  }
+
+  let parsedExcerpt = '';
+  if (resultDocPath) {
+    try {
+      const mdAbs = resolveVaultRel(resultDocPath);
+      if (fs.existsSync(mdAbs)) {
+        const rawMd = fs.readFileSync(mdAbs, 'utf-8').replace(/\r\n/g, '\n').trim();
+        if (!parsedTitle) {
+          const titleMatch = rawMd.match(/^#\s+(.+)$/m);
+          if (titleMatch) parsedTitle = titleMatch[1].trim();
+        }
+        const bodyIdx = rawMd.indexOf('## 解析内容');
+        const focused = bodyIdx >= 0 ? rawMd.slice(bodyIdx + '## 解析内容'.length).trim() : rawMd;
+        const normalized = (focused || rawMd).replace(/\n{3,}/g, '\n\n').trim();
+        parsedExcerpt =
+          normalized.length > PARSED_EXCERPT_LIMIT
+            ? `${normalized.slice(0, PARSED_EXCERPT_LIMIT).trimEnd()}…`
+            : normalized;
+      }
+    } catch {
+      parsedExcerpt = '';
+    }
+  }
+
+  return { parsedTitle, parsedExcerpt, sourceLabel };
+}
+
+async function waitForActiveRunSettlement(
+  sessionId: string,
+  timeoutMs = PARSE_READY_WAIT_CAP_MS,
+  pollMs = PARSE_READY_WAIT_POLL_MS
+): Promise<number> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const active = getActiveRunForSession(sessionId);
+    if (!active) break;
+    const remaining = timeoutMs - (Date.now() - start);
+    if (remaining <= 0) break;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, remaining)));
+  }
+  return Date.now() - start;
 }
 
 function safeAttachmentName(fileName: string): string {
@@ -682,13 +722,6 @@ export function confirmIdeaFromSession(input: {
   };
 }
 
-function summarizeSources(sources: ParseSource[]): Array<Record<string, unknown>> {
-  return sources.map((s) => {
-    if (s.type === 'url') return { type: 'url', url: s.url };
-    return { type: s.type, assetId: s.assetId, vaultPath: s.vaultPath, fileName: s.fileName, mimeType: s.mimeType };
-  });
-}
-
 export async function handleUserChatTurn(input: {
   sessionId: string;
   content: string;
@@ -710,17 +743,16 @@ export async function handleUserChatTurn(input: {
     attachments: input.attachments,
   });
   const requestedAction = sources.length > 0 ? extractRequestedActions(input.content) : [];
-  const intent =
-    sources.length > 0
-      ? {
-          intent: 'content.parse',
-          confidence: 0.95,
-          sources: summarizeSources(sources),
-          requestedAction,
-          needsParseTask: true,
-          reason: '消息包含可解析来源（URL/附件）',
-        }
-      : null;
+  const existingParseJobs = listParseJobs({ sessionId: input.sessionId, limit: 100 });
+  const intent = classifyChatTurnIntent({
+    content: input.content,
+    sources,
+    existingParseJobsCount: existingParseJobs.length,
+    forceDeep: input.forceDeep,
+    agentId: input.agentId,
+    teamId: input.teamId,
+    requestedAction,
+  });
 
   const userMsg = appendSessionMessage({
     sessionId: input.sessionId,
@@ -751,6 +783,7 @@ export async function handleUserChatTurn(input: {
     });
     return {
       mode: 'deep_worker' as const,
+      intent,
       steeredRunId: activeRun.id,
       sessionId: input.sessionId,
       taskId: detail.session.taskId || '',
@@ -760,7 +793,7 @@ export async function handleUserChatTurn(input: {
     };
   }
 
-  // 1) 有来源：创建解析任务并立即返回，会话继续
+  // 1) 有来源：后台登记解析任务；若同时含自然语言提问，则并行启动首轮即时探索
   if (sources.length > 0) {
     const workspace = getSessionWorkspace({
       sessionId: input.sessionId,
@@ -779,35 +812,95 @@ export async function handleUserChatTurn(input: {
       })
     );
     const jobsCreated = created.map((c) => c.job);
-    const jobLines = jobsCreated
-      .map((j) => {
-        const p = (j.paramsJson || {}) as Record<string, unknown>;
-        const src = (p.source || {}) as Record<string, unknown>;
-        const label = src.type === 'url' ? src.url : src.vaultPath;
-        return `- \`${j.id}\`（${src.type}）：${label}`;
-      })
+    const jobSummaries = jobsCreated.map(parseJobSummary);
+    const jobPairs = jobsCreated.map((j) => {
+      const p = (j.paramsJson || {}) as Record<string, unknown>;
+      const src = (p.source || {}) as Record<string, unknown>;
+      const label = String(src.type === 'url' ? src.url : src.vaultPath || j.id);
+      return { id: j.id, sourceType: String(src.type || 'source'), sourceLabel: label };
+    });
+    const jobLines = jobPairs
+      .map((j) => `- \`${j.id}\`（${j.sourceType}）：${j.sourceLabel}`)
       .join('\n');
     const spaceNote =
       workspace.workspaceKind === 'session_temp'
-        ? `内容会先保存在临时会话空间 \`${workspace.workspacePath}\`，不会写入素材库，也不会创建 Idea 任务。解析完成后会自动通知本会话并补充分析；确认生成 Idea 后才会迁入 Idea 任务空间。`
-        : `内容会保存到当前任务空间 \`${workspace.workspacePath}\`。解析完成后会自动通知本会话并补充分析。`;
+        ? `内容会先保存在临时会话空间 \`${workspace.workspacePath}\`，不会写入素材库，也不会创建 Idea 任务。`
+        : `内容会保存到当前任务空间 \`${workspace.workspacePath}\`。`;
+
+    broadcastSse('parse_job.created', {
+      sessionId: input.sessionId,
+      jobs: jobSummaries,
+      intent,
+    });
+
+    if (intent.intent === 'explore_with_source') {
+      const hintSummary = intent.urlHints.map((h) => h.inferredSummary).join('；');
+      appendSessionMessage({
+        sessionId: input.sessionId,
+        role: 'system',
+        content: `已识别为「带来源探索」意图${hintSummary ? `（${hintSummary}）` : ''}，已启动 ${jobsCreated.length} 个后台解析任务：\n${jobLines}\n\n${spaceNote}正在同步进行首轮初步探讨，解析完成后会自动追加摘要并补充核实。`,
+        meta: {
+          channel: 'parse_task',
+          parseEvent: 'started',
+          intent,
+          jobIds: jobsCreated.map((j) => j.id),
+          parseJobs: jobSummaries,
+          workspaceKind: workspace.workspaceKind,
+          workspacePath: workspace.workspacePath,
+          temporary: workspace.workspaceKind === 'session_temp',
+        },
+      });
+
+      const prompt = buildInitialExplorePrompt({
+        content: input.content,
+        intent,
+        jobs: jobPairs.map((j) => ({ id: j.id, sourceLabel: j.sourceLabel })),
+      });
+      const run = await startAgentRun({
+        sessionId: input.sessionId,
+        taskId: workspace.taskId || undefined,
+        agentId: input.teamId ? undefined : input.agentId || 'idea_mentor_agent',
+        teamId: input.teamId,
+        prompt,
+        maxSteps: 4,
+        workspacePath: workspace.workspacePath,
+        metadata: {
+          source: 'explore_with_source',
+          kind: 'initial_explore',
+          parseJobIds: jobsCreated.map((j) => j.id),
+          workspacePath: workspace.workspacePath,
+          allowed_tools: INITIAL_EXPLORE_ALLOWED_TOOLS,
+        },
+      });
+
+      return {
+        mode: 'deep_worker' as const,
+        intent,
+        runId: run.id,
+        sessionId: input.sessionId,
+        taskId: workspace.taskId,
+        sessionSpacePath: workspace.workspaceKind === 'session_temp' ? workspace.workspacePath : null,
+        parseJobs: jobSummaries,
+        reused: created.map((c) => c.reused),
+        userMessage: userMsg,
+        assistantMessage: null,
+      };
+    }
+
     const assistantMsg = appendSessionMessage({
       sessionId: input.sessionId,
       role: 'assistant',
-      content: `已识别为「内容解析」意图。\n\n已登记 ${jobsCreated.length} 个解析任务：\n${jobLines}\n\n${spaceNote}\n\n你现在可以继续对话。`,
+      content: `已识别为「内容解析」意图。\n\n已登记 ${jobsCreated.length} 个解析任务：\n${jobLines}\n\n${spaceNote}解析完成后会自动通知本会话并补充分析；确认生成 Idea 后才会迁入 Idea 任务空间。\n\n你现在可以继续对话。`,
       meta: {
         channel: 'parse_task',
+        parseEvent: 'started',
         intent,
         jobIds: jobsCreated.map((j) => j.id),
-        parseJobs: jobsCreated.map(parseJobSummary),
+        parseJobs: jobSummaries,
         workspaceKind: workspace.workspaceKind,
         workspacePath: workspace.workspacePath,
         temporary: workspace.workspaceKind === 'session_temp',
       },
-    });
-    broadcastSse('parse_job.created', {
-      sessionId: input.sessionId,
-      jobs: jobsCreated.map(parseJobSummary),
     });
     return {
       mode: 'parse_task' as const,
@@ -815,7 +908,7 @@ export async function handleUserChatTurn(input: {
       sessionId: input.sessionId,
       taskId: workspace.taskId,
       sessionSpacePath: workspace.workspaceKind === 'session_temp' ? workspace.workspacePath : null,
-      parseJobs: jobsCreated.map(parseJobSummary),
+      parseJobs: jobSummaries,
       reused: created.map((c) => c.reused),
       userMessage: userMsg,
       assistantMessage: assistantMsg,
@@ -823,9 +916,8 @@ export async function handleUserChatTurn(input: {
   }
 
   // 2) 会话已有解析任务：状态查询直接回答，其余问题进入内容分析 Agent
-  const existingParseJobs = listParseJobs({ sessionId: input.sessionId, limit: 100 });
   if (existingParseJobs.length > 0) {
-    if (isStatusQuery(input.content)) {
+    if (intent.intent === 'parse_status_query') {
       const lines = existingParseJobs
         .slice(0, 8)
         .map((j) => {
@@ -841,11 +933,13 @@ export async function handleUserChatTurn(input: {
         content: replyText,
         meta: {
           channel: 'parse_task_status',
+          intent,
           jobIds: existingParseJobs.map((j) => j.id),
         },
       });
       return {
         mode: 'parse_task_status' as const,
+        intent,
         sessionId: input.sessionId,
         taskId: detail.session.taskId,
         sessionSpacePath: detail.sessionSpacePath,
@@ -879,6 +973,7 @@ export async function handleUserChatTurn(input: {
     });
     return {
       mode: 'deep_worker' as const,
+      intent,
       runId: run.id,
       sessionId: input.sessionId,
       taskId: workspace.taskId || '',
@@ -947,6 +1042,7 @@ export async function handleUserChatTurn(input: {
 
     return {
       mode: 'deep_worker' as const,
+      intent,
       runId: run.id,
       sessionId: input.sessionId,
       taskId,
@@ -965,11 +1061,12 @@ export async function handleUserChatTurn(input: {
     sessionId: input.sessionId,
     role: 'assistant',
     content: replyText,
-    meta: { channel: 'fast_lane', taskId },
+    meta: { channel: 'fast_lane', intent, taskId },
   });
 
   return {
     mode: 'fast_lane',
+    intent,
     sessionId: input.sessionId,
     taskId,
     createdIdea,
@@ -983,13 +1080,18 @@ export async function handleParseJobReady(jobId: string) {
   if (!job) return { ok: false, error: 'JOB_NOT_FOUND' };
   if (!job.sessionId) return { ok: false, skipped: true };
 
-  const detail = getSessionDetail(job.sessionId);
-  if (!detail) return { ok: false, skipped: true };
+  const initialDetail = getSessionDetail(job.sessionId);
+  if (!initialDetail) return { ok: false, skipped: true };
 
   const params = (job.paramsJson || {}) as Record<string, unknown>;
   const result = (job.resultJson || {}) as Record<string, unknown>;
   const workspacePath = String(result.workspacePath || params.workspacePath || '');
   const resultDocPath = String(result.parsedDocumentPath || '');
+  const resultJsonPath = String(result.parsedJsonPath || '');
+  const srcObj = (params.source || {}) as Record<string, unknown>;
+  const fallbackSourceLabel = String(
+    srcObj.type === 'url' ? srcObj.url : srcObj.vaultPath || ''
+  );
   const analysisRel =
     workspacePath && !result.analysisPath
       ? `${workspacePath}/parse/${job.id}/analysis.md`
@@ -1001,15 +1103,33 @@ export async function handleParseJobReady(jobId: string) {
       .run();
   }
 
+  // 若首轮即时探索仍在运行，最多等待 6s（严格低于 OUTBOX_EVENT_TIMEOUT_MS=15s），避免摘要插队
+  const waitedMs = await waitForActiveRunSettlement(job.sessionId);
+  const detail = getSessionDetail(job.sessionId) || initialDetail;
+
+  const { parsedTitle, parsedExcerpt, sourceLabel } = readParsedSummaryInfo(
+    resultDocPath,
+    resultJsonPath,
+    fallbackSourceLabel
+  );
+
   const alreadyNotified = detail.messages.some((m) => {
     const meta = (m.metaJson || {}) as Record<string, unknown>;
     return meta.parseJobId === job.id && meta.parseEvent === 'ready';
   });
   if (!alreadyNotified) {
+    const summaryHeader = parsedTitle
+      ? `后台解析任务 \`${job.id}\` 已完成：《${parsedTitle}》`
+      : `后台解析任务 \`${job.id}\` 已完成`;
+    const sourceLine = sourceLabel ? `\n来源：${sourceLabel}` : '';
+    const docLine = `\n结果文档：\`${resultDocPath || '（无）'}\``;
+    const excerptLine = parsedExcerpt
+      ? `\n\n内容摘录：\n${parsedExcerpt.slice(0, 600)}${parsedExcerpt.length > 600 ? '…' : ''}`
+      : '';
     appendSessionMessage({
       sessionId: job.sessionId,
       role: 'system',
-      content: `解析任务 \`${job.id}\` 已完成。结果文档：\`${resultDocPath || '（无）'}\`。正在读取结果并补充分析...`,
+      content: `${summaryHeader}${sourceLine}${docLine}${excerptLine}\n\n正在结合此前探讨的上下文进行实证核实与补充分析…`,
       meta: {
         channel: 'parse_task',
         parseEvent: 'ready',
@@ -1018,6 +1138,9 @@ export async function handleParseJobReady(jobId: string) {
         resultDocumentPath: resultDocPath,
         analysisPath: analysisRel || null,
         jobType: job.jobType,
+        parsedTitle: parsedTitle || null,
+        parsedExcerpt: parsedExcerpt || null,
+        sourceLabel: sourceLabel || null,
       },
     });
   }
@@ -1028,6 +1151,9 @@ export async function handleParseJobReady(jobId: string) {
     taskId: job.taskId,
     workspacePath,
     resultDocumentPath: resultDocPath,
+    parsedTitle: parsedTitle || null,
+    parsedExcerpt: parsedExcerpt ? parsedExcerpt.slice(0, 400) : null,
+    sourceLabel: sourceLabel || null,
   });
 
   let docExists = false;
@@ -1044,6 +1170,12 @@ export async function handleParseJobReady(jobId: string) {
     const meta = (r.metaJson || {}) as Record<string, unknown>;
     return meta.kind === 'parse_followup' && meta.parseJobId === job.id;
   });
+  const hasPriorDiscussion =
+    detail.messages.some((m) => m.role === 'assistant') ||
+    runs.some((r) => {
+      const meta = (r.metaJson || {}) as Record<string, unknown>;
+      return meta.kind === 'initial_explore';
+    });
 
   if (!existingFollow && docExists) {
     const workspaceRelDoc =
@@ -1055,20 +1187,19 @@ export async function handleParseJobReady(jobId: string) {
     const actionList = Array.isArray(params.requestedAction)
       ? (params.requestedAction as string[]).join(', ')
       : 'download, analyze';
-    const prompt = `[解析任务完成回调]
-解析任务 ID: ${job.id}
-用户原始要求: ${instruction}
-请求动作: ${actionList}
-工作空间: ${workspacePath}
-解析结果文档（相对工作空间）: ${workspaceRelDoc}
-解析结果文档（Vault 相对路径）: ${resultDocPath}
-
-请仅使用 vault.read_file / vault.list_files / vault.write_file：
-1. 读取上述解析结果文档；
-2. 结合用户原始要求，输出初步分析（一句话摘要、内容要点、方法/步骤清单、关键片段、标签、局限与后续建议）；
-3. 将分析写入工作空间相对路径 \`${analysisRelOut}\`；
-4. 在最终回复中给出简洁的中文摘要与可继续追问的方向。
-禁止重新下载源内容，禁止修改 result.md/result.json。`;
+    const prompt = buildParseSupplementPrompt({
+      jobId: job.id,
+      instruction,
+      actionList,
+      workspacePath,
+      workspaceRelDoc,
+      resultDocPath,
+      analysisRelOut,
+      sourceLabel,
+      parsedTitle,
+      parsedExcerpt,
+      hasPriorDiscussion,
+    });
 
     try {
       await startAgentRun({
@@ -1101,7 +1232,13 @@ export async function handleParseJobReady(jobId: string) {
     });
   }
 
-  return { ok: true, notified: !alreadyNotified, followupStarted: !existingFollow && docExists };
+  return {
+    ok: true,
+    notified: !alreadyNotified,
+    followupStarted: !existingFollow && docExists,
+    parsedTitle: parsedTitle || null,
+    waitedMs,
+  };
 }
 
 export async function handleParseJobFailed(jobId: string) {

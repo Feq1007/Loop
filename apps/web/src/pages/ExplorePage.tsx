@@ -9,10 +9,12 @@ import {
 } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   Archive,
   ArchiveRestore,
   ArrowUp,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   FileText,
@@ -115,6 +117,54 @@ function JobRow({ job }: { job: ParseJobSummary }) {
         <small className="muted">解析结果：{job.resultDocumentPath}</small>
       ) : null}
       {job.errorMessage ? <small className="bubble-meta">{job.errorMessage}</small> : null}
+    </div>
+  );
+}
+
+function SystemParseNoticeCard({ message }: { message: SessionMessage }) {
+  const meta = (message.metaJson ?? {}) as Record<string, unknown>;
+  const event = typeof meta.parseEvent === 'string' ? meta.parseEvent : 'started';
+  const tone = event === 'ready' ? 'ok' : event === 'failed' ? 'err' : 'warn';
+  const heading =
+    event === 'ready'
+      ? '后台解析已完成'
+      : event === 'failed'
+        ? '后台解析失败'
+        : '后台解析已启动';
+  const parsedTitle = typeof meta.parsedTitle === 'string' ? meta.parsedTitle.trim() : '';
+  const parsedExcerpt = typeof meta.parsedExcerpt === 'string' ? meta.parsedExcerpt.trim() : '';
+  const sourceLabel = typeof meta.sourceLabel === 'string' ? meta.sourceLabel.trim() : '';
+  const resultDocPath =
+    typeof meta.resultDocumentPath === 'string' ? meta.resultDocumentPath.trim() : '';
+
+  return (
+    <div className={`explore-system-card is-${event}`} role="status">
+      <div className="explore-system-card__head">
+        {event === 'ready' ? (
+          <CheckCircle2 size={14} aria-hidden="true" className="explore-system-card__icon" />
+        ) : event === 'failed' ? (
+          <AlertTriangle size={14} aria-hidden="true" className="explore-system-card__icon" />
+        ) : (
+          <Loader2 size={14} aria-hidden="true" className="explore-system-card__icon" />
+        )}
+        <span className={`pill ${tone}`}>{heading}</span>
+        {parsedTitle ? <b className="explore-system-card__title">{parsedTitle}</b> : null}
+        <span className="explore-spacer" />
+        <small className="explore-system-card__time">{formatDateTime(message.createdAt)}</small>
+      </div>
+      {parsedExcerpt ? (
+        <p className="explore-system-card__excerpt">{parsedExcerpt}</p>
+      ) : (
+        <p className="explore-system-card__body">{message.content}</p>
+      )}
+      {sourceLabel || resultDocPath ? (
+        <div className="explore-system-card__meta">
+          {sourceLabel ? <span className="explore-system-card__chip">{sourceLabel}</span> : null}
+          {resultDocPath ? (
+            <span className="explore-system-card__chip">结果：{resultDocPath}</span>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1333,10 +1383,24 @@ export function ExplorePage() {
             ) : null}
 
             {visibleMessages
-              .filter((message) => message.role === 'user' || message.role === 'assistant')
-              .map((message) => (
-                <MessageBubble key={message.id} message={message} />
-              ))}
+              .filter((message) => {
+                if (message.role === 'user' || message.role === 'assistant') return true;
+                if (message.role === 'system') {
+                  const meta = message.metaJson;
+                  return Boolean(
+                    meta &&
+                      (meta.channel === 'parse_task' || typeof meta.parseEvent === 'string')
+                  );
+                }
+                return false;
+              })
+              .map((message) =>
+                message.role === 'system' ? (
+                  <SystemParseNoticeCard key={message.id} message={message} />
+                ) : (
+                  <MessageBubble key={message.id} message={message} />
+                )
+              )}
 
             {runningJobs.length > 0 ? (
               <div className="explore-parse-banner">

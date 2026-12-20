@@ -32,11 +32,22 @@ def compact_conversation_history(
     normalized: List[Dict[str, str]] = []
     for m in messages:
         role = m.get("role", "user")
-        if role not in ("user", "assistant"):
-            continue
         content = str(m.get("content") or "").strip()
-        if content:
+        if not content:
+            continue
+        if role in ("user", "assistant"):
             normalized.append({"role": role, "content": content})
+        elif role == "system":
+            meta = m.get("metaJson")
+            if isinstance(meta, str):
+                try:
+                    meta = json.loads(meta)
+                except Exception:
+                    meta = {}
+            if isinstance(meta, dict) and meta.get("parseEvent") == "ready":
+                normalized.append(
+                    {"role": "assistant", "content": f"[后台解析已汇总] {content}"}
+                )
 
     total_chars = sum(len(x["content"]) for x in normalized)
     if len(normalized) <= max_recent and total_chars <= max_total_chars:
