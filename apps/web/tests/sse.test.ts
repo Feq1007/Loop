@@ -92,4 +92,13 @@ describe('SSE cache invalidation map', () => {
   it('does not invent query keys for unrelated events', () => {
     expect(invalidationKeysForEvent('unknown.event', {})).toEqual([]);
   });
+
+  it('skips cache invalidation for high-frequency run delta events', () => {
+    expect(
+      invalidationKeysForEvent('run.delta', { runId: 'r1', sessionId: 's1', text: 'chunk' })
+    ).toEqual([]);
+    expect(
+      invalidationKeysForEvent('run.delta_reset', { runId: 'r1', sessionId: 's1' })
+    ).toEqual([]);
+  });
 });

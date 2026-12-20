@@ -2,6 +2,7 @@ import uuid
 from typing import Any, Dict, Optional
 import httpx
 from .config import TS_CORE_URL, AUTH_TOKEN, INTERNAL_SECRET
+from .http_client import http_client_scope
 
 
 class WorkbenchMcpClient:
@@ -54,10 +55,40 @@ class WorkbenchMcpClient:
 
     async def emit_progress(self, event_type: str, data: Dict[str, Any]) -> None:
         try:
-            async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
+            async with http_client_scope(timeout=5.0, trust_env=False) as client:
                 await client.post(
                     f"{TS_CORE_URL}/api/v1/internal/worker-event",
                     json={"type": event_type, "data": data},
+                    headers=self.headers,
+                )
+        except Exception:
+            pass
+
+    async def emit_run_delta(self, run_id: str, session_id: str, text: str) -> None:
+        if not text:
+            return
+        try:
+            async with http_client_scope(timeout=3.0, trust_env=False) as client:
+                await client.post(
+                    f"{TS_CORE_URL}/api/v1/internal/worker-event",
+                    json={
+                        "type": "run.delta",
+                        "data": {"runId": run_id, "sessionId": session_id, "text": text},
+                    },
+                    headers=self.headers,
+                )
+        except Exception:
+            pass
+
+    async def emit_run_delta_reset(self, run_id: str, session_id: str) -> None:
+        try:
+            async with http_client_scope(timeout=3.0, trust_env=False) as client:
+                await client.post(
+                    f"{TS_CORE_URL}/api/v1/internal/worker-event",
+                    json={
+                        "type": "run.delta_reset",
+                        "data": {"runId": run_id, "sessionId": session_id},
+                    },
                     headers=self.headers,
                 )
         except Exception:

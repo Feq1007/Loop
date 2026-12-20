@@ -147,6 +147,9 @@ export function CopilotChat() {
               if (streamEvent.type === 'delta') {
                 return { ...previous, assistantText: previous.assistantText + streamEvent.text };
               }
+              if (streamEvent.type === 'delta_reset') {
+                return { ...previous, assistantText: '' };
+              }
               if (streamEvent.type === 'message') {
                 return {
                   ...previous,

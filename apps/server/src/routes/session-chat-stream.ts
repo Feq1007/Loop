@@ -147,6 +147,18 @@ export async function streamSessionChatTurn(
       return;
     }
 
+    if (event.type === 'run.delta' || event.type === 'run.delta_reset') {
+      const eventRunId = typeof event.data.runId === 'string' ? event.data.runId : null;
+      if (runId && eventRunId && eventRunId !== runId) return;
+      if (event.type === 'run.delta') {
+        const text = typeof event.data.text === 'string' ? event.data.text : '';
+        if (text) send({ type: 'delta', text });
+      } else {
+        send({ type: 'delta_reset' });
+      }
+      return;
+    }
+
     send({ type: 'step', event: event.data });
     const run = isRecord(event.data.run) ? event.data.run : null;
     if (runId && run && typeof run.id === 'string' && run.id !== runId) return;

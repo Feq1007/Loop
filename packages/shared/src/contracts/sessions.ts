@@ -235,6 +235,7 @@ export const SessionChatResponseSchema = ApiDataSchema(SessionChatResultSchema);
  * `POST /api/v1/sessions/:id/messages` 在 `Accept: text/event-stream` 下的事件契约。
  * - result：本轮会话结果（含 userMessage / mode / runId 等）；
  * - delta：assistant 文本分片（拼接后等于最终 assistantMessage.content）；
+ * - delta_reset：清空当前正在流式累积的 assistant 文本（如工具调用前的过渡语句）；
  * - step：统一 Runtime 运行步骤事件（deep_worker 模式）；
  * - message：Runtime 异步写回的 assistant 消息；
  * - done / error：流结束或失败。
@@ -242,6 +243,7 @@ export const SessionChatResponseSchema = ApiDataSchema(SessionChatResultSchema);
 export const SessionChatStreamEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('result'), result: SessionChatResultSchema }).strict(),
   z.object({ type: z.literal('delta'), text: z.string() }).strict(),
+  z.object({ type: z.literal('delta_reset') }).strict(),
   z.object({ type: z.literal('message'), message: MessageSchema }).strict(),
   z.object({ type: z.literal('step'), event: z.record(z.string(), z.unknown()) }).strict(),
   z.object({ type: z.literal('done') }).strict(),

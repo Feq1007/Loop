@@ -124,6 +124,7 @@ export interface UiState {
   copilotOpen: boolean;
   sidebarCollapsed: boolean;
   pendingExploreDraft: string | null;
+  liveSessionDeltas: Record<string, { runId: string; text: string }>;
   toasts: ToastNotice[];
 
   setTheme: (theme: Theme) => void;
@@ -148,6 +149,9 @@ export interface UiState {
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebarCollapsed: () => void;
   setPendingExploreDraft: (draft: string | null) => void;
+  appendLiveSessionDelta: (sessionId: string, runId: string, text: string) => void;
+  resetLiveSessionDelta: (sessionId: string, runId?: string) => void;
+  clearLiveSessionDelta: (sessionId: string, runId?: string) => void;
   pushToast: (toast: Omit<ToastNotice, 'id'>) => void;
   dismissToast: (id: string) => void;
 }
@@ -174,6 +178,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   copilotOpen: false,
   sidebarCollapsed: loadSidebarCollapsed(),
   pendingExploreDraft: null,
+  liveSessionDeltas: {},
   toasts: [],
 
   setTheme: (theme) => {
@@ -251,6 +256,44 @@ export const useUiStore = create<UiState>((set, get) => ({
     set({ sidebarCollapsed: next });
   },
   setPendingExploreDraft: (draft) => set({ pendingExploreDraft: draft }),
+  appendLiveSessionDelta: (sessionId, runId, text) => {
+    if (!sessionId || !text) return;
+    set((state) => {
+      const prev = state.liveSessionDeltas[sessionId];
+      const nextText = prev && prev.runId === runId ? prev.text + text : text;
+      return {
+        liveSessionDeltas: {
+          ...state.liveSessionDeltas,
+          [sessionId]: { runId, text: nextText },
+        },
+      };
+    });
+  },
+  resetLiveSessionDelta: (sessionId, runId) => {
+    if (!sessionId) return;
+    set((state) => {
+      const prev = state.liveSessionDeltas[sessionId];
+      if (!prev) return state;
+      if (runId && prev.runId !== runId) return state;
+      return {
+        liveSessionDeltas: {
+          ...state.liveSessionDeltas,
+          [sessionId]: { runId: prev.runId, text: '' },
+        },
+      };
+    });
+  },
+  clearLiveSessionDelta: (sessionId, runId) => {
+    if (!sessionId) return;
+    set((state) => {
+      const prev = state.liveSessionDeltas[sessionId];
+      if (!prev) return state;
+      if (runId && prev.runId !== runId) return state;
+      const next = { ...state.liveSessionDeltas };
+      delete next[sessionId];
+      return { liveSessionDeltas: next };
+    });
+  },
 
   pushToast: (toast) => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;

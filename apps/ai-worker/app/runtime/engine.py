@@ -3,7 +3,7 @@ import json
 import re
 import time
 import uuid
-from typing import Any, Dict, List, Optional, Tuple, TypedDict
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple, TypedDict
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import interrupt, Command
 
@@ -151,6 +151,7 @@ async def _call_llm_step(
     messages: List[Dict[str, Any]],
     executor: RuntimeToolExecutor,
     prompt: str,
+    on_delta: Optional[Callable[[str], Awaitable[None]]] = None,
 ) -> Dict[str, Any]:
     if LLM_MODE == "openai" and OPENAI_API_KEY:
         from openai import AsyncOpenAI
@@ -160,32 +161,93 @@ async def _call_llm_step(
             "model": OPENAI_MODEL,
             "messages": messages,
             "temperature": 0.3,
+            "stream": True,
         }
         if executor.openai_tools:
             kwargs["tools"] = executor.openai_tools
             kwargs["tool_choice"] = "auto"
 
-        resp = await client.chat.completions.create(**kwargs)
-        msg = resp.choices[0].message
+        stream = await client.chat.completions.create(**kwargs)
+        content_parts: List[str] = []
+        pending_buf: List[str] = []
+        pending_len = 0
+        last_flush = time.monotonic()
+        tool_calls_by_idx: Dict[int, Dict[str, Any]] = {}
+        saw_tool_calls = False
+
+        async def _flush_buf(force: bool = False) -> None:
+            nonlocal pending_len, last_flush
+            if not on_delta or not pending_buf or saw_tool_calls:
+                return
+            if force or pending_len >= 12 or (time.monotonic() - last_flush) >= 0.055:
+                chunk_text = "".join(pending_buf)
+                pending_buf.clear()
+                pending_len = 0
+                last_flush = time.monotonic()
+                await on_delta(chunk_text)
+
+        async for chunk in stream:
+            if not getattr(chunk, "choices", None):
+                continue
+            delta = getattr(chunk.choices[0], "delta", None)
+            if delta is None:
+                continue
+
+            tc_deltas = getattr(delta, "tool_calls", None)
+            if tc_deltas:
+                saw_tool_calls = True
+                pending_buf.clear()
+                pending_len = 0
+                for tc_delta in tc_deltas:
+                    idx = getattr(tc_delta, "index", None)
+                    idx_key = int(idx) if idx is not None else len(tool_calls_by_idx)
+                    entry = tool_calls_by_idx.setdefault(
+                        idx_key, {"id": "", "fn_name": "", "arguments_parts": []}
+                    )
+                    tc_id = getattr(tc_delta, "id", None)
+                    if tc_id:
+                        entry["id"] = str(tc_id)
+                    fn = getattr(tc_delta, "function", None)
+                    if fn is not None:
+                        fn_name = getattr(fn, "name", None)
+                        if fn_name:
+                            entry["fn_name"] += str(fn_name)
+                        fn_args = getattr(fn, "arguments", None)
+                        if fn_args:
+                            entry["arguments_parts"].append(str(fn_args))
+
+            delta_content = getattr(delta, "content", None)
+            if delta_content:
+                text = str(delta_content)
+                content_parts.append(text)
+                if not saw_tool_calls and on_delta:
+                    pending_buf.append(text)
+                    pending_len += len(text)
+                    await _flush_buf(force=False)
+
+        if not saw_tool_calls:
+            await _flush_buf(force=True)
+
         tool_calls_out: List[Dict[str, Any]] = []
-        if msg.tool_calls:
-            for tc in msg.tool_calls:
-                raw_args = tc.function.arguments or "{}"
-                try:
-                    parsed_args = json.loads(raw_args)
-                except Exception:
-                    parsed_args = {}
-                real_name = executor.resolve_real_name(tc.function.name)
-                tool_calls_out.append(
-                    {
-                        "id": tc.id or f"call_{uuid.uuid4().hex[:8]}",
-                        "fn_name": tc.function.name,
-                        "name": real_name,
-                        "arguments": parsed_args,
-                    }
-                )
+        for idx_key in sorted(tool_calls_by_idx.keys()):
+            entry = tool_calls_by_idx[idx_key]
+            fn_name = entry["fn_name"]
+            raw_args = "".join(entry["arguments_parts"]) or "{}"
+            try:
+                parsed_args = json.loads(raw_args)
+            except Exception:
+                parsed_args = {}
+            real_name = executor.resolve_real_name(fn_name)
+            tool_calls_out.append(
+                {
+                    "id": entry["id"] or f"call_{uuid.uuid4().hex[:8]}",
+                    "fn_name": fn_name,
+                    "name": real_name,
+                    "arguments": parsed_args,
+                }
+            )
         return {
-            "content": msg.content or "",
+            "content": "".join(content_parts),
             "tool_calls": tool_calls_out,
         }
 
@@ -437,14 +499,32 @@ async def node_reason(state: RuntimeGraphState) -> RuntimeGraphState:
         allowed_tools=_allowed_tools_from_state(state),
     )
 
+    session_id = state.get("session_id")
+    stream_to_session = bool(session_id and not state.get("parent_run_id"))
+    emitted_any_delta = False
+
+    async def _on_delta(chunk_text: str) -> None:
+        nonlocal emitted_any_delta
+        if not stream_to_session or not session_id or not chunk_text:
+            return
+        emitted_any_delta = True
+        await mcp.emit_run_delta(run_id, session_id, chunk_text)
+
     t0 = time.monotonic()
-    llm_out = await _call_llm_step(messages, executor, state["prompt"])
+    llm_out = await _call_llm_step(
+        messages,
+        executor,
+        state["prompt"],
+        on_delta=_on_delta if stream_to_session else None,
+    )
     dur_ms = int((time.monotonic() - t0) * 1000)
 
     content = llm_out.get("content") or ""
     tool_calls = llm_out.get("tool_calls") or []
 
     if tool_calls:
+        if emitted_any_delta and session_id:
+            await mcp.emit_run_delta_reset(run_id, session_id)
         # 构造标准 assistant tool_calls 消息
         assistant_msg: Dict[str, Any] = {
             "role": "assistant",

@@ -656,6 +656,7 @@ export function ExplorePage() {
   const setActiveSessionId = useUiStore((state) => state.setActiveSessionId);
   const pendingExploreDraft = useUiStore((state) => state.pendingExploreDraft);
   const setPendingExploreDraft = useUiStore((state) => state.setPendingExploreDraft);
+  const liveSessionDeltas = useUiStore((state) => state.liveSessionDeltas);
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [canvasCollapsed, setCanvasCollapsed] = useState(false);
   const [canvasTab, setCanvasTab] = useState<0 | 1 | 2>(0);
@@ -780,10 +781,12 @@ export function ExplorePage() {
     [messages, streaming]
   );
 
+  const liveDelta = sessionId ? liveSessionDeltas[sessionId] : undefined;
+
   useEffect(() => {
     const scroll = scrollRef.current;
     if (scroll) scroll.scrollTop = scroll.scrollHeight;
-  }, [messages.length, streaming?.assistantText, streaming?.steps.length]);
+  }, [messages.length, streaming?.assistantText, streaming?.steps.length, liveDelta?.text]);
 
   useEffect(
     () => () => {
@@ -924,6 +927,9 @@ export function ExplorePage() {
               }
               if (streamEvent.type === 'delta') {
                 return { ...previous, assistantText: previous.assistantText + streamEvent.text };
+              }
+              if (streamEvent.type === 'delta_reset') {
+                return { ...previous, assistantText: '' };
               }
               if (streamEvent.type === 'message') {
                 return {
@@ -1693,6 +1699,16 @@ export function ExplorePage() {
                     {streaming.mode === 'deep_worker' ? '统一 Runtime' : streaming.mode ?? '流式回复'}
                     {streaming.pending ? ' · 生成中' : ''}
                   </span>
+                </div>
+              </div>
+            ) : liveDelta?.text ? (
+              <div className="msg ai">
+                <span className="ai-av">
+                  <Sparkles size={16} aria-hidden="true" />
+                </span>
+                <div className="bubble">
+                  <MarkdownView content={liveDelta.text} />
+                  <span className="bubble-meta">统一 Runtime · 补充探讨生成中</span>
                 </div>
               </div>
             ) : null}

@@ -69,6 +69,7 @@ export function invalidationKeysForEvent(
   eventType: string,
   payload: Record<string, unknown>
 ): string[][] {
+  if (eventType === 'run.delta' || eventType === 'run.delta_reset') return [];
   const keys: string[][] = [];
   const add = (key: string[]) => addKey(keys, key);
   const task = isRecord(payload.task) ? payload.task : null;
@@ -238,6 +239,38 @@ function handleFrame(frame: SseFrame, queryClient: QueryClient): void {
   if (eventType === 'connected') {
     useUiStore.getState().setSseConnected(true);
     return;
+  }
+
+  if (eventType === 'run.delta' || eventType === 'run.delta_reset') {
+    const store = useUiStore.getState();
+    const sessionId = stringValue(payload.sessionId);
+    const runId = stringValue(payload.runId);
+    if (!sessionId) return;
+    if (eventType === 'run.delta') {
+      const text = typeof payload.text === 'string' ? payload.text : '';
+      if (text && runId) store.appendLiveSessionDelta(sessionId, runId, text);
+    } else {
+      store.resetLiveSessionDelta(sessionId, runId);
+    }
+    return;
+  }
+
+  if (eventType === 'session.message') {
+    const message = isRecord(payload.message) ? payload.message : null;
+    if (message && message.role === 'assistant') {
+      const sessionId = stringValue(payload.sessionId) ?? stringValue(message.sessionId);
+      const meta = isRecord(message.metaJson) ? message.metaJson : null;
+      const runId = stringValue(meta?.runId);
+      if (sessionId) useUiStore.getState().clearLiveSessionDelta(sessionId, runId);
+    }
+  } else if (eventType.startsWith('run.')) {
+    const run = isRecord(payload.run) ? payload.run : null;
+    const status = stringValue(run?.status) ?? stringValue(payload.status);
+    if (status === 'completed' || status === 'failed' || status === 'canceled') {
+      const sessionId = stringValue(payload.sessionId) ?? stringValue(run?.sessionId);
+      const runId = stringValue(payload.runId) ?? stringValue(run?.id);
+      if (sessionId) useUiStore.getState().clearLiveSessionDelta(sessionId, runId);
+    }
   }
 
   for (const queryKey of invalidationKeysForEvent(eventType, payload)) {
