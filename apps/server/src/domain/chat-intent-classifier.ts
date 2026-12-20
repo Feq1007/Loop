@@ -61,6 +61,14 @@ export function isStatusQuery(text: string): boolean {
   return /(解析|任务).*(进度|状态|好了|完成|到哪)|进度|好了吗|完成了吗|还在解析|还在处理|解析好了吗/.test(s);
 }
 
+export function isRetryParseRequest(text: string): boolean {
+  const s = String(text || '').trim();
+  if (!s || isStatusQuery(s)) return false;
+  return /重试|重新解析|再解析|再试一次|重新抓|再抓一次|重新拉|重新下载|再拉一次|重新获取|再获取|改(成|为)?公开|设置成\s*public|改为\s*public|已经?公开|retry|re-?parse|try again/i.test(
+    s
+  );
+}
+
 export function shouldEscalateToDeepWorker(
   content: string,
   forceDeep?: boolean,
@@ -241,6 +249,20 @@ export function classifyChatTurnIntent(input: {
       urlHints: [],
       requestedAction: [],
       reason: '当前会话已有解析任务且命中状态查询规则',
+    };
+  }
+
+  if (input.existingParseJobsCount > 0 && isRetryParseRequest(input.content)) {
+    return {
+      tier: 'rule_regex',
+      intent: 'parse_retry',
+      confidence: 0.93,
+      needsBackgroundParse: true,
+      needsImmediateExplore: false,
+      userQuestion,
+      urlHints: [],
+      requestedAction: ['download', 'analyze'],
+      reason: '当前会话已有解析任务且命中重试解析规则',
     };
   }
 

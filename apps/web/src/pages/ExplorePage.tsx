@@ -118,16 +118,50 @@ function cleanDisplaySource(raw: string): string {
   return normalized.split('/').pop() ?? trimmed;
 }
 
-function JobRow({ job }: { job: ParseJobSummary }) {
+function JobRow({
+  job,
+  onRetry,
+  onDelete,
+  retrying,
+  deleting,
+}: {
+  job: ParseJobSummary;
+  onRetry: (job: ParseJobSummary) => void;
+  onDelete: (job: ParseJobSummary) => void;
+  retrying: boolean;
+  deleting: boolean;
+}) {
   const tone = jobStatusTone(job.status);
   const label = cleanDisplaySource(job.sourceLabel ?? job.sourceType ?? job.jobType);
   return (
     <div className="explore-job">
       <div className="explore-job__head">
         <FileText size={13} aria-hidden="true" />
-        <b>{label}</b>
+        <b className="explore-job__label">{label}</b>
         <span className={`pill ${tone}`}>{job.status}</span>
         <span className="muted">{job.progress}%</span>
+        <span className="explore-job__actions">
+          <button
+            type="button"
+            className="btn-icon sm explore-job__btn"
+            aria-label="重新解析"
+            data-tip="重新解析"
+            disabled={retrying || deleting}
+            onClick={() => onRetry(job)}
+          >
+            <RefreshCw size={12} aria-hidden="true" className={retrying ? 'spin' : undefined} />
+          </button>
+          <button
+            type="button"
+            className="btn-icon sm explore-job__btn is-danger"
+            aria-label="删除解析任务及文件"
+            data-tip="删除解析任务及文件"
+            disabled={retrying || deleting}
+            onClick={() => onDelete(job)}
+          >
+            <Trash2 size={12} aria-hidden="true" />
+          </button>
+        </span>
       </div>
       <div className="explore-progress" aria-hidden="true">
         <i style={{ width: `${Math.min(100, Math.max(0, job.progress))}%` }} />
@@ -213,11 +247,19 @@ function CanvasIntent({
   firstUserMessage,
   files,
   filesPending,
+  onRetryJob,
+  onDeleteJob,
+  retryingJobId,
+  deletingJobId,
 }: {
   detail: SessionDetail;
   firstUserMessage: string;
   files: string[];
   filesPending: boolean;
+  onRetryJob: (job: ParseJobSummary) => void;
+  onDeleteJob: (job: ParseJobSummary) => void;
+  retryingJobId: string | null;
+  deletingJobId: string | null;
 }) {
   const jobs = detail.parseJobs;
   const done = jobs.filter((job) => jobStatusTone(job.status) === 'ok').length;
@@ -249,7 +291,14 @@ function CanvasIntent({
         ) : (
           <div className="intent-verify-list">
             {jobs.map((job) => (
-              <JobRow key={job.id} job={job} />
+              <JobRow
+                key={job.id}
+                job={job}
+                onRetry={onRetryJob}
+                onDelete={onDeleteJob}
+                retrying={retryingJobId === job.id}
+                deleting={deletingJobId === job.id}
+              />
             ))}
           </div>
         )}
@@ -616,6 +665,9 @@ export function ExplorePage() {
   const [groupTarget, setGroupTarget] = useState<HistoryItem | null>(null);
   const [groupDraft, setGroupDraft] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<HistoryItem | null>(null);
+  const [deleteJobTarget, setDeleteJobTarget] = useState<ParseJobSummary | null>(null);
+  const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
+  const [jobDeleting, setJobDeleting] = useState(false);
   const [topicBusy, setTopicBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1013,6 +1065,64 @@ export function ExplorePage() {
     }
   };
 
+  const invalidateParseQueries = async (targetSessionId: string | null) => {
+    const tasks: Promise<unknown>[] = [
+      queryClient.invalidateQueries({ queryKey: ['session-history'] }),
+      queryClient.invalidateQueries({ queryKey: ['parse-jobs'] }),
+    ];
+    if (targetSessionId) {
+      tasks.push(
+        queryClient.invalidateQueries({ queryKey: ['session', targetSessionId] }),
+        queryClient.invalidateQueries({ queryKey: ['session-space', targetSessionId] })
+      );
+    }
+    await Promise.all(tasks);
+  };
+
+  const handleRetryJob = async (job: ParseJobSummary) => {
+    if (retryingJobId) return;
+    setRetryingJobId(job.id);
+    setActionError(null);
+    try {
+      await api.retryParseJob(job.id);
+      await invalidateParseQueries(sessionId);
+      pushToast({
+        title: '已重新发起后台解析',
+        body: cleanDisplaySource(job.sourceLabel ?? job.sourceType ?? ''),
+        tone: 'ok',
+      });
+    } catch (error) {
+      const msg = errorMessage(error);
+      setActionError(`重新解析失败：${msg}`);
+      pushToast({ title: '重新解析失败', body: msg, tone: 'err' });
+    } finally {
+      setRetryingJobId(null);
+    }
+  };
+
+  const confirmDeleteJob = async () => {
+    if (!deleteJobTarget || jobDeleting) return;
+    const target = deleteJobTarget;
+    setJobDeleting(true);
+    setActionError(null);
+    try {
+      const res = await api.deleteParseJob(target.id);
+      await invalidateParseQueries(sessionId);
+      pushToast({
+        title: `已删除解析任务，同时清理了 ${res.deletedFilesCount} 个关联文件`,
+        body: cleanDisplaySource(target.sourceLabel ?? target.sourceType ?? ''),
+        tone: 'ok',
+      });
+      setDeleteJobTarget(null);
+    } catch (error) {
+      const msg = errorMessage(error);
+      setActionError(`删除解析任务失败：${msg}`);
+      pushToast({ title: '删除解析任务失败', body: msg, tone: 'err' });
+    } finally {
+      setJobDeleting(false);
+    }
+  };
+
   const showTopicHover = (item: HistoryItem, el: HTMLElement) => {
     const rect = el.getBoundingClientRect();
     const cardW = 276;
@@ -1246,6 +1356,10 @@ export function ExplorePage() {
         firstUserMessage={firstUserMessage}
         files={spaceQuery.data?.files ?? []}
         filesPending={spaceQuery.isPending && spaceQuery.fetchStatus !== 'idle'}
+        onRetryJob={(job) => void handleRetryJob(job)}
+        onDeleteJob={(job) => setDeleteJobTarget(job)}
+        retryingJobId={retryingJobId}
+        deletingJobId={jobDeleting && deleteJobTarget ? deleteJobTarget.id : null}
       />
     );
   } else if (canvasTab === 1) {
@@ -1878,6 +1992,50 @@ export function ExplorePage() {
               onClick={() => void confirmDeleteTopic()}
             >
               {topicBusy ? '删除中…' : '确认永久删除'}
+            </button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deleteJobTarget)}
+        onClose={() => !jobDeleting && setDeleteJobTarget(null)}
+        title="删除解析任务"
+        description="确认删除此解析任务及其关联文件吗？"
+        size="sm"
+        dismissible={!jobDeleting}
+      >
+        <div className="loop-form-grid">
+          <div className="intent-item">
+            <b>
+              {deleteJobTarget
+                ? cleanDisplaySource(
+                    deleteJobTarget.sourceLabel ??
+                      deleteJobTarget.sourceType ??
+                      deleteJobTarget.jobType
+                  )
+                : ''}
+            </b>
+            <p className="muted" style={{ margin: '6px 0 0', fontSize: 12, lineHeight: 1.5 }}>
+              删除该解析任务将<strong>同时永久删除该任务下载的原始文件与解析结果文件</strong>，且无法恢复。确认继续吗？
+            </p>
+          </div>
+          <div className="loop-actions" style={{ justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn btn-ghost sm"
+              disabled={jobDeleting}
+              onClick={() => setDeleteJobTarget(null)}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary sm"
+              disabled={jobDeleting}
+              onClick={() => void confirmDeleteJob()}
+            >
+              {jobDeleting ? '删除中…' : '确认删除'}
             </button>
           </div>
         </div>

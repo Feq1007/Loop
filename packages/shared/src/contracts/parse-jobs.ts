@@ -113,5 +113,17 @@ export const ParseJobDetailResponseSchema = ApiDataSchema(
     .strict()
 );
 
+export const DeleteParseJobResponseSchema = ApiDataSchema(
+  z
+    .object({
+      deleted: z.literal(true),
+      jobId: z.string(),
+      deletedFilesCount: z.number().int(),
+      sessionId: z.string().nullable(),
+    })
+    .strict()
+);
+export type DeleteParseJobResponse = z.infer<typeof DeleteParseJobResponseSchema>;
+
 export const JobListResponseSchema = ApiDataSchema(z.array(JobSchema));
 export const JobResponseSchema = ApiDataSchema(JobSchema);

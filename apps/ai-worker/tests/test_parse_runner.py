@@ -302,6 +302,89 @@ class ParserHardeningTests(unittest.IsolatedAsyncioTestCase):
                 mock_http.assert_awaited_once()
                 self.assertEqual(fb["downloadMode"], "http_stream")
 
+    async def test_github_api_403_falls_back_to_html_code_view_and_entry_preview(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source_dir = root / "parse" / "job_gh_html" / "source"
+            source_dir.mkdir(parents=True)
+
+            code_view_json = json.dumps(
+                {
+                    "payload": {
+                        "codeViewRepoRoute": {
+                            "refInfo": {"name": "main"},
+                            "tree": {
+                                "items": [
+                                    {"name": "css", "contentType": "directory"},
+                                    {"name": "js", "contentType": "directory"},
+                                    {"name": "favicon.svg", "contentType": "file"},
+                                    {"name": "index.html", "contentType": "file"},
+                                ]
+                            },
+                        }
+                    }
+                }
+            )
+            fake_repo_html = (
+                "<html><head>"
+                '<meta name="description" content="Contribute to Feq1007/Loop development by creating an account on GitHub.">'
+                "</head><body>"
+                "<nav>Skip to content Sign in Sign up Pricing</nav>"
+                f'<script type="application/json" data-target="react-app.embeddedData">{code_view_json}</script>'
+                "</body></html>"
+            )
+
+            async def fake_fetch(_client, url, headers=None, max_bytes=1_500_000):
+                if url.startswith("https://api.github.com/"):
+                    return 403, '{"message":"API rate limit exceeded"}', url, "application/json"
+                if url == "https://github.com/Feq1007/Loop":
+                    return 200, fake_repo_html, url, "text/html"
+                if url == "https://raw.githubusercontent.com/Feq1007/Loop/main/index.html":
+                    return 200, "<!doctype html><title>Loop Workbench</title><main>Hello Loop</main>", url, "text/html"
+                return 404, "", url, "text/plain"
+
+            with patch.object(runner, "VAULT_ROOT", root), patch.object(
+                runner, "_fetch_text_ssrf_safe", side_effect=fake_fetch
+            ):
+                dl = await runner._download_url("https://github.com/Feq1007/Loop", source_dir, {})
+                self.assertEqual(dl["downloadMode"], "github_html_fallback")
+                self.assertTrue((source_dir / "github_repo.json").exists())
+                self.assertFalse((source_dir / "README.md").exists())
+                parsed = runner._parse_github_repo(
+                    Path(dl["path"]),
+                    source_dir,
+                    {"type": "url", "url": "https://github.com/Feq1007/Loop"},
+                    {},
+                )
+                self.assertEqual(parsed["sourceType"], "github_repo")
+                self.assertIn("Feq1007/Loop", parsed["markdown"])
+                self.assertIn("- css/", parsed["markdown"])
+                self.assertIn("- js/", parsed["markdown"])
+                self.assertIn("- favicon.svg", parsed["markdown"])
+                self.assertIn("- index.html", parsed["markdown"])
+                self.assertIn("### 关键入口文件预览", parsed["markdown"])
+                self.assertIn("<title>Loop Workbench</title>", parsed["markdown"])
+                self.assertNotIn("Skip to content", parsed["markdown"])
+                self.assertNotIn("Contribute to Feq1007/Loop", parsed["markdown"])
+                self.assertTrue(any("关键入口文件预览" in w for w in parsed["warnings"]))
+
+    async def test_github_api_404_and_html_404_raises_repo_not_found_or_private(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source_dir = root / "parse" / "job_gh_404" / "source"
+            source_dir.mkdir(parents=True)
+
+            async def fake_404(_client, url, headers=None, max_bytes=1_500_000):
+                return 404, "Not Found", url, "text/plain"
+
+            with patch.object(runner, "VAULT_ROOT", root), patch.object(
+                runner, "_fetch_text_ssrf_safe", side_effect=fake_404
+            ):
+                with self.assertRaises(runner.ParseJobError) as ctx:
+                    await runner._download_url("https://github.com/Feq1007/PrivateRepo", source_dir, {})
+                self.assertEqual(ctx.exception.code, "REPO_NOT_FOUND_OR_PRIVATE")
+                self.assertTrue(ctx.exception.retryable)
+
     def test_memory_context_keeps_parse_ready_system_message(self):
         from app.runtime.memory_context import compact_conversation_history
 

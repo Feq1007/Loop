@@ -389,6 +389,37 @@
   overflow-wrap: anywhere;
 }
 
+.explore .explore-job__label {
+  min-width: 0;
+  flex: 1 1 120px;
+}
+
+.explore .explore-job__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.explore .explore-job__btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-3);
+}
+
+.explore .explore-job__btn:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.explore .explore-job__btn.is-danger:hover:not(:disabled) {
+  background: var(--err-soft);
+  color: var(--err);
+}
+
 .explore .explore-progress {
   height: 4px;
   border-radius: 4px;

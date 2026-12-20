@@ -188,6 +188,7 @@ export const ChatIntentKindSchema = z.enum([
   'explore_with_source',
   'parse_only',
   'parse_status_query',
+  'parse_retry',
   'content_followup',
   'deep_explore',
   'fast_lane',

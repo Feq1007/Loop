@@ -23,6 +23,7 @@ import {
   getSessionWorkspace,
   listParseJobs,
   parseJobSummary,
+  retryParseJob,
   type ParseAttachmentInput,
 } from './parse-job-service.js';
 import {
@@ -954,6 +955,63 @@ export async function handleUserChatTurn(input: {
         taskId: detail.session.taskId,
         sessionSpacePath: detail.sessionSpacePath,
         parseJobs: existingParseJobs.slice(0, 8).map(parseJobSummary),
+        userMessage: userMsg,
+        assistantMessage: assistantMsg,
+      };
+    }
+
+    if (intent.intent === 'parse_retry') {
+      const target =
+        existingParseJobs.find((j) => j.status === 'failed' || j.status === 'canceled') ||
+        existingParseJobs[0];
+      const retried = retryParseJob(target.id, input.content);
+      const cleanSource = friendlySourceLabel(String(retried.summary.sourceLabel || ''));
+
+      appendSessionMessage({
+        sessionId: input.sessionId,
+        role: 'system',
+        content: `已重新发起后台解析${cleanSource ? `：${cleanSource}` : ''}，解析完成后会自动汇总结果并补充核实。`,
+        meta: {
+          channel: 'parse_task',
+          parseEvent: 'started',
+          intent,
+          jobIds: [retried.job.id],
+          parseJobs: [retried.summary],
+          workspaceKind: retried.workspace.workspaceKind,
+          workspacePath: retried.workspace.workspacePath,
+          temporary: retried.workspace.workspaceKind === 'session_temp',
+          sourceLabel: cleanSource || null,
+        },
+      });
+
+      const assistantMsg = appendSessionMessage({
+        sessionId: input.sessionId,
+        role: 'assistant',
+        content: `已重新发起后台解析${cleanSource ? `（${cleanSource}）` : ''}。\n\n完成后会自动在对话中汇总结果并补充分析，你可以稍候或继续补充问题。`,
+        meta: {
+          channel: 'parse_task',
+          parseEvent: 'started',
+          intent,
+          jobIds: [retried.job.id],
+          parseJobs: [retried.summary],
+          workspaceKind: retried.workspace.workspaceKind,
+          workspacePath: retried.workspace.workspacePath,
+          temporary: retried.workspace.workspaceKind === 'session_temp',
+          sourceLabel: cleanSource || null,
+        },
+      });
+
+      return {
+        mode: 'parse_task' as const,
+        intent,
+        sessionId: input.sessionId,
+        taskId: retried.workspace.taskId,
+        sessionSpacePath:
+          retried.workspace.workspaceKind === 'session_temp'
+            ? retried.workspace.workspacePath
+            : null,
+        parseJobs: [retried.summary],
+        reused: [retried.reused],
         userMessage: userMsg,
         assistantMessage: assistantMsg,
       };

@@ -17,6 +17,7 @@ import {
   CreateTaskInputSchema,
   CreateTimeEntryInputSchema,
   DeleteMemoryResponseSchema,
+  DeleteParseJobResponseSchema,
   DeleteScheduleAllocationResponseSchema,
   DeleteSessionResponseSchema,
   GoalDetailResponseSchema,
@@ -26,6 +27,7 @@ import {
   LinkTaskToGoalResponseSchema,
   MemoryListResponseSchema,
   MemoryResponseSchema,
+  ParseJobCreateResponseSchema,
   ParseJobDetailResponseSchema,
   ParseJobListResponseSchema,
   PlanVersionListResponseSchema,
@@ -449,6 +451,20 @@ export const api = {
   getParseJob: (id: string) =>
     requestData(`/api/v1/parse-jobs/${encodeURIComponent(id)}`, (raw) =>
       ParseJobDetailResponseSchema.parse(raw)
+    ),
+
+  retryParseJob: (id: string) =>
+    requestData(
+      `/api/v1/parse-jobs/${encodeURIComponent(id)}/retry`,
+      (raw) => ParseJobCreateResponseSchema.parse(raw),
+      { method: 'POST' }
+    ),
+
+  deleteParseJob: (id: string) =>
+    requestData(
+      `/api/v1/parse-jobs/${encodeURIComponent(id)}`,
+      (raw) => DeleteParseJobResponseSchema.parse(raw),
+      { method: 'DELETE' }
     ),
 
   searchKnowledge: (query: string) => {

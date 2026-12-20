@@ -1,8 +1,11 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import { eq } from 'drizzle-orm';
+import { ERROR_CODES, WorkPlatformError } from '@workplatform/shared';
 import { db } from '../db/index.js';
 import { aiSessions, artifacts, assets, jobs, tasks } from '../db/schema.js';
+import { appendDomainEventTx, broadcastSse } from './events.js';
 import { getJob, listJobs, submitJob } from './job-service.js';
 import { config, isInsideDir } from '../config.js';
 import {
@@ -359,5 +362,175 @@ export function parseJobSummary(job: typeof jobs.$inferSelect) {
     errorMessage: job.errorMessage,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
+  };
+}
+
+function countFilesRecursive(dir: string): number {
+  if (!fs.existsSync(dir)) return 0;
+  let count = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) count += countFilesRecursive(full);
+    else if (entry.isFile()) count += 1;
+  }
+  return count;
+}
+
+export function retryParseJob(jobId: string, extraInstruction?: string) {
+  const existing = getParseJob(jobId);
+  if (!existing) {
+    throw new WorkPlatformError(ERROR_CODES.NOT_FOUND, 'PARSE_JOB_NOT_FOUND', 404);
+  }
+  const params = (existing.paramsJson || {}) as Record<string, unknown>;
+  const rawSource = params.source as ParseSource | undefined;
+  if (!rawSource || typeof rawSource !== 'object' || !('type' in rawSource)) {
+    throw new WorkPlatformError(
+      ERROR_CODES.VALIDATION_ERROR,
+      'INVALID_SOURCE: missing source on parse job',
+      400
+    );
+  }
+
+  let workspaceKind: 'session_temp' | 'task' | undefined =
+    params.workspaceKind === 'task' || params.workspaceKind === 'session_temp'
+      ? params.workspaceKind
+      : undefined;
+  let workspacePath =
+    typeof params.workspacePath === 'string' && params.workspacePath.trim()
+      ? params.workspacePath.trim()
+      : undefined;
+  let taskVaultPath: string | null = null;
+  let sessionId = existing.sessionId || '';
+  let taskId = existing.taskId || null;
+
+  if (existing.sessionId && (!workspaceKind || !workspacePath)) {
+    const ws = getSessionWorkspace({
+      sessionId: existing.sessionId,
+      taskId: existing.taskId || undefined,
+    });
+    workspaceKind = ws.workspaceKind;
+    workspacePath = ws.workspacePath;
+    taskVaultPath = ws.taskVaultPath;
+    sessionId = ws.sessionId;
+    taskId = ws.taskId;
+  } else if (taskId) {
+    const task = db.select().from(tasks).where(eq(tasks.id, taskId)).get();
+    if (task) {
+      taskVaultPath = task.vaultPath;
+      if (!workspacePath) workspacePath = task.vaultPath;
+      if (!workspaceKind) workspaceKind = 'task';
+    }
+  }
+
+  if (!workspacePath || !workspaceKind) {
+    throw new WorkPlatformError(
+      ERROR_CODES.VALIDATION_ERROR,
+      'INVALID_SOURCE: missing workspacePath on parse job',
+      400
+    );
+  }
+
+  const baseInstruction = String(params.instruction || '').trim() || '下载并分析该内容';
+  const extra = String(extraInstruction || '').trim();
+  const instruction = extra ? `${baseInstruction}\n补充要求：${extra}` : baseInstruction;
+  const requestedAction =
+    Array.isArray(params.requestedAction) && params.requestedAction.length > 0
+      ? (params.requestedAction as string[]).filter((item) => typeof item === 'string' && item.trim())
+      : ['download', 'analyze'];
+
+  const out = createParseJobForSource({
+    sessionId: existing.sessionId || undefined,
+    taskId,
+    workspaceKind,
+    workspacePath,
+    source: rawSource,
+    instruction,
+    requestedAction,
+  });
+
+  const workspace = {
+    sessionId,
+    taskId,
+    taskVaultPath,
+    workspaceKind,
+    workspacePath,
+  };
+  const summary = parseJobSummary(out.job);
+
+  if (existing.sessionId) {
+    broadcastSse('parse_job.created', {
+      sessionId: existing.sessionId,
+      jobs: [summary],
+    });
+  }
+
+  return {
+    job: out.job,
+    reused: out.reused,
+    workspace,
+    summary,
+  };
+}
+
+export function deleteParseJob(jobId: string): {
+  deleted: true;
+  jobId: string;
+  deletedFilesCount: number;
+  sessionId: string | null;
+} {
+  const existing = getParseJob(jobId);
+  if (!existing) {
+    throw new WorkPlatformError(ERROR_CODES.NOT_FOUND, 'PARSE_JOB_NOT_FOUND', 404);
+  }
+
+  const params = (existing.paramsJson || {}) as Record<string, unknown>;
+  const result = (existing.resultJson || {}) as Record<string, unknown>;
+  const workspacePath = String(result.workspacePath || params.workspacePath || '').trim();
+
+  let deletedFilesCount = 0;
+  if (workspacePath && /^[A-Za-z0-9_-]+$/.test(jobId)) {
+    const cleanWorkspace = workspacePath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const relJobDir = path.posix.join(cleanWorkspace, 'parse', jobId);
+    const absJobDir = resolveVaultRel(relJobDir);
+    const normalizedAbs = absJobDir.replace(/\\/g, '/');
+    const expectedSuffix = `/parse/${jobId}`;
+    if (isInsideDir(config.vaultRoot, absJobDir) && normalizedAbs.endsWith(expectedSuffix)) {
+      if (fs.existsSync(absJobDir)) {
+        deletedFilesCount = countFilesRecursive(absJobDir);
+        fs.rmSync(absJobDir, { recursive: true, force: true });
+      }
+    }
+  }
+
+  db.transaction((tx) => {
+    tx.delete(jobs).where(eq(jobs.id, jobId)).run();
+    appendDomainEventTx(tx, {
+      aggregateType: 'job',
+      aggregateId: jobId,
+      aggregateVersion: 1,
+      eventType: 'parse_job.deleted',
+      actorType: 'user',
+      actorId: 'user',
+      payload: {
+        jobId,
+        sessionId: existing.sessionId,
+        taskId: existing.taskId,
+        deletedFilesCount,
+      },
+    });
+  });
+
+  broadcastSse('parse_job.deleted', {
+    jobId,
+    sessionId: existing.sessionId,
+    taskId: existing.taskId,
+    deletedFilesCount,
+  });
+
+  return {
+    deleted: true as const,
+    jobId,
+    deletedFilesCount,
+    sessionId: existing.sessionId,
   };
 }

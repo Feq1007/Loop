@@ -4,6 +4,7 @@ import {
   ConfirmIdeaResponseSchema,
   CreateParseJobInputSchema,
   CreateSessionInputSchema,
+  DeleteParseJobResponseSchema,
   DeleteSessionResponseSchema,
   JobListResponseSchema,
   JobResponseSchema,
@@ -28,9 +29,11 @@ import {
 import { getJob, listJobs } from '../domain/job-service.js';
 import {
   createParseJobsFromRequest,
+  deleteParseJob,
   getParseJob,
   listParseJobs,
   parseJobSummary,
+  retryParseJob,
 } from '../domain/parse-job-service.js';
 import {
   confirmIdeaFromSession,
@@ -230,6 +233,30 @@ export function registerSessionParseRoutes(app: FastifyInstance) {
     const job = getParseJob(id);
     if (!job) return reply.code(404).send({ error: 'PARSE_JOB_NOT_FOUND' });
     return ParseJobDetailResponseSchema.parse({ data: { ...job, summary: parseJobSummary(job) } });
+  });
+
+  app.post('/api/v1/parse-jobs/:id/retry', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return ParseJobCreateResponseSchema.parse({ data: retryParseJob(id) });
+    } catch (err) {
+      if (err instanceof WorkPlatformError && err.httpStatus === 404) {
+        return reply.code(404).send({ error: 'PARSE_JOB_NOT_FOUND' });
+      }
+      throw err;
+    }
+  });
+
+  app.delete('/api/v1/parse-jobs/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return DeleteParseJobResponseSchema.parse({ data: deleteParseJob(id) });
+    } catch (err) {
+      if (err instanceof WorkPlatformError && err.httpStatus === 404) {
+        return reply.code(404).send({ error: 'PARSE_JOB_NOT_FOUND' });
+      }
+      throw err;
+    }
   });
 
   // --- 异步 Jobs 查询 ---
