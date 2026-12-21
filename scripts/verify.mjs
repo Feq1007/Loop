@@ -5,6 +5,7 @@
  * 任何一步非零退出，整体失败。
  */
 import { spawnSync } from 'node:child_process';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,18 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKER_DIR = path.join(ROOT, 'apps', 'ai-worker');
 const isWindows = process.platform === 'win32';
+
+// Protect the workspace even when a test imports the DB before its own setup.
+const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'workplatform-verify-'));
+process.on('exit', () => fs.rmSync(sandbox, { recursive: true, force: true }));
+Object.assign(process.env, {
+  WORKBENCH_DB_PATH: path.join(sandbox, 'workbench.db'),
+  CHECKPOINT_DB_PATH: path.join(sandbox, 'checkpoints.db'),
+  VAULT_ROOT: path.join(sandbox, 'vault'),
+});
+for (const key of Object.keys(process.env)) {
+  if (/_API_KEY$|^WORKPLATFORM_.*(?:TOKEN|SECRET)$/i.test(key)) delete process.env[key];
+}
 
 function run(label, command, args, options = {}) {
   console.log(`\n[verify] ${label}`);

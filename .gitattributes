@@ -1,3 +1,5 @@
 # Preserve the two original refactoring baselines byte-for-byte across checkouts.
 docs/refactor/refactoring_master_plan.md -text
 docs/refactor/phase0_spec.md -text
+
+apps/server/src/ai-runtime/harnesses/deepseek-harness-cli.mjs text eol=lf
