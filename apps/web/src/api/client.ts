@@ -35,6 +35,8 @@ import {
   ParseJobDetailResponseSchema,
   ParseJobListResponseSchema,
   PatchExploreStateInputSchema,
+  PersonalSchedulePrefsResponseSchema,
+  PersonalSchedulePrefsSchema,
   PlanVersionListResponseSchema,
   PluginListResponseSchema,
   ProposalApproveResponseSchema,
@@ -97,6 +99,7 @@ import type {
   CreateTimeEntryInput,
   LinkTaskToGoalInput,
   PatchExploreStateInput,
+  PersonalSchedulePrefs,
   PromoteSessionInput,
   ProposalDecisionInput,
   ProposeCandidateMemoryInput,
@@ -330,6 +333,18 @@ export const api = {
 
   listPlanVersions: () =>
     requestData('/api/v1/plans/versions', (raw) => PlanVersionListResponseSchema.parse(raw)),
+
+  getSchedulePrefs: () =>
+    requestData('/api/v1/preferences/schedule', (raw) =>
+      PersonalSchedulePrefsResponseSchema.parse(raw)
+    ),
+
+  updateSchedulePrefs: (input: PersonalSchedulePrefs) =>
+    requestData(
+      '/api/v1/preferences/schedule',
+      (raw) => PersonalSchedulePrefsResponseSchema.parse(raw),
+      { method: 'PUT', body: PersonalSchedulePrefsSchema.parse(input) }
+    ),
 
   listMemories: (
     query: string,

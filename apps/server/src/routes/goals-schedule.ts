@@ -14,6 +14,8 @@ import {
   GoalListResponseSchema,
   LinkTaskToGoalInputSchema,
   LinkTaskToGoalResponseSchema,
+  PersonalSchedulePrefsResponseSchema,
+  PersonalSchedulePrefsSchema,
   PlanVersionListResponseSchema,
   ScheduleCommitResponseSchema,
   ScheduleProposalResponseSchema,
@@ -36,8 +38,10 @@ import {
   createScheduleAllocation,
   deleteScheduleAllocation,
   getCalendarWindow,
+  getPersonalSchedulePrefs,
   listPlanVersions,
   proposeDeterministicSchedule,
+  updatePersonalSchedulePrefs,
   updateScheduleAllocation,
 } from '../domain/scheduler-service.js';
 
@@ -157,5 +161,16 @@ export function registerGoalsScheduleRoutes(app: FastifyInstance) {
 
   app.get('/api/v1/plans/versions', async () => {
     return PlanVersionListResponseSchema.parse({ data: listPlanVersions(15) });
+  });
+
+  app.get('/api/v1/preferences/schedule', async () => {
+    return PersonalSchedulePrefsResponseSchema.parse({ data: getPersonalSchedulePrefs() });
+  });
+
+  app.put('/api/v1/preferences/schedule', async (req) => {
+    const body = PersonalSchedulePrefsSchema.parse(req.body ?? {});
+    return PersonalSchedulePrefsResponseSchema.parse({
+      data: updatePersonalSchedulePrefs(body),
+    });
   });
 }

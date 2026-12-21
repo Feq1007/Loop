@@ -4,11 +4,13 @@ import {
   isInboxFlash,
   addDaysToDateKey,
   dateKeyInTimeZone,
+  PersonalSchedulePrefsSchema,
   ScheduleBaselineSchema,
   ERROR_CODES,
   WorkPlatformError,
   zonedDateTimeToUtcIso,
   type CreateScheduleAllocationInput,
+  type PersonalSchedulePrefs,
   type ScheduleAllocationConflict,
   type UpdateScheduleAllocationInput,
 } from '@workplatform/shared';
@@ -144,12 +146,99 @@ function hasOverlap(
   return intervals.some((iv) => iv.start < end && start < iv.end);
 }
 
+const SCHEDULE_PREFS_ID = 'pref_schedule_available_time';
+
+export const DEFAULT_PERSONAL_SCHEDULE_PREFS: PersonalSchedulePrefs = {
+  weekdaySlots: [
+    { start: '09:00', end: '12:00', label: '上午' },
+    { start: '14:00', end: '18:00', label: '下午' },
+    { start: '19:00', end: '22:30', label: '晚间' },
+  ],
+  weekendSlots: [
+    { start: '09:00', end: '12:00', label: '上午' },
+    { start: '14:00', end: '18:00', label: '下午' },
+    { start: '19:00', end: '22:30', label: '晚间' },
+  ],
+  dailyFocusMinutes: 180,
+  dailyEnergyBudget: 8,
+};
+
+function parseHHMM(value: string): number {
+  const [h, m] = value.split(':').map(Number);
+  return h * 60 + m;
+}
+
+function dayOfWeekFromDateKey(dayKey: string): number {
+  const [y, m, d] = dayKey.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+export function getPersonalSchedulePrefs(): PersonalSchedulePrefs {
+  const row = db.select().from(memories).where(eq(memories.id, SCHEDULE_PREFS_ID)).get();
+  if (!row) return DEFAULT_PERSONAL_SCHEDULE_PREFS;
+  try {
+    const parsed = PersonalSchedulePrefsSchema.safeParse(JSON.parse(row.content));
+    if (parsed.success) return parsed.data;
+  } catch {
+    // Fallback to defaults if stored preference JSON is malformed.
+  }
+  return DEFAULT_PERSONAL_SCHEDULE_PREFS;
+}
+
+export function updatePersonalSchedulePrefs(input: PersonalSchedulePrefs): PersonalSchedulePrefs {
+  const parsed = PersonalSchedulePrefsSchema.parse(input);
+  for (const slot of [...parsed.weekdaySlots, ...parsed.weekendSlots]) {
+    if (parseHHMM(slot.end) <= parseHHMM(slot.start)) {
+      throw new WorkPlatformError(
+        ERROR_CODES.VALIDATION_ERROR,
+        `INVALID_TIME_SLOT: ${slot.start}–${slot.end}`,
+        400
+      );
+    }
+  }
+  const ts = nowIso();
+  const payloadStr = JSON.stringify(parsed);
+  const existing = db.select().from(memories).where(eq(memories.id, SCHEDULE_PREFS_ID)).get();
+  if (existing) {
+    db.update(memories)
+      .set({
+        content: payloadStr,
+        confirmationStatus: 'system_pref',
+        updatedAt: ts,
+      })
+      .where(eq(memories.id, SCHEDULE_PREFS_ID))
+      .run();
+  } else {
+    db.insert(memories)
+      .values({
+        id: SCHEDULE_PREFS_ID,
+        workspaceId: 'default',
+        scope: 'system_prefs',
+        type: 'procedural',
+        content: payloadStr,
+        sourceType: 'user_schedule_prefs',
+        sourceId: null,
+        confidence: 1.0,
+        confirmationStatus: 'system_pref',
+        supersedesMemoryId: null,
+        sensitivity: 'normal',
+        validFrom: ts,
+        validUntil: null,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .run();
+  }
+  broadcastSse('preferences.schedule_updated', { prefs: parsed });
+  return parsed;
+}
+
 /**
  * 确定性排期优化器：
  * 1) 对候选任务（含 inbox/todo/doing，自动排除窗口内已排期任务）与前置依赖做拓扑排序；
- * 2) 尊重已确认排期记忆约束与所有既有日程块（避免重叠）；
+ * 2) 尊重个人中心可支配时间、已确认排期记忆约束与所有既有日程块（避免重叠）；
  * 3) 当今天落入排期窗口时，自动跳过已过去的日期；
- * 4) 从本地 09:00 起顺序查找空档，最晚结束于 22:30；
+ * 4) 仅在当日可支配时间段内顺序查找空档；
  * 5) 产出可审阅、可回滚的 plan_versions(status='draft')，绝不未经确认覆盖正式日程。
  */
 export function proposeDeterministicSchedule(input: {
@@ -163,11 +252,12 @@ export function proposeDeterministicSchedule(input: {
 }): ScheduleProposalResult {
   const now = new Date();
   const nowMs = now.getTime();
+  const prefs = getPersonalSchedulePrefs();
   const windowStart = input.windowStart || now.toISOString();
   const windowEnd =
     input.windowEnd || new Date(nowMs + 7 * 24 * 3600 * 1000).toISOString();
-  const dailyEnergyBudget = Math.max(2, Math.min(20, input.dailyEnergyBudget ?? 8));
-  const dailyFocusMinutes = Math.max(30, Math.min(480, input.dailyFocusMinutes ?? 180));
+  const dailyEnergyBudget = Math.max(2, Math.min(20, input.dailyEnergyBudget ?? prefs.dailyEnergyBudget));
+  const dailyFocusMinutes = Math.max(30, Math.min(720, input.dailyFocusMinutes ?? prefs.dailyFocusMinutes));
 
   const startMs = Date.parse(windowStart);
   const endMs = Date.parse(windowEnd);
@@ -326,22 +416,30 @@ export function proposeDeterministicSchedule(input: {
         !constraints.avoidEvening &&
         (constraints.eveningTaskCap === null || eveningCount < constraints.eveningTaskCap);
 
-      const minStartMin = Math.max(9 * 60, constraints.minStartMinute);
-      const latestEndMin = 22 * 60 + 30;
-      const maxStartMin = latestEndMin - estMins;
-      if (maxStartMin < minStartMin) continue;
+      const dow = dayOfWeekFromDateKey(dayStr);
+      const isWeekend = dow === 0 || dow === 6;
+      const activeWindows = (isWeekend ? prefs.weekendSlots : prefs.weekdaySlots)
+        .map((slot) => ({ startMin: parseHHMM(slot.start), endMin: parseHHMM(slot.end) }))
+        .filter((w) => w.endMin > w.startMin)
+        .sort((a, b) => a.startMin - b.startMin);
 
       const isToday = windowIncludesNow && dayStr === todayKey;
       let chosenStartMs: number | null = null;
-      for (let sm = minStartMin; sm <= maxStartMin; sm += 15) {
-        if (!eveningAllowed && sm + estMins > 18 * 60) break;
-        const candStart = dayStartBaseMs + sm * 60000;
-        const candEnd = candStart + estMins * 60000;
-        if (candStart < earliestStart || candEnd > endMs || (isToday && candStart < nextQuarterMs)) continue;
-        if (!hasOverlap(busy, candStart, candEnd)) {
-          chosenStartMs = candStart;
-          break;
+      for (const win of activeWindows) {
+        const winStart = Math.max(win.startMin, constraints.minStartMinute);
+        const winMaxStart = win.endMin - estMins;
+        if (winMaxStart < winStart) continue;
+        for (let sm = winStart; sm <= winMaxStart; sm += 15) {
+          if (!eveningAllowed && sm + estMins > 18 * 60) break;
+          const candStart = dayStartBaseMs + sm * 60000;
+          const candEnd = candStart + estMins * 60000;
+          if (candStart < earliestStart || candEnd > endMs || (isToday && candStart < nextQuarterMs)) continue;
+          if (!hasOverlap(busy, candStart, candEnd)) {
+            chosenStartMs = candStart;
+            break;
+          }
         }
+        if (chosenStartMs !== null) break;
       }
 
       if (chosenStartMs === null) continue;

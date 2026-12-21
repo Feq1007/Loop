@@ -20,8 +20,8 @@ export function ProfileMenu() {
     {
       kind: 'item',
       id: 'profile-system',
-      label: '系统状态',
-      description: 'Core、Worker、SSE 与插件',
+      label: '个人中心与系统设置',
+      description: '可支配时间、Core、Worker 与插件',
       icon: <Server size={14} aria-hidden="true" />,
       onSelect: () => navigateHub('system'),
     },

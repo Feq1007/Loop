@@ -82,6 +82,7 @@
 | REQ-20261221-15 | [查看](REQ-20261221-15-flash-daytime/README.md) | 闪念与目标任务分流及白天排期 | 已完成 | 2026-12-21 |
 | REQ-20261222-01 | [查看](REQ-20261222-01-approval-proposal-and-manual-memory/README.md) | 副驾驶 `approval.request` 执行修复与手动录入记忆 | 已完成（支持审批执行/排期锁定 + 手动录入记忆 + 门禁全绿） | 2026-12-22 |
 | REQ-20261222-02 | [查看](REQ-20261222-02-explore-agent-folder-preview-dynamic-plans/README.md) | 探索 Agent 提示词优化、文件夹资料浏览与动态可变方案 | 已完成（先讨论后规划/路径沉淀/折叠文件夹与 Markdown 预览/动态步骤） | 2026-12-22 |
+| REQ-20261222-03 | [查看](REQ-20261222-03-personal-available-time-schedule/README.md) | 个人中心「个人可支配时间」配置与自动排期联动 | 已完成（工作日/周末时段 + 专注/精力上限 + 排期联动 + 门禁全绿） | 2026-12-22 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

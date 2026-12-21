@@ -165,8 +165,29 @@ export const ScheduleCommitResponseSchema = ApiDataSchema(
 export const PlanVersionListResponseSchema = ApiDataSchema(z.array(PlanVersionSchema));
 export const CalendarWindowResponseSchema = ApiDataSchema(z.array(ScheduleAllocationSchema));
 
+export const AvailableTimeSlotSchema = z
+  .object({
+    start: z.string().regex(/^\d{2}:\d{2}$/),
+    end: z.string().regex(/^\d{2}:\d{2}$/),
+    label: z.string().max(40).optional(),
+  })
+  .strict();
+
+export const PersonalSchedulePrefsSchema = z
+  .object({
+    weekdaySlots: z.array(AvailableTimeSlotSchema).min(1).max(8),
+    weekendSlots: z.array(AvailableTimeSlotSchema).min(1).max(8),
+    dailyFocusMinutes: z.number().int().min(30).max(720),
+    dailyEnergyBudget: z.number().int().min(2).max(20),
+  })
+  .strict();
+
+export const PersonalSchedulePrefsResponseSchema = ApiDataSchema(PersonalSchedulePrefsSchema);
+
 export type CreateScheduleProposalInput = z.infer<typeof CreateScheduleProposalInputSchema>;
 export type CommitScheduleInput = z.infer<typeof CommitScheduleInputSchema>;
 export type CreateScheduleAllocationInput = z.infer<typeof CreateScheduleAllocationInputSchema>;
 export type UpdateScheduleAllocationInput = z.infer<typeof UpdateScheduleAllocationInputSchema>;
 export type ScheduleAllocationConflict = z.infer<typeof ScheduleAllocationConflictSchema>;
+export type AvailableTimeSlot = z.infer<typeof AvailableTimeSlotSchema>;
+export type PersonalSchedulePrefs = z.infer<typeof PersonalSchedulePrefsSchema>;

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Activity, RefreshCw } from 'lucide-react';
 import { api } from '../api/client';
+import { PersonalSchedulePrefsCard } from '../components/PersonalSchedulePrefsCard';
 import { QueryError } from '../components/QueryError';
 import { SkeletonGroup } from '../design-system';
 import { errorMessage } from '../lib/format';
@@ -19,9 +20,9 @@ export function SystemStatusPage() {
     <div className="loop-system-page">
       <header className="loop-page-head">
         <div>
-          <span className="loop-eyebrow">System · Local first</span>
-          <h1>系统状态</h1>
-          <p>所有状态来自 Core 的真实健康检查与浏览器侧的实时连接。</p>
+          <span className="loop-eyebrow">Profile & System · Local first</span>
+          <h1>个人中心与系统设置</h1>
+          <p>配置你的个人可支配时间偏好，并查看 Core、AI Worker 与实时连接状态。</p>
         </div>
         <div className="loop-page-head__actions">
           <button
@@ -34,6 +35,8 @@ export function SystemStatusPage() {
           </button>
         </div>
       </header>
+
+      <PersonalSchedulePrefsCard />
 
       {isError ? (
         <QueryError message={`健康检查失败：${errorMessage(error)}`} onRetry={() => void refetch()} />

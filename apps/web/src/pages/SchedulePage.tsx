@@ -390,6 +390,11 @@ export function SchedulePage() {
     queryFn: () => api.listMemories('', { confirmedOnly: true }),
     staleTime: 30_000,
   });
+  const prefsQuery = useQuery({
+    queryKey: ['schedule-prefs'],
+    queryFn: api.getSchedulePrefs,
+    staleTime: 30_000,
+  });
 
   const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
   const allocations = useMemo(() => calendarQuery.data ?? [], [calendarQuery.data]);
@@ -995,9 +1000,31 @@ export function SchedulePage() {
           )}
 
           <div className="constraints">
-            <small>排期约束 · 来自已确认记忆</small>
+            <div className="pref-constraints-hd">
+              <small>个人可支配时间与约束</small>
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => navigateHub('system')}
+              >
+                配置 ↗
+              </button>
+            </div>
+            {prefsQuery.data ? (
+              <>
+                <span className="chip static" title="工作日可用时段">
+                  工作日 {prefsQuery.data.weekdaySlots.map((s) => `${s.start}–${s.end}`).join(' / ')}
+                </span>
+                <span className="chip static" title="周末可用时段">
+                  周末 {prefsQuery.data.weekendSlots.map((s) => `${s.start}–${s.end}`).join(' / ')}
+                </span>
+                <span className="chip static">
+                  每日上限 {Math.round((prefsQuery.data.dailyFocusMinutes / 60) * 10) / 10}h · 精力 {prefsQuery.data.dailyEnergyBudget}
+                </span>
+              </>
+            ) : null}
             {constraints.length === 0 ? (
-              <span className="hub-inline-note">暂无已确认的排期约束记忆。</span>
+              <span className="hub-inline-note">暂无额外的排期约束记忆。</span>
             ) : (
               constraints.map((memory) => (
                 <span key={memory.id} className="chip static" title={memory.content}>
