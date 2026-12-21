@@ -1,3 +1,4 @@
+import { isInboxFlash } from '@workplatform/shared';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -46,7 +47,7 @@ export interface ExecuteFilters {
 }
 
 export function isOpenTask(task: Task): boolean {
-  return task.status !== 'done' && task.status !== 'canceled';
+  return !isInboxFlash(task) && task.status !== 'done' && task.status !== 'canceled';
 }
 
 /**
@@ -172,7 +173,7 @@ function taskProgress(task: Task): number {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  inbox: '闪念',
+  inbox: '待处理',
   todo: '待开始',
   doing: '进行中',
   done: '已完成',
@@ -226,7 +227,7 @@ export function ExecutePage() {
     staleTime: 30_000,
   });
 
-  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
+  const tasks = useMemo(() => (tasksQuery.data ?? []).filter((task) => !isInboxFlash(task)), [tasksQuery.data]);
   const dependencies = useMemo(() => dependenciesQuery.data ?? [], [dependenciesQuery.data]);
   const goals = useMemo(() => goalsQuery.data ?? [], [goalsQuery.data]);
   const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data]);

@@ -42,7 +42,7 @@ describe('Schedule multi-view helpers', () => {
       },
     ];
     const free = findFreeSlotsForDay('2026-12-21', 60, existing);
-    expect(free.length).toBeGreaterThan(0);
+    expect(free[0].startTime).toBe('09:00');
     expect(free.some((slot) => slot.startTime === '19:00')).toBe(false);
   });
 });

@@ -1,3 +1,4 @@
+import { isInboxFlash } from '@workplatform/shared';
 import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -149,7 +150,7 @@ export function deriveBacklog(
 ): Task[] {
   const allocatedTaskIds = new Set(allocations.map((allocation) => allocation.taskId));
   return tasks
-    .filter((task) => task.status !== 'done' && task.status !== 'canceled')
+    .filter((task) => !isInboxFlash(task) && task.status !== 'done' && task.status !== 'canceled')
     .filter((task) => !allocatedTaskIds.has(task.id))
     .filter((task) => !isWithinLocalRange(task.plannedStartAt, windowStart, windowEnd))
     .sort((a, b) => b.priority - a.priority || (a.dueAt ?? '9999').localeCompare(b.dueAt ?? '9999'));
@@ -211,15 +212,8 @@ export function findFreeSlotsForDay(
     .map((item) => ({ start: Date.parse(item.startAt), end: Date.parse(item.endAt) }))
     .filter((iv) => Number.isFinite(iv.start) && Number.isFinite(iv.end) && iv.end > iv.start);
 
-  const preferredHours = [19 * 60, 14 * 60, 10 * 60, 16 * 60, 20 * 60 + 30];
-  const orderedMinutes: number[] = [...preferredHours];
-  for (let m = HOURS_START * 60; m <= (HOURS_START + HOURS_COUNT) * 60 - dur; m += 30) {
-    if (!orderedMinutes.includes(m)) orderedMinutes.push(m);
-  }
-
   const results: Array<{ startTime: string; endTime: string; label: string }> = [];
-  for (const sm of orderedMinutes) {
-    if (sm < HOURS_START * 60 || sm + dur > (HOURS_START + HOURS_COUNT) * 60) continue;
+  for (let sm = HOURS_START * 60; sm + dur <= 22 * 60 + 30; sm += 15) {
     const candStart = dayStart.getTime() + sm * 60_000;
     const candEnd = candStart + dur * 60_000;
     if (busy.some((iv) => iv.start < candEnd && candStart < iv.end)) continue;
@@ -312,7 +306,7 @@ export function SchedulePage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createTaskId, setCreateTaskId] = useState('');
   const [createDate, setCreateDate] = useState('');
-  const [createStartTime, setCreateStartTime] = useState('19:00');
+  const [createStartTime, setCreateStartTime] = useState('09:00');
   const [createEndTime, setCreateEndTime] = useState('20:00');
   const [createLocked, setCreateLocked] = useState(true);
   const [createTitle, setCreateTitle] = useState('');
@@ -403,7 +397,7 @@ export function SchedulePage() {
   const schedulableTasks = useMemo(
     () =>
       tasks
-        .filter((task) => task.status !== 'done' && task.status !== 'canceled')
+        .filter((task) => !isInboxFlash(task) && task.status !== 'done' && task.status !== 'canceled')
         .sort((a, b) => b.priority - a.priority),
     [tasks]
   );
@@ -570,7 +564,7 @@ export function SchedulePage() {
     const dateStr = dateToInput(targetDate);
     const est = Math.max(30, Math.min(240, task?.estimatedMinutes || 60));
     const freeSlots = findFreeSlotsForDay(dateStr, est, allocations);
-    const startTime = opts?.startTime ?? freeSlots[0]?.startTime ?? '19:00';
+    const startTime = opts?.startTime ?? freeSlots[0]?.startTime ?? '09:00';
     const endTime = addMinutesToTime(startTime, est);
 
     setCreateTaskId(taskId);

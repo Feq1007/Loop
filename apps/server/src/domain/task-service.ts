@@ -5,6 +5,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { db, sqlite } from '../db/index.js';
 import {
   tasks,
+  goalTasks,
   acceptanceCriteria,
   acceptanceEvidence,
   artifacts,
@@ -34,11 +35,12 @@ function generateNextDisplayCode(categoryDir: string): string {
 
 export function listTasks(filters?: { categoryDir?: string; status?: string }) {
   const all = db.select().from(tasks).orderBy(desc(tasks.updatedAt)).all();
+  const linked = new Set(db.select({ id: goalTasks.taskId }).from(goalTasks).all().map((row) => row.id));
   return all.filter((t) => {
     if (filters?.categoryDir && t.categoryDir !== filters.categoryDir) return false;
     if (filters?.status && t.status !== filters.status) return false;
     return !t.deletedAt;
-  });
+  }).map((task) => ({ ...task, hasGoal: linked.has(task.id) }));
 }
 
 export function getTaskDetail(taskId: string) {

@@ -40,6 +40,11 @@ describe('REQ-20261221-05 schedule bug fixes', () => {
     expect(inboxRes.statusCode).toBe(200);
     const inboxTask = TaskResponseSchema.parse(inboxRes.json()).data;
 
+    const goal = await app!.inject({ method: 'POST', url: '/api/v1/goals', payload: { title: '排期目标' } });
+    const linked = await app!.inject({ method: 'POST', url: `/api/v1/goals/${goal.json().data.goal.id}/tasks`, payload: { taskId: inboxTask.id } });
+    expect(linked.statusCode).toBe(200);
+    const flash = await app!.inject({ method: 'POST', url: '/api/v1/tasks', payload: { categoryDir: '01_idea记录', title: '灵感' } });
+
     const lockedTaskRes = await app!.inject({
       method: 'POST',
       url: '/api/v1/tasks',
@@ -84,6 +89,7 @@ describe('REQ-20261221-05 schedule bug fixes', () => {
     const prop = ScheduleProposalResponseSchema.parse(propRes.json()).data;
 
     const inboxSlot = prop.allocations.find((s) => s.taskId === inboxTask.id);
+    expect(prop.allocations.some((s) => s.taskId === flash.json().data.id)).toBe(false);
     expect(inboxSlot).toBeTruthy();
     expect(prop.allocations.some((s) => s.taskId === lockedTask.id)).toBe(false);
 

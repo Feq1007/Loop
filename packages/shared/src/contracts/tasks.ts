@@ -20,10 +20,15 @@ const ReferenceSchema = z
   })
   .strict();
 
+export function isInboxFlash(task: { categoryDir: string; status: string; hasGoal?: boolean }): boolean {
+  return task.categoryDir === '01_idea记录' && task.status === 'inbox' && !task.hasGoal;
+}
+
 export const TaskSchema = z
   .object({
     id: z.string(),
     workspaceId: z.string(),
+    hasGoal: z.boolean().optional(),
     displayCode: z.string(),
     categoryDir: z.string(),
     parentDir: z.string().nullable(),

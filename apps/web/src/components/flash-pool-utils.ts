@@ -1,4 +1,7 @@
+import { isInboxFlash } from '@workplatform/shared';
 export interface FlashTaskLike {
+  categoryDir: string;
+  hasGoal?: boolean;
   id: string;
   displayCode: string;
   title: string;
@@ -11,7 +14,7 @@ export interface FlashTaskLike {
 
 export function extractInboxFlashes<T extends FlashTaskLike>(tasks: T[]): T[] {
   return tasks
-    .filter((task) => task.status === 'inbox')
+    .filter(isInboxFlash)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt));
 }
 

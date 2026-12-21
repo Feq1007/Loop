@@ -1,6 +1,7 @@
 import { ulid } from 'ulid';
 import { and, desc, eq, ne } from 'drizzle-orm';
 import {
+  isInboxFlash,
   addDaysToDateKey,
   dateKeyInTimeZone,
   ScheduleBaselineSchema,
@@ -14,6 +15,7 @@ import {
 import { db } from '../db/index.js';
 import {
   tasks,
+  goalTasks,
   taskDependencies,
   proposals,
   scheduleAllocations,
@@ -147,7 +149,7 @@ function hasOverlap(
  * 1) 对候选任务（含 inbox/todo/doing，自动排除窗口内已排期任务）与前置依赖做拓扑排序；
  * 2) 尊重已确认排期记忆约束与所有既有日程块（避免重叠）；
  * 3) 当今天落入排期窗口时，自动跳过已过去的日期；
- * 4) 优先尝试晚间 19:00 专注时段，若冲突则在 [09:00, 22:30] 内寻找真实空闲区间；
+ * 4) 从本地 09:00 起顺序查找空档，最晚结束于 22:30；
  * 5) 产出可审阅、可回滚的 plan_versions(status='draft')，绝不未经确认覆盖正式日程。
  */
 export function proposeDeterministicSchedule(input: {
@@ -172,6 +174,9 @@ export function proposeDeterministicSchedule(input: {
   const totalDays = Math.max(1, Math.min(30, Math.ceil((endMs - startMs) / (24 * 3600 * 1000))));
 
   const allTasks = db.select().from(tasks).all().filter((t) => !t.deletedAt);
+  const links = db.select().from(goalTasks).all();
+  const linked = new Set(links.map((link) => link.taskId));
+  const inGoal = new Set(links.filter((link) => link.goalId === input.goalId).map((link) => link.taskId));
   const taskMap = new Map(allTasks.map((t) => [t.id, t]));
   const allDeps = db.select().from(taskDependencies).all();
   assertDagAcyclic(allDeps);
@@ -194,7 +199,7 @@ export function proposeDeterministicSchedule(input: {
             (t.status === 'inbox' || t.status === 'todo' || t.status === 'doing') &&
             !alreadyScheduledInWindow.has(t.id)
         )
-  ).filter((t) => t.status !== 'done' && t.status !== 'canceled');
+  ).filter((t) => (!input.goalId || inGoal.has(t.id)) && !isInboxFlash({ ...t, hasGoal: linked.has(t.id) }) && t.status !== 'done' && t.status !== 'canceled');
 
   // 计算拓扑层级（上游未完成任务越深，层级越靠后）
   const depthMemo = new Map<string, number>();
@@ -264,6 +269,7 @@ export function proposeDeterministicSchedule(input: {
   const allocations: ProposedSlot[] = [];
   const conflicts: ScheduleProposalResult['conflicts'] = [];
   const unscheduledTasks: ScheduleProposalResult['unscheduledTasks'] = [];
+  const scheduledEnds = new Map<string, number>();
   const scheduledDayIndex = new Map<string, number>();
 
   for (const task of sortedTasks) {
@@ -272,12 +278,14 @@ export function proposeDeterministicSchedule(input: {
 
     // 检查前置依赖是否已在当前窗口排定或已完成
     let earliestDay = minDayIndex;
+    let earliestStart = startMs;
     let blockedByExternal = false;
     const upstreams = allDeps.filter((d) => d.taskId === task.id);
     for (const u of upstreams) {
       const upTask = taskMap.get(u.dependsOnTaskId);
       if (!upTask || upTask.status === 'done') continue;
       if (scheduledDayIndex.has(upTask.id)) {
+        earliestStart = Math.max(earliestStart, scheduledEnds.get(upTask.id)!);
         earliestDay = Math.max(earliestDay, scheduledDayIndex.get(upTask.id)!);
       } else {
         blockedByExternal = true;
@@ -324,27 +332,12 @@ export function proposeDeterministicSchedule(input: {
       if (maxStartMin < minStartMin) continue;
 
       const isToday = windowIncludesNow && dayStr === todayKey;
-      const candidateStartMins: number[] = [];
-      if (eveningAllowed && 19 * 60 >= minStartMin && 19 * 60 <= maxStartMin) {
-        candidateStartMins.push(19 * 60);
-      }
-      for (let m = 19 * 60 + 15; m <= maxStartMin; m += 15) {
-        if (eveningAllowed && m >= minStartMin) candidateStartMins.push(m);
-      }
-      for (let m = minStartMin; m <= Math.min(maxStartMin, 18 * 60 - estMins); m += 15) {
-        candidateStartMins.push(m);
-      }
-      if (eveningAllowed) {
-        for (let m = Math.max(minStartMin, 18 * 60 - estMins + 15); m < 19 * 60 && m <= maxStartMin; m += 15) {
-          candidateStartMins.push(m);
-        }
-      }
-
       let chosenStartMs: number | null = null;
-      for (const sm of candidateStartMins) {
+      for (let sm = minStartMin; sm <= maxStartMin; sm += 15) {
+        if (!eveningAllowed && sm + estMins > 18 * 60) break;
         const candStart = dayStartBaseMs + sm * 60000;
         const candEnd = candStart + estMins * 60000;
-        if (isToday && candStart < nextQuarterMs) continue;
+        if (candStart < earliestStart || candEnd > endMs || (isToday && candStart < nextQuarterMs)) continue;
         if (!hasOverlap(busy, candStart, candEnd)) {
           chosenStartMs = candStart;
           break;
@@ -387,6 +380,7 @@ export function proposeDeterministicSchedule(input: {
       }
       dayEnergyUsed.set(dayStr, usedE + energy);
       dayMinutesUsed.set(dayStr, usedM + estMins);
+      scheduledEnds.set(task.id, slotEnd.getTime());
       scheduledDayIndex.set(task.id, dIdx);
       placed = true;
       break;

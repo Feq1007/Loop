@@ -8,6 +8,7 @@ import {
 
 function makeTask(overrides: Partial<FlashTaskLike> & { id: string }): FlashTaskLike {
   return {
+    categoryDir: '01_idea记录',
     displayCode: `IDEA-${overrides.id}`,
     title: '闪念标题',
     goalNote: null,
@@ -22,6 +23,8 @@ function makeTask(overrides: Partial<FlashTaskLike> & { id: string }): FlashTask
 describe('flash pool helpers', () => {
   it('filters inbox flashes sorted by updatedAt desc', () => {
     const tasks = [
+      makeTask({ id: 'linked', hasGoal: true }),
+      makeTask({ id: 'task', categoryDir: '05_开发计划' }),
       makeTask({ id: '1', status: 'todo', title: '正式任务' }),
       makeTask({ id: '2', title: '旧闪念', updatedAt: '2026-12-20T02:00:00.000Z' }),
       makeTask({ id: '3', title: '新闪念', updatedAt: '2026-12-20T05:00:00.000Z' }),

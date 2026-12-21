@@ -1,3 +1,4 @@
+import { isInboxFlash } from '@workplatform/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Clock, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Sparkles, Sun, Zap } from 'lucide-react';
 import { api } from '../api/client';
@@ -34,7 +35,7 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
     queryFn: api.listTasks,
     staleTime: 15_000,
   });
-  const inboxFlashCount = tasks.filter((task) => task.status === 'inbox').length;
+  const inboxFlashCount = tasks.filter(isInboxFlash).length;
 
   return (
     <header className="loop-topbar">

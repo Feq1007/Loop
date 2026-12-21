@@ -1,3 +1,4 @@
+import { isInboxFlash } from '@workplatform/shared';
 import {
   useEffect,
   useMemo,
@@ -85,7 +86,7 @@ const ORBIT_ICONS: Record<HubLoopRoute, LucideIcon> = {
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  inbox: '闪念',
+  inbox: '待处理',
   todo: '待开始',
   doing: '进行中',
   done: '已完成',
@@ -135,7 +136,7 @@ function taskHue(categoryDir: string): string {
 }
 
 function isOpenTask(task: Task): boolean {
-  return task.status !== 'done' && task.status !== 'canceled';
+  return !isInboxFlash(task) && task.status !== 'done' && task.status !== 'canceled';
 }
 
 function sortByPriority(tasks: Task[]): Task[] {
@@ -190,7 +191,7 @@ function deriveOrbitState(
   memories: Awaited<ReturnType<typeof api.listMemories>>
 ): OrbitState {
   const open = tasks.filter(isOpenTask);
-  const hasIdeas = tasks.some((task) => task.status === 'inbox');
+  const hasIdeas = tasks.some(isInboxFlash);
   const hasUnscheduled = open.some((task) => !task.plannedStartAt && !task.dueAt);
   const hasDoing = open.some((task) => task.status === 'doing');
   const hasInferredMemory = memories.some(
@@ -837,7 +838,7 @@ export function TodayPage() {
   const failedReads = tasksQuery.isError || timeQuery.isError || calendarQuery.isError;
   const tasksError = tasksQuery.isError ? readErrorMessage(tasksQuery.error) : null;
   const ideas = useMemo(
-    () => tasks.filter((task) => task.status === 'inbox'),
+    () => tasks.filter(isInboxFlash),
     [tasks]
   );
   const showDanmaku =
@@ -1106,7 +1107,7 @@ export function TodayPage() {
               <input
                 value={composer}
                 onChange={(event) => setComposer(event.target.value)}
-                placeholder="记下一个闪念或任务，回车保存…"
+                placeholder="记下一个闪念，回车保存…"
                 aria-label="记下一个闪念"
                 autoComplete="off"
                 maxLength={2000}

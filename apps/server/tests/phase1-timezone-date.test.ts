@@ -36,7 +36,7 @@ describe('Phase 1 UTC/IANA date handling', () => {
     );
   });
 
-  it('loads the configured timezone and schedules the local 19:00 evening slot', async () => {
+  it('loads the configured timezone and schedules the local 09:00 daytime slot', async () => {
     const { config } = await import('../src/config.js');
     expect(config.appTimezone).toBe('Asia/Shanghai');
 
@@ -66,6 +66,6 @@ describe('Phase 1 UTC/IANA date handling', () => {
     expect(proposalRes.statusCode).toBe(200);
     const proposal = ScheduleProposalResponseSchema.parse(proposalRes.json()).data;
     const slot = proposal.allocations.find((allocation) => allocation.taskId === task.id);
-    expect(slot?.startAt).toBe('2026-12-19T11:00:00.000Z');
+    expect(slot?.startAt).toBe('2026-12-19T01:00:00.000Z');
   });
 });

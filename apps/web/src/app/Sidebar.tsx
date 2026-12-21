@@ -1,3 +1,4 @@
+import { isInboxFlash } from '@workplatform/shared';
 import type { CSSProperties, ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -185,13 +186,13 @@ export function Sidebar({ onNavigate, inert = false }: SidebarProps) {
 
   const pendingSchedule = tasks.filter(
     (task) =>
-      !['done', 'canceled'].includes(task.status) && !task.plannedStartAt && !task.dueAt
+      !isInboxFlash(task) && !['done', 'canceled'].includes(task.status) && !task.plannedStartAt && !task.dueAt
   ).length;
   const doingCount = tasks.filter((task) => task.status === 'doing').length;
   const inferredMemories = memories.filter(
     (memory) => memory.confirmationStatus === 'inferred'
   ).length;
-  const hasIdeas = tasks.some((task) => task.status === 'inbox');
+  const hasIdeas = tasks.some(isInboxFlash);
   const isHub = location.kind === 'hub';
 
   return (
