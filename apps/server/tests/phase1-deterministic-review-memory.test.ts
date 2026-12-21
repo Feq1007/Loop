@@ -74,3 +74,24 @@ describe('Phase 1 deterministic review and task-closure memory', () => {
     expect(second.proposedMemory.deduplicated).toBe(true);
   });
 });
+
+it.each(['confirm', 'reject'] as const)('reloads suggestion state after %s', async action => {
+  const { tasks } = await import('../src/db/schema.js');
+  const { eq } = await import('drizzle-orm');
+  const task = taskService!.createCategoryTask({
+    categoryDir: '05_开发计划', title: '改期 ' + action, actorType: 'user',
+    idempotencyKey: 'suggestion-' + action,
+  });
+  dbModule!.db.update(tasks).set({ rescheduleCount: action === 'confirm' ? 50 : 60 })
+    .where(eq(tasks.id, task.id)).run();
+  const load = () => reviewService!.aggregateActionReview().suggestions.find(s => s.id === 'sug_hotspot_' + task.id)!;
+  const initial = load();
+  expect(initial.memoryStatus).toBeUndefined();
+  const { memory } = memoryService!.proposeCandidateMemory({
+    scope: 'global', type: 'procedural', content: initial.memoryContent!,
+    sourceType: 'action_review', sourceId: initial.id,
+  });
+  expect(load()).toMatchObject({ memoryId: memory.id, memoryStatus: 'inferred' });
+  memoryService!.confirmMemory({ memoryId: memory.id, action });
+  expect(load().memoryStatus).toBe(action === 'confirm' ? 'user_confirmed' : 'rejected');
+});

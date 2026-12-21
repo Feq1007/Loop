@@ -7,7 +7,7 @@ import {
   scheduleAllocations,
   timeEntries,
 } from '../db/schema.js';
-import { addDaysToDateKey, dateKeyInTimeZone, zonedDateTimeToUtcIso, type ReviewWindowInput } from '@workplatform/shared';
+import { addDaysToDateKey, dateKeyInTimeZone, zonedDateTimeToUtcIso, type ReviewWindowInput, type ReviewSuggestionItem } from '@workplatform/shared';
 import { CATEGORY_MAP, config, nowIso } from '../config.js';
 import { listGoals } from './goal-service.js';
 import { proposeCandidateMemory } from './memory-service.js';
@@ -16,14 +16,6 @@ export interface ReviewPlanVsActualPoint {
   label: string;
   plannedHours: number;
   actualHours: number;
-}
-
-export interface ReviewSuggestionItem {
-  id: string;
-  title: string;
-  scope: string;
-  actionType: 'propose_memory' | 'open_schedule' | 'open_goals' | 'open_execute';
-  memoryContent?: string;
 }
 
 export interface ActionReviewMetrics {
@@ -311,6 +303,21 @@ export function aggregateActionReview(input?: ReviewWindowInput & {
         `本周期完成率 ${completionRatePct}% · 无严重改期或超支`,
       actionType: 'open_schedule',
     });
+  }
+
+  // Match the memory service's global procedural deduplication key.
+  const active = allMemories.filter(m => m.scope === 'global' && m.type === 'procedural' && !m.validUntil)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  for (const suggestion of suggestions) {
+    if (!suggestion.memoryContent) continue;
+    const matching = active.filter(m => m.content.trim() === suggestion.memoryContent);
+    const memory = matching.find(m => m.confirmationStatus !== 'rejected') ??
+      matching.find(m => m.sourceType === 'action_review' && m.sourceId === suggestion.id);
+    const status = memory?.confirmationStatus;
+    if (memory && (status === 'inferred' || status === 'user_confirmed' || status === 'rejected')) {
+      suggestion.memoryId = memory.id;
+      suggestion.memoryStatus = status;
+    }
   }
 
   return {

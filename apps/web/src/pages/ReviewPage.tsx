@@ -1,3 +1,4 @@
+import { ReviewSuggestions } from './ReviewSuggestions';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, RefreshCw, Sparkles } from 'lucide-react';
@@ -175,7 +176,6 @@ export function ReviewPage() {
   const navigateHub = useUiStore((state) => state.navigateHub);
   const [period, setPeriod] = useState<ReviewPeriod>('w');
   const [generated, setGenerated] = useState<Awaited<ReturnType<typeof api.generateReview>> | null>(null);
-  const [adoptedIds, setAdoptedIds] = useState<Record<string, boolean>>({});
   const [confirmedMemoryIds, setConfirmedMemoryIds] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -240,20 +240,19 @@ export function ReviewPage() {
   };
 
   const adoptSuggestion = async (suggestion: ReviewMetrics['suggestions'][number]) => {
-    if (busy || adoptedIds[suggestion.id]) return;
+    if (busy) return;
+    if (suggestion.memoryStatus === 'inferred') return navigateHub('memory');
+    if (suggestion.memoryStatus) return;
     setError(null);
     if (suggestion.actionType === 'open_schedule') {
-      setAdoptedIds((prev) => ({ ...prev, [suggestion.id]: true }));
       navigateHub('schedule');
       return;
     }
     if (suggestion.actionType === 'open_goals') {
-      setAdoptedIds((prev) => ({ ...prev, [suggestion.id]: true }));
       navigateHub('goals');
       return;
     }
     if (suggestion.actionType === 'open_execute') {
-      setAdoptedIds((prev) => ({ ...prev, [suggestion.id]: true }));
       navigateHub('execute');
       return;
     }
@@ -264,11 +263,12 @@ export function ReviewPage() {
         type: 'procedural',
         content: suggestion.memoryContent || suggestion.title,
         sourceType: 'action_review',
+        sourceId: suggestion.id,
         confidence: 0.85,
       });
-      setAdoptedIds((prev) => ({ ...prev, [suggestion.id]: true }));
       await queryClient.invalidateQueries({ queryKey: ['memories'] });
-      pushToast({ title: '已采纳并写入待确认记忆', body: suggestion.title, tone: 'ok' });
+      await queryClient.invalidateQueries({ queryKey: ['review-metrics'] });
+      pushToast({ title: '已提交记忆候选', body: suggestion.title, tone: 'ok' });
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -283,7 +283,7 @@ export function ReviewPage() {
     : [];
   const weakestCategory = rankedCategories[0] ?? null;
   const proposedMem = generated?.proposedMemory?.memory ?? null;
-  const proposedConfirmed = proposedMem ? Boolean(confirmedMemoryIds[proposedMem.id]) : false;
+  const proposedConfirmed = proposedMem ? proposedMem.confirmationStatus === 'user_confirmed' || Boolean(confirmedMemoryIds[proposedMem.id]) : false;
 
   return (
     <section className="page hub-page" data-page="review">
@@ -529,28 +529,7 @@ export function ReviewPage() {
             <h3>调整建议</h3>
             <small>采纳后会沉淀为待确认记忆或直达对应工作台</small>
           </div>
-          <div className="suggests">
-            {metrics.suggestions.map((sug, idx) => {
-              const adopted = Boolean(adoptedIds[sug.id]);
-              return (
-                <div key={sug.id} className={`sug ${adopted ? 'is-adopted' : ''}`}>
-                  <span className="sug-idx">{adopted ? <Check size={14} aria-hidden="true" /> : pad(idx + 1)}</span>
-                  <div>
-                    <b>{sug.title}</b>
-                    <small>{sug.scope}</small>
-                  </div>
-                  <button
-                    type="button"
-                    className={`btn ${adopted ? 'btn-ghost' : 'btn-primary'} sm`}
-                    disabled={busy || adopted}
-                    onClick={() => void adoptSuggestion(sug)}
-                  >
-                    {adopted ? '已采纳 ✓' : sug.actionType === 'propose_memory' ? '采纳' : '前往处理'}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <ReviewSuggestions items={metrics.suggestions} busy={busy} onAction={adoptSuggestion} />
 
           {metrics.recentClosureHighlights.length > 0 ? (
             <>

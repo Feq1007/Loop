@@ -94,8 +94,12 @@ export const ReviewSuggestionSchema = z
     scope: z.string(),
     actionType: z.enum(['propose_memory', 'open_schedule', 'open_goals', 'open_execute']),
     memoryContent: z.string().optional(),
+    memoryId: z.string().optional(),
+    memoryStatus: z.enum(['inferred', 'user_confirmed', 'rejected']).optional(),
   })
   .strict();
+
+export type ReviewSuggestionItem = z.infer<typeof ReviewSuggestionSchema>;
 
 export const ReviewMetricsSchema = z
   .object({
