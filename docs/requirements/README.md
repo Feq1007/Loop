@@ -80,6 +80,7 @@
 | REQ-20261221-13 | [查看](REQ-20261221-13-adoption-preconditions/README.md) | 立项前置检查 | 已完成 | 2026-12-21 |
 | REQ-20261221-14 | [查看](REQ-20261221-14-explore-to-goal/README.md) | 探索方案转为详细目标规划 | 已完成 | 2026-12-21 |
 | REQ-20261221-15 | [查看](REQ-20261221-15-flash-daytime/README.md) | 闪念与目标任务分流及白天排期 | 已完成 | 2026-12-21 |
+| REQ-20261222-01 | [查看](REQ-20261222-01-approval-proposal-and-manual-memory/README.md) | 副驾驶 `approval.request` 执行修复与手动录入记忆 | 已完成（支持审批执行/排期锁定 + 手动录入记忆 + 门禁全绿） | 2026-12-22 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

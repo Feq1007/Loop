@@ -12,6 +12,7 @@ import {
   CorrectMemoryInputSchema,
   CreateGoalInputSchema,
   CreateIdeaTaskInputSchema,
+  CreateManualMemoryInputSchema,
   CreateScheduleAllocationInputSchema,
   CreateScheduleAllocationResponseSchema,
   CreateScheduleProposalInputSchema,
@@ -88,6 +89,7 @@ import type {
   CorrectMemoryInput,
   CreateGoalInput,
   CreateIdeaTaskInput,
+  CreateManualMemoryInput,
   CreateScheduleAllocationInput,
   CreateScheduleProposalInput,
   CreateSessionInput,
@@ -341,6 +343,12 @@ export const api = {
       MemoryListResponseSchema.parse(raw)
     );
   },
+
+  createMemory: (input: CreateManualMemoryInput) =>
+    requestData('/api/v1/memories', (raw) => MemoryResponseSchema.parse(raw), {
+      method: 'POST',
+      body: CreateManualMemoryInputSchema.parse(input),
+    }),
 
   proposeMemoryCandidate: (input: ProposeCandidateMemoryInput) =>
     requestData('/api/v1/memories/candidates', (raw) => ProposeCandidateMemoryResponseSchema.parse(raw), {

@@ -190,21 +190,42 @@ export function CopilotChat() {
     }
   };
 
+  const OPERATION_LABELS: Record<string, string> = {
+    'approval.request': '权限 / 排期审批',
+    'goal.create': '创建目标',
+    'task.create': '创建任务',
+    'task.create_batch': '批量创建任务',
+    'task.update_fields': '更新任务',
+    'idea.crystallize': '保存 Idea',
+    'task.promote': '推进任务',
+    'memory.confirm': '确认记忆',
+    mcp_tool_call: '外部工具调用',
+  };
+
+  const proposalLabel = (proposal: Proposal): string => {
+    const payload = proposal.payloadJson as Record<string, unknown> | null;
+    if (payload && typeof payload.title === 'string' && payload.title.trim()) {
+      return payload.title.trim();
+    }
+    return OPERATION_LABELS[proposal.operation] ?? proposal.operation;
+  };
+
   const decide = async (proposal: Proposal, action: 'approve' | 'reject') => {
     if (busyProposalId) return;
     setBusyProposalId(proposal.id);
     setActionError(null);
+    const label = proposalLabel(proposal);
     try {
       if (action === 'approve') {
         await api.approveProposal(proposal.id);
         pushToast({
           title: '提案已批准并执行',
-          body: `${proposal.operation} 已写入执行记录。`,
+          body: `${label} 已写入执行记录。`,
           tone: 'ok',
         });
       } else {
         await api.rejectProposal(proposal.id);
-        pushToast({ title: '提案已拒绝', body: proposal.operation, tone: 'warn' });
+        pushToast({ title: '提案已拒绝', body: label, tone: 'warn' });
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['proposals'] }),
@@ -239,7 +260,7 @@ export function CopilotChat() {
             {proposals.map((proposal) => (
               <article key={proposal.id} className="copilot-chat__proposal">
                 <div className="copilot-chat__proposal-head">
-                  <b>{proposal.operation}</b>
+                  <b>{proposalLabel(proposal)}</b>
                   <span className="pill warn">{proposal.riskLevel}</span>
                 </div>
                 <p>{proposal.rationale}</p>

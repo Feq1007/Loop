@@ -23,8 +23,9 @@ export function searchMemories(input: {
   if (confirmedOnly) {
     conditions.push(eq(memories.confirmationStatus, 'user_confirmed'));
   } else {
-    // rejected 永不进入可检索候选：拒绝时也会同步移出 FTS。
+    // rejected 与内部偏好 system_pref 永不进入用户记忆列表或可检索候选。
     conditions.push(ne(memories.confirmationStatus, 'rejected'));
+    conditions.push(ne(memories.confirmationStatus, 'system_pref'));
   }
   if (!includeSuperseded) {
     conditions.push(isNull(memories.validUntil));
@@ -254,4 +255,68 @@ export function confirmMemory(input: {
 
   broadcastSse('memory.updated', { memory: updated });
   return updated;
+}
+
+export function createManualMemory(input: {
+  content: string;
+  type?: 'working' | 'episodic' | 'semantic' | 'procedural';
+  scope?: string;
+  sensitivity?: 'normal' | 'sensitive';
+}) {
+  const normalized = input.content.trim();
+  const type = input.type ?? 'semantic';
+  const scope = (input.scope?.trim() || 'global');
+  const sensitivity = input.sensitivity ?? 'normal';
+
+  const existing = db
+    .select()
+    .from(memories)
+    .where(and(eq(memories.scope, scope), eq(memories.type, type), isNull(memories.validUntil)))
+    .all()
+    .find(
+      (m) =>
+        m.confirmationStatus !== 'rejected' &&
+        m.confirmationStatus !== 'system_pref' &&
+        m.content.trim() === normalized
+    );
+
+  if (existing) {
+    if (existing.confirmationStatus === 'user_confirmed') {
+      return existing;
+    }
+    return confirmMemory({ memoryId: existing.id, action: 'confirm', editedContent: normalized });
+  }
+
+  const ts = nowIso();
+  const memoryId = `mem_${ulid()}`;
+  const created = db.transaction((tx) => {
+    tx.insert(memories)
+      .values({
+        id: memoryId,
+        workspaceId: 'default',
+        scope,
+        type,
+        content: normalized,
+        sourceType: 'manual',
+        sourceId: null,
+        confidence: 1.0,
+        confirmationStatus: 'user_confirmed',
+        supersedesMemoryId: null,
+        sensitivity,
+        validFrom: ts,
+        validUntil: null,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .run();
+
+    sqlite
+      .prepare('INSERT INTO memories_fts (memory_id, scope, content) VALUES (?, ?, ?)')
+      .run(memoryId, scope, normalized);
+
+    return tx.select().from(memories).where(eq(memories.id, memoryId)).get()!;
+  });
+
+  broadcastSse('memory.confirmed', { memory: created });
+  return created;
 }

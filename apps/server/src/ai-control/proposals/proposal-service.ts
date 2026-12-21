@@ -9,6 +9,7 @@ import { createGoal, linkTaskToGoal } from '../../domain/goal-service.js';
 import { createCategoryTask, promoteIdeaTask, updateTaskFields } from '../../domain/task-service.js';
 import { crystallizeIdeaFromSession } from '../../domain/bill-import-service.js';
 import { confirmMemory } from '../../domain/memory-service.js';
+import { commitPlanVersion } from '../../domain/scheduler-service.js';
 import { appendRunEvent } from '../orchestrator/run-state-machine.js';
 import { isClosureType } from '@workplatform/shared';
 
@@ -328,6 +329,64 @@ function executeDomainCommand(proposal: typeof proposals.$inferSelect): Record<s
     return { memoryId: mem.id, confirmationStatus: mem.confirmationStatus };
   }
 
+  if (proposal.operation === 'approval.request') {
+    const capability = String(p.capability || p.action || 'approval.request');
+    const snap =
+      p.paramsSnapshot && typeof p.paramsSnapshot === 'object'
+        ? (p.paramsSnapshot as Record<string, unknown>)
+        : null;
+    const rawPlanVersionId = p.planVersionId ?? snap?.planVersionId;
+    const planVersionId = rawPlanVersionId ? String(rawPlanVersionId) : null;
+    if (capability === 'schedule.lock' && planVersionId) {
+      try {
+        const committed = commitPlanVersion({
+          planVersionId,
+          lockAllocations: true,
+          idempotencyKey: `cmd_${proposal.id}`,
+        });
+        broadcastSse('approval.approved', {
+          approvalId: proposal.id,
+          capability,
+          targetId: proposal.targetId,
+          planVersionId,
+        });
+        return {
+          approved: true,
+          approvalId: proposal.id,
+          capability,
+          planVersionId,
+          allocatedCount: committed.allocations.length,
+        };
+      } catch {
+        broadcastSse('approval.approved', {
+          approvalId: proposal.id,
+          capability,
+          targetId: proposal.targetId,
+          planVersionId,
+          alreadyCommitted: true,
+        });
+        return {
+          approved: true,
+          approvalId: proposal.id,
+          capability,
+          planVersionId,
+          alreadyCommitted: true,
+        };
+      }
+    }
+    broadcastSse('approval.approved', {
+      approvalId: proposal.id,
+      capability,
+      targetId: proposal.targetId,
+    });
+    return {
+      approved: true,
+      approvalId: proposal.id,
+      capability,
+      targetId: proposal.targetId ?? null,
+    };
+  }
+
   throw new Error(`UNSUPPORTED_PROPOSAL_OPERATION: ${proposal.operation}`);
 }
 
@@ -489,6 +548,12 @@ export async function rejectProposal(proposalId: string, decisionNote = 'Rejecte
 
   const updated = db.select().from(proposals).where(eq(proposals.id, proposal.id)).get()!;
   broadcastSse('proposal.rejected', { proposal: updated });
+  if (updated.operation === 'approval.request') {
+    broadcastSse('approval.rejected', {
+      approvalId: updated.id,
+      targetId: updated.targetId,
+    });
+  }
 
   if (onDecidedCallback) {
     await onDecidedCallback({

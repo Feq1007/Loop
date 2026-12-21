@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import {
   ConfirmMemoryInputSchema,
   CorrectMemoryInputSchema,
+  CreateManualMemoryInputSchema,
   DeleteMemoryResponseSchema,
   MemoryListResponseSchema,
   MemoryResponseSchema,
@@ -17,6 +18,7 @@ import {
 import {
   confirmMemory,
   correctMemory,
+  createManualMemory,
   deleteMemory,
   proposeCandidateMemory,
   searchMemories,
@@ -71,6 +73,15 @@ export function registerReviewMemoryRoutes(app: FastifyInstance) {
         limit: 50,
       }),
     });
+  });
+
+  app.post('/api/v1/memories', async (req, reply) => {
+    const body = CreateManualMemoryInputSchema.parse(req.body ?? {});
+    try {
+      return MemoryResponseSchema.parse({ data: createManualMemory(body) });
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
   });
 
   app.post('/api/v1/memories/candidates', async (req, reply) => {

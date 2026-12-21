@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Pencil, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { Check, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { api } from '../api/client';
 import { Dialog, SegmentedControl, SelectMenu } from '../design-system';
 import { errorMessage, formatDateTime } from '../lib/format';
@@ -58,6 +58,11 @@ export function MemoryPage() {
   const [correctTarget, setCorrectTarget] = useState<Memory | null>(null);
   const [correctText, setCorrectText] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Memory | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createType, setCreateType] = useState<'working' | 'episodic' | 'semantic' | 'procedural'>('semantic');
+  const [createScope, setCreateScope] = useState('global');
+  const [createContent, setCreateContent] = useState('');
+  const [createBusy, setCreateBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -173,6 +178,39 @@ export function MemoryPage() {
     setDialogError(null);
   };
 
+  const closeCreate = () => {
+    if (createBusy) return;
+    setCreateOpen(false);
+    setCreateContent('');
+    setDialogError(null);
+  };
+
+  const saveCreate = async () => {
+    const content = createContent.trim();
+    if (!content) {
+      setDialogError('请输入记忆内容');
+      return;
+    }
+    if (createBusy) return;
+    setCreateBusy(true);
+    setDialogError(null);
+    try {
+      await api.createMemory({
+        content,
+        type: createType,
+        scope: createScope,
+      });
+      await invalidate();
+      setCreateOpen(false);
+      setCreateContent('');
+      pushToast({ title: '已保存长期记忆', body: content.slice(0, 60), tone: 'ok' });
+    } catch (cause) {
+      setDialogError(errorMessage(cause));
+    } finally {
+      setCreateBusy(false);
+    }
+  };
+
   const remove = async (memory: Memory) => {
     if (busyId) return;
     setBusyId(memory.id);
@@ -223,6 +261,16 @@ export function MemoryPage() {
           </h1>
         </div>
         <div className="page-head-actions">
+          <button
+            type="button"
+            className="btn btn-primary sm"
+            onClick={() => {
+              setDialogError(null);
+              setCreateOpen(true);
+            }}
+          >
+            <Plus size={13} aria-hidden="true" /> 录入记忆
+          </button>
           <button type="button" className="btn btn-ghost sm" onClick={() => void memoriesQuery.refetch()}>
             <RefreshCw size={13} aria-hidden="true" /> 刷新
           </button>
@@ -403,6 +451,86 @@ export function MemoryPage() {
           })}
         </div>
       )}
+
+      <Dialog
+        open={createOpen}
+        onClose={closeCreate}
+        title="手动录入长期记忆"
+        description="录入后直接作为已确认记忆保存，可在后续探索、排期与副驾驶对话中被引用。"
+        size="md"
+        dismissible={!createBusy}
+      >
+        <div className="loop-form-grid">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--s-3)' }}>
+            <div className="loop-field">
+              <span className="loop-field__label">记忆类型</span>
+              <SelectMenu
+                variant="field"
+                ariaLabel="记忆类型"
+                value={createType}
+                onChange={(val) => setCreateType(val as typeof createType)}
+                options={[
+                  { value: 'semantic', label: '语义 · 事实与偏好' },
+                  { value: 'procedural', label: '程序 · 规则与习惯' },
+                  { value: 'working', label: '工作 · 当前上下文' },
+                  { value: 'episodic', label: '情景 · 关键经历' },
+                ]}
+              />
+            </div>
+            <div className="loop-field">
+              <span className="loop-field__label">适用范围</span>
+              <SelectMenu
+                variant="field"
+                ariaLabel="适用范围"
+                value={createScope}
+                onChange={setCreateScope}
+                options={[
+                  { value: 'global', label: '全局' },
+                  { value: 'dev-studio', label: '开发计划' },
+                  { value: 'video-studio', label: '视频制作' },
+                  { value: 'growth', label: '个人成长' },
+                ]}
+              />
+            </div>
+          </div>
+          <label className="loop-field">
+            <span className="loop-field__label">记忆内容</span>
+            <textarea
+              className="loop-textarea"
+              value={createContent}
+              onChange={(event) => setCreateContent(event.target.value)}
+              placeholder="例如：工作日晚上 19:30 后更适合做深度开发；所有删除操作必须经过我确认。"
+              rows={4}
+              maxLength={2000}
+              data-autofocus
+              aria-label="新记忆内容"
+            />
+          </label>
+          {dialogError ? (
+            <p className="loop-field__error" role="alert">
+              {dialogError}
+            </p>
+          ) : null}
+          <div className="loop-actions" style={{ justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="loop-btn loop-btn--ghost"
+              onClick={closeCreate}
+              disabled={createBusy}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="loop-btn loop-btn--primary"
+              onClick={() => void saveCreate()}
+              disabled={createBusy || !createContent.trim()}
+            >
+              {createBusy ? '保存中…' : '保存记忆'}
+            </button>
+          </div>
+        </div>
+      </Dialog>
 
       <Dialog
         open={correctTarget !== null}

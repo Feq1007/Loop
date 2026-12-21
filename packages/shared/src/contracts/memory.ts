@@ -49,6 +49,13 @@ export const CorrectMemoryInputSchema = z.object({
   newContent: z.string().trim().min(1),
 });
 
+export const CreateManualMemoryInputSchema = z.object({
+  content: z.string().trim().min(1).max(2000),
+  type: z.enum(['working', 'episodic', 'semantic', 'procedural']).default('semantic'),
+  scope: z.string().trim().min(1).max(60).default('global'),
+  sensitivity: z.enum(['normal', 'sensitive']).optional(),
+});
+
 export const MemoryResponseSchema = ApiDataSchema(MemorySchema);
 export const MemoryListResponseSchema = ApiDataSchema(z.array(MemorySchema));
 export const ProposeCandidateMemoryResponseSchema = ApiDataSchema(MemoryCandidateResultSchema);
@@ -64,3 +71,4 @@ export const DeleteMemoryResponseSchema = ApiDataSchema(
 export type ProposeCandidateMemoryInput = z.infer<typeof ProposeCandidateMemoryInputSchema>;
 export type ConfirmMemoryInput = z.infer<typeof ConfirmMemoryInputSchema>;
 export type CorrectMemoryInput = z.infer<typeof CorrectMemoryInputSchema>;
+export type CreateManualMemoryInput = z.infer<typeof CreateManualMemoryInputSchema>;
