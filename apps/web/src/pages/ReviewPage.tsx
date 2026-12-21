@@ -6,7 +6,6 @@ import { MarkdownView, SegmentedControl } from '../design-system';
 import {
   errorMessage,
   formatDateLabel,
-  localDayKey,
   startOfLocalDay,
   startOfLocalWeek,
   endOfLocalWeek,
@@ -73,9 +72,15 @@ function levelFor(minutes: number): 0 | 1 | 2 | 3 | 4 {
 export function buildHeatmap(entries: TimeEntry[], now = new Date()): HeatmapData {
   const minutesByDay = new Map<string, number>();
   for (const entry of entries) {
-    const key = localDayKey(entry.startedAt);
-    if (!key) continue;
-    minutesByDay.set(key, (minutesByDay.get(key) ?? 0) + entry.durSecs / 60);
+    let cursor = Date.parse(entry.startedAt);
+    const end = cursor + entry.durSecs * 1000;
+    while (cursor < end) {
+      const date = new Date(cursor);
+      const key = toDateOnly(date);
+      const next = Math.min(end, date.setHours(24, 0, 0, 0));
+      minutesByDay.set(key, (minutesByDay.get(key) ?? 0) + (next - cursor) / 60000);
+      cursor = next;
+    }
   }
   const currentWeekStart = startOfLocalWeek(now);
   const firstWeekStart = new Date(currentWeekStart);
@@ -176,12 +181,13 @@ export function ReviewPage() {
   const [error, setError] = useState<string | null>(null);
 
   const range = useMemo(() => reviewRange(period), [period]);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const startDate = toDateOnly(range.start);
   const endDate = toDateOnly(range.end);
 
   const metricsQuery = useQuery({
-    queryKey: ['review-metrics', startDate, endDate],
-    queryFn: () => api.getReviewMetrics({ startDate, endDate }),
+    queryKey: ['review-metrics', startDate, endDate, timeZone],
+    queryFn: () => api.getReviewMetrics({ startDate, endDate, timeZone }),
   });
   const entriesQuery = useQuery({
     queryKey: ['time-entries', 'review'],
@@ -202,7 +208,7 @@ export function ReviewPage() {
     setBusy(true);
     setError(null);
     try {
-      const result = await api.generateReview({ startDate, endDate });
+      const result = await api.generateReview({ startDate, endDate, timeZone });
       setGenerated(result);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['memories'] }),
@@ -432,10 +438,9 @@ export function ReviewPage() {
                 })}
               </div>
               <p className="review-chart-meta">
-                累计计划 {hours(metrics.timeVariance.totalEstimatedMinutes)} · 实际{' '}
-                {hours(metrics.timeVariance.totalActualMinutes)} · 偏差{' '}
-                {metrics.timeVariance.varianceMinutes >= 0 ? '+' : ''}
-                {metrics.timeVariance.varianceMinutes} 分钟
+                已完成任务预计 {hours(metrics.timeVariance.totalEstimatedMinutes)} · 日历计划{' '}
+                {hours(metrics.timeVariance.totalPlannedMinutes)} · 已记录 {hours(metrics.timeVariance.totalActualMinutes)}
+                {metrics.timeVariance.missingTimeCount > 0 && ` · ${metrics.timeVariance.missingTimeCount} 项完成任务未计时`}
               </p>
             </>
           ) : (
@@ -501,20 +506,21 @@ export function ReviewPage() {
               </article>
             )}
 
-            <article className={`dev ${metrics.timeVariance.varianceMinutes > 30 ? 'bad' : 'good'}`}>
+            <article className={`dev ${(metrics.timeVariance.varianceMinutes ?? 0) > 30 ? 'bad' : 'good'}`}>
               <div className="dev-top">
                 <span className="dev-num">
-                  {metrics.timeVariance.varianceMinutes >= 0 ? '+' : ''}
-                  {Math.round((metrics.timeVariance.varianceMinutes / 60) * 10) / 10}h
+                  {metrics.timeVariance.varianceMinutes === null ? '—' :
+                    `${metrics.timeVariance.varianceMinutes > 0 ? '+' : ''}${metrics.timeVariance.varianceMinutes} 分钟`}
                 </span>
                 <span className="tag">时间偏差</span>
               </div>
               <p>
-                计划投入 {hours(metrics.timeVariance.totalEstimatedMinutes)}，实际投入{' '}
+                计划投入 {hours(metrics.timeVariance.totalPlannedMinutes)}，已记录{' '}
                 {hours(metrics.timeVariance.totalActualMinutes)}。
               </p>
               <small>
-                {metrics.timeVariance.varianceMinutes > 30 ? '建议后续排期预留缓冲' : '估时与实际偏差可控'}
+                {metrics.timeVariance.varianceMinutes === null ? '计划或计时记录不完整，暂不评估偏差' :
+                  metrics.timeVariance.varianceMinutes > 30 ? '建议后续排期预留缓冲' : '按本周期计划与计时记录计算'}
               </small>
             </article>
           </div>

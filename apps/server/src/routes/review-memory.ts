@@ -39,8 +39,7 @@ export function registerReviewMemoryRoutes(app: FastifyInstance) {
     const q = req.query as { startDate?: string; endDate?: string; categories?: string };
     return ReviewMetricsResponseSchema.parse({
       data: aggregateActionReview({
-        startDate: q.startDate,
-        endDate: q.endDate,
+        ...ReviewGenerateInputSchema.parse(q),
         categories: q.categories ? q.categories.split(',') : undefined,
       }),
     });

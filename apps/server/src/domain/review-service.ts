@@ -7,7 +7,8 @@ import {
   scheduleAllocations,
   timeEntries,
 } from '../db/schema.js';
-import { CATEGORY_MAP, nowIso } from '../config.js';
+import { addDaysToDateKey, dateKeyInTimeZone, zonedDateTimeToUtcIso, type ReviewWindowInput } from '@workplatform/shared';
+import { CATEGORY_MAP, config, nowIso } from '../config.js';
 import { listGoals } from './goal-service.js';
 import { proposeCandidateMemory } from './memory-service.js';
 
@@ -44,7 +45,9 @@ export interface ActionReviewMetrics {
     tasksWithEstimateCount: number;
     totalEstimatedMinutes: number;
     totalActualMinutes: number;
-    varianceMinutes: number;
+    totalPlannedMinutes: number;
+    missingTimeCount: number;
+    varianceMinutes: number | null;
   };
   byCategory: Array<{
     categoryDir: string;
@@ -82,12 +85,18 @@ export interface ActionReviewMetrics {
   suggestions: ReviewSuggestionItem[];
 }
 
-function normalizeStartBound(value: string): string {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00.000Z` : value;
+function boundary(value: string, zone: string, inclusiveEnd = false) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return new Date(value).toISOString();
+  const key = inclusiveEnd ? addDaysToDateKey(value, 1) : value;
+  const midnight = zonedDateTimeToUtcIso(key, 0, 0, zone);
+  return inclusiveEnd ? new Date(Date.parse(midnight) - 1).toISOString() : midnight;
 }
 
-function normalizeEndBound(value: string): string {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T23:59:59.999Z` : value;
+type Interval = { start: number; end: number };
+
+function minutesWithin(rows: Interval[], from: number, until: number) {
+  return rows.reduce((sum, row) =>
+    sum + Math.max(0, Math.min(row.end, until) - Math.max(row.start, from)), 0) / 60000;
 }
 
 function roundHours(minutes: number): number {
@@ -107,72 +116,48 @@ function computeExpectedProgressPct(
 }
 
 function buildPlanVsActualSeries(
-  startBound: string,
-  endBound: string,
-  allocs: Array<{ startAt: string; endAt: string }>,
-  entries: Array<{ startedAt: string; durationSecs: number }>
+  from: number, until: number, zone: string, planned: Interval[], actual: Interval[]
 ): ReviewPlanVsActualPoint[] {
-  const startMs = Date.parse(startBound);
-  const endMs = Date.parse(endBound);
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return [];
-
-  const spanDays = (endMs - startMs) / 86_400_000;
-  const bucketCount = spanDays <= 10 ? 7 : spanDays <= 45 ? 4 : 3;
-  const bucketMs = (endMs - startMs) / bucketCount;
-
-  const points: Array<{ label: string; plannedMins: number; actualMins: number }> = [];
-  for (let i = 0; i < bucketCount; i += 1) {
-    const bStart = new Date(startMs + i * bucketMs);
-    let label: string;
-    if (bucketCount === 7) {
-      label = `${bStart.getUTCMonth() + 1}/${bStart.getUTCDate()}`;
-    } else if (bucketCount === 4) {
-      label = `第${i + 1}周`;
-    } else {
-      label = `${bStart.getUTCMonth() + 1}月`;
+  const first = dateKeyInTimeZone(new Date(from), zone);
+  const last = dateKeyInTimeZone(new Date(until - 1), zone);
+  const days = Math.round((Date.parse(last) - Date.parse(first)) / 86400000) + 1;
+  const count = days <= 10 ? days : days <= 45 ? 4 : 3;
+  const edges = [from];
+  for (let i = 1; i < count; i++) {
+    let key = addDaysToDateKey(first, Math.floor(i * days / count));
+    if (days >= 89 && days <= 92 && first.endsWith('-01')) {
+      const month = new Date(first);
+      month.setUTCMonth(month.getUTCMonth() + i);
+      key = month.toISOString().slice(0, 10);
     }
-    points.push({ label, plannedMins: 0, actualMins: 0 });
+    edges.push(Date.parse(boundary(key, zone)));
   }
-
-  for (const a of allocs) {
-    const aStart = Date.parse(a.startAt);
-    const aEnd = Date.parse(a.endAt);
-    if (!Number.isFinite(aStart) || !Number.isFinite(aEnd) || aEnd <= aStart) continue;
-    const idx = Math.max(0, Math.min(bucketCount - 1, Math.floor((aStart - startMs) / bucketMs)));
-    points[idx].plannedMins += Math.max(0, (aEnd - aStart) / 60_000);
-  }
-
-  for (const e of entries) {
-    const eStart = Date.parse(e.startedAt);
-    if (!Number.isFinite(eStart)) continue;
-    const idx = Math.max(0, Math.min(bucketCount - 1, Math.floor((eStart - startMs) / bucketMs)));
-    points[idx].actualMins += Math.max(0, (e.durationSecs || 0) / 60);
-  }
-
-  return points.map((p) => ({
-    label: p.label,
-    plannedHours: roundHours(p.plannedMins),
-    actualHours: roundHours(p.actualMins),
-  }));
+  edges.push(until);
+  return edges.slice(0, -1).map((start, i) => {
+    const [, month, day] = dateKeyInTimeZone(new Date(start), zone).split('-').map(Number);
+    return {
+      label: days >= 89 && days <= 92 && first.endsWith('-01') ? month + '月' : month + '/' + day,
+      plannedHours: roundHours(minutesWithin(planned, start, edges[i + 1])),
+      actualHours: roundHours(minutesWithin(actual, start, edges[i + 1])),
+    };
+  });
 }
 
-/**
- * 零幻觉确定性 SQL 跨周期行动复盘聚合器
- * 所有数字均直接来自 SQLite 业务事实表，严禁大模型凭空估算指标。
- */
-export function aggregateActionReview(input?: {
-  startDate?: string;
-  endDate?: string;
+export function aggregateActionReview(input?: ReviewWindowInput & {
   categories?: string[];
 }): ActionReviewMetrics {
   const now = new Date();
   const endDate = input?.endDate || now.toISOString();
   const startDate =
     input?.startDate || new Date(now.getTime() - 30 * 24 * 3600 * 1000).toISOString();
-  const startBound = normalizeStartBound(startDate);
-  const endBound = normalizeEndBound(endDate);
+  const zone = input?.timeZone ?? config.appTimezone;
+  const startBound = boundary(startDate, zone);
+  const endBound = boundary(endDate, zone, true);
+  const from = Date.parse(startBound);
+  const until = Date.parse(endBound) + 1;
+  const inRange = (value: string | null) => !!value && Date.parse(value) >= from && Date.parse(value) < until;
 
-  const allTasks = db
+  const visibleTasks = db
     .select()
     .from(tasks)
     .all()
@@ -182,12 +167,10 @@ export function aggregateActionReview(input?: {
         return input.categories.includes(t.categoryDir);
       }
       return true;
-    })
-    .filter(
-      (t) =>
-        (t.updatedAt >= startBound && t.updatedAt <= endBound) ||
-        (t.createdAt >= startBound && t.createdAt <= endBound)
-    );
+    });
+  const allTasks = visibleTasks.filter(t => t.status === 'done'
+    ? inRange(t.completedAt)
+    : inRange(t.createdAt) || inRange(t.updatedAt));
 
   const completed = allTasks.filter((t) => t.status === 'done');
   const doing = allTasks.filter((t) => t.status === 'doing');
@@ -197,34 +180,23 @@ export function aggregateActionReview(input?: {
   const completionRatePct =
     allTasks.length > 0 ? Math.round((completed.length / allTasks.length) * 100) : 0;
 
-  const windowAllocs = db
-    .select()
-    .from(scheduleAllocations)
-    .all()
-    .filter((a) => a.startAt >= startBound && a.startAt <= endBound);
-  const windowTimeEntries = db
-    .select()
-    .from(timeEntries)
-    .all()
-    .filter((e) => e.startedAt >= startBound && e.startedAt <= endBound);
-
-  let estCount = 0;
-  let totalEst = 0;
-  let totalAct = 0;
-  for (const t of completed) {
-    if (t.estimatedMinutes) {
-      estCount++;
-      totalEst += t.estimatedMinutes;
-      totalAct += t.actualMinutes ?? t.estimatedMinutes;
-    }
-  }
-  const plannedFromAllocs = windowAllocs.reduce((sum, a) => {
-    const mins = Math.max(0, (Date.parse(a.endAt) - Date.parse(a.startAt)) / 60_000);
-    return sum + mins;
-  }, 0);
-  const actualFromEntries = windowTimeEntries.reduce((sum, e) => sum + (e.durationSecs || 0) / 60, 0);
-  const effectiveEst = Math.round(plannedFromAllocs > 0 ? plannedFromAllocs : totalEst);
-  const effectiveAct = Math.round(actualFromEntries > 0 ? actualFromEntries : totalAct);
+  const ids = new Set(visibleTasks.map(t => t.id));
+  const included = (id: string | null) => !input?.categories?.length || (!!id && ids.has(id));
+  const planned = db.select().from(scheduleAllocations).all().filter(a => included(a.taskId))
+    .map(a => ({ start: Date.parse(a.startAt), end: Date.parse(a.endAt) }));
+  const entries = db.select().from(timeEntries).all().filter(e => included(e.taskId) && e.durationSecs > 0);
+  const recorded = new Set(entries.map(e => e.taskId));
+  const actual = entries.map(e => {
+    const start = Date.parse(e.startedAt);
+    return { start, end: start + e.durationSecs * 1000 };
+  });
+  const missingTimeCount = completed.filter(t => !recorded.has(t.id)).length;
+  const estCount = completed.filter(t => t.estimatedMinutes != null).length;
+  const estimated = completed.reduce((sum, t) => sum + (t.estimatedMinutes ?? 0), 0);
+  const plannedMinutes = Math.round(minutesWithin(planned, from, until));
+  const actualMinutes = Math.round(minutesWithin(actual, from, until));
+  const variance = plannedMinutes && actualMinutes && !missingTimeCount
+    ? actualMinutes - plannedMinutes : null;
 
   const allEvidence = db.select().from(acceptanceEvidence).all();
   const verifiedEvidenceCount = allEvidence.filter(
@@ -279,6 +251,7 @@ export function aggregateActionReview(input?: {
 
   const recentClosureHighlights = completed
     .filter((t) => Boolean(t.closureSummary))
+    .sort((a, b) => Date.parse(b.completedAt!) - Date.parse(a.completedAt!))
     .slice(0, 8)
     .map((t) => ({
       id: t.id,
@@ -299,12 +272,7 @@ export function aggregateActionReview(input?: {
     linkedTaskCount: g.linkedTaskCount,
   }));
 
-  const planVsActualSeries = buildPlanVsActualSeries(
-    startBound,
-    endBound,
-    windowAllocs,
-    windowTimeEntries
-  );
+  const planVsActualSeries = buildPlanVsActualSeries(from, until, zone, planned, actual);
 
   const suggestions: ReviewSuggestionItem[] = [];
   if (rescheduleHotspots.length > 0) {
@@ -326,20 +294,21 @@ export function aggregateActionReview(input?: {
       actionType: 'open_goals',
     });
   }
-  if (effectiveAct - effectiveEst > 30) {
+  if (variance !== null && variance > 30) {
     suggestions.push({
       id: 'sug_time_buffer',
       title: '给同类专注任务预留 20% 缓冲时间',
-      scope: `实际投入比计划多出 ${Math.round(((effectiveAct - effectiveEst) / 60) * 10) / 10} 小时`,
+      scope: `实际投入比计划多出 ${Math.round(((variance) / 60) * 10) / 10} 小时`,
       actionType: 'propose_memory',
-      memoryContent: `排期缓冲规则：本周期实际耗时超出计划 ${effectiveAct - effectiveEst} 分钟，后续同类型任务估时上浮 20%。`,
+      memoryContent: `排期缓冲规则：本周期实际耗时超出计划 ${variance} 分钟，后续同类型任务估时上浮 20%。`,
     });
   }
   if (suggestions.length === 0) {
     suggestions.push({
       id: 'sug_keep_rhythm',
       title: '保持当前执行节奏，锁定本周核心专注时段',
-      scope: `本周期完成率 ${completionRatePct}% · 无严重改期或超支`,
+      scope: variance === null ? '计划或计时记录不完整，建议先补录' :
+        `本周期完成率 ${completionRatePct}% · 无严重改期或超支`,
       actionType: 'open_schedule',
     });
   }
@@ -361,9 +330,11 @@ export function aggregateActionReview(input?: {
     },
     timeVariance: {
       tasksWithEstimateCount: estCount,
-      totalEstimatedMinutes: effectiveEst,
-      totalActualMinutes: effectiveAct,
-      varianceMinutes: effectiveAct - effectiveEst,
+      totalEstimatedMinutes: estimated,
+      totalPlannedMinutes: plannedMinutes,
+      missingTimeCount,
+      totalActualMinutes: actualMinutes,
+      varianceMinutes: variance,
     },
     byCategory,
     rescheduleHotspots,
@@ -380,7 +351,7 @@ export function aggregateActionReview(input?: {
  * - 不调用 LLM 生成指标；
  * - 仅沉淀一条 inferred 程序性记忆候选，仍需用户确认。
  */
-export function generateActionReview(input?: { startDate?: string; endDate?: string }) {
+export function generateActionReview(input?: ReviewWindowInput) {
   const metrics = aggregateActionReview(input);
   const summary = metrics.summary;
   const hotspot = metrics.rescheduleHotspots[0];

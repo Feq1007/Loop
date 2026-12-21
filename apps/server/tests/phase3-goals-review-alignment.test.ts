@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
+  dateKeyInTimeZone,
   GoalDetailResponseSchema,
   ReviewMetricsResponseSchema,
   TaskResponseSchema,
@@ -128,8 +129,8 @@ describe('REQ-20261221-06 Goals and Review alignment', () => {
 
     // 含今日的 7 天窗口应返回 7 个每日桶与目标 expectedProgressPct
     const now = new Date();
-    const start = new Date(now.getTime() - 6 * 86_400_000).toISOString().slice(0, 10);
-    const end = now.toISOString().slice(0, 10);
+    const start = dateKeyInTimeZone(new Date(now.getTime() - 6 * 86_400_000), 'Asia/Shanghai');
+    const end = dateKeyInTimeZone(now, 'Asia/Shanghai');
     const curRes = await app!.inject({
       method: 'GET',
       url: `/api/v1/review/metrics?startDate=${start}&endDate=${end}`,
@@ -140,4 +141,29 @@ describe('REQ-20261221-06 Goals and Review alignment', () => {
     expect(curMetrics.planVsActualSeries).toHaveLength(7);
     expect(curMetrics.goalProgress.every((g) => g.expectedProgressPct >= 0 && g.expectedProgressPct <= 100)).toBe(true);
   });
+});
+
+it('splits Shanghai midnight and never treats estimates or later edits as completion facts', async () => {
+  const { tasks, timeEntries } = await import('../src/db/schema.js');
+  const { eq } = await import('drizzle-orm');
+  const { aggregateActionReview } = await import('../src/domain/review-service.js');
+  const task = (await app!.inject({ method: 'POST', url: '/api/v1/tasks',
+    payload: { title: '跨周复盘', categoryDir: '05_开发计划', estimatedMinutes: 120 } })).json().data;
+  const startedAt = '2031-01-05T15:30:00.000Z';
+  const endedAt = '2031-01-05T16:30:00.000Z';
+  dbModule!.db.update(tasks).set({ status: 'done', completedAt: endedAt,
+    updatedAt: '2031-01-07T08:00:00.000Z' }).where(eq(tasks.id, task.id)).run();
+  const day = (date: string) => aggregateActionReview({ startDate: date, endDate: date });
+  expect(day('2031-01-06').timeVariance).toMatchObject({
+    totalEstimatedMinutes: 120, totalPlannedMinutes: 0, totalActualMinutes: 0,
+    missingTimeCount: 1, varianceMinutes: null,
+  });
+  expect(day('2031-01-07').summary.completedCount).toBe(0);
+  dbModule!.db.insert(timeEntries).values({ id: 'cross-week', title: task.title, taskId: task.id,
+    startedAt, endedAt, durationSecs: 3600, createdAt: endedAt }).run();
+  for (const date of ['2031-01-05', '2031-01-06']) {
+    expect(day(date).timeVariance.totalActualMinutes).toBe(30);
+    expect(day(date).planVsActualSeries[0].actualHours).toBe(0.5);
+  }
+  expect(day('2031-01-06').timeVariance.missingTimeCount).toBe(0);
 });

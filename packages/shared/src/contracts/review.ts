@@ -28,8 +28,10 @@ const ReviewTimeVarianceSchema = z
   .object({
     tasksWithEstimateCount: z.number().int(),
     totalEstimatedMinutes: z.number(),
+    totalPlannedMinutes: z.number().nonnegative(),
+    missingTimeCount: z.number().int().nonnegative(),
     totalActualMinutes: z.number(),
-    varianceMinutes: z.number(),
+    varianceMinutes: z.number().nullable(),
   })
   .strict();
 
@@ -111,10 +113,15 @@ export const ReviewMetricsSchema = z
   .strict();
 
 export const ReviewGenerateInputSchema = z.object({
+  timeZone: z.string().max(128).refine(zone => {
+    try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true; }
+    catch { return false; }
+  }).optional(),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
 });
 
+export type ReviewWindowInput = z.infer<typeof ReviewGenerateInputSchema>;
 export const ReviewMetricsResponseSchema = ApiDataSchema(ReviewMetricsSchema);
 export const ReviewGenerateResponseSchema = ApiDataSchema(
   z

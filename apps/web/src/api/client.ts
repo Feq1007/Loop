@@ -45,6 +45,7 @@ import {
   RetryParseJobInputSchema,
   ProposeCandidateMemoryResponseSchema,
   PromoteSessionInputSchema,
+  type ReviewWindowInput,
   ReviewGenerateInputSchema,
   ReviewGenerateResponseSchema,
   ReviewMetricsResponseSchema,
@@ -571,8 +572,9 @@ export const api = {
       { method: 'DELETE' }
     ),
 
-  getReviewMetrics: (window: { startDate?: string; endDate?: string } = {}) => {
+  getReviewMetrics: (window: ReviewWindowInput = {}) => {
     const params = new URLSearchParams();
+    if (window.timeZone) params.set('timeZone', window.timeZone);
     if (window.startDate) params.set('startDate', window.startDate);
     if (window.endDate) params.set('endDate', window.endDate);
     const suffix = params.size > 0 ? `?${params.toString()}` : '';
@@ -581,7 +583,7 @@ export const api = {
     );
   },
 
-  generateReview: (window: { startDate?: string; endDate?: string } = {}) =>
+  generateReview: (window: ReviewWindowInput = {}) =>
     requestData('/api/v1/review/generate', (raw) => ReviewGenerateResponseSchema.parse(raw), {
       method: 'POST',
       body: ReviewGenerateInputSchema.parse(window),
