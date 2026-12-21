@@ -151,6 +151,19 @@ describe('Phase 3 Explore workspace state (intent, verify lists, options, adopt)
     expect(state4.options.some((o) => o.key === 'D')).toBe(true);
 
     // 7. 采纳方案 D -> 自动创建带阶段/里程碑的目标 + 写入立项档案
+    const countGoals = () => dbModule!.db.select().from(schemaModule!.goals).all().length;
+    const before = countGoals();
+    const adopt = () => app!.inject({ method: 'POST', url: '/api/v1/sessions/' + session.id + '/explore/adopt',
+      payload: { optionKey: 'D', createGoal: true, studioId: 'dev-studio' } });
+    dbModule!.db.insert(schemaModule!.agentRuns).values({
+      id: 'busy', threadId: 'busy-thread', sessionId: session.id, agentId: 'test', prompt: 'processing',
+      status: 'running', startedAt: now, updatedAt: now,
+    }).run();
+    expect((await adopt()).statusCode).toBe(409);
+    expect(countGoals()).toBe(before);
+    dbModule!.db.update(schemaModule!.agentRuns).set({ status: 'completed' })
+      .where(eq(schemaModule!.agentRuns.id, 'busy')).run();
+
     const adoptRes = await app!.inject({
       method: 'POST',
       url: `/api/v1/sessions/${session.id}/explore/adopt`,
@@ -170,5 +183,9 @@ describe('Phase 3 Explore workspace state (intent, verify lists, options, adopt)
     const goalRes = await app!.inject({ method: 'GET', url: `/api/v1/goals/${adopted.goalId}` });
     const goalDetail = GoalDetailResponseSchema.parse(goalRes.json()).data;
     expect(goalDetail.stages.length).toBeGreaterThanOrEqual(2);
+    const replay = await adopt();
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json().data.goalId).toBe(adopted.goalId);
+    expect(countGoals()).toBe(before + 1);
   });
 });

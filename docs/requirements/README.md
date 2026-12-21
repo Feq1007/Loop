@@ -77,6 +77,7 @@
 | REQ-20261221-10 | [查看](REQ-20261221-10-closure-atomicity/README.md) | 目标闭环事务一致性 | 已完成 | 2026-12-21 |
 | REQ-20261221-11 | [查看](REQ-20261221-11-review-suggestion-status/README.md) | 建议与记忆确认状态 | 已完成 | 2026-12-21 |
 | REQ-20261221-12 | [查看](REQ-20261221-12-hub-browser-regression/README.md) | 主流程浏览器回归 | 已完成 | 2026-12-21 |
+| REQ-20261221-13 | [查看](REQ-20261221-13-adoption-preconditions/README.md) | 立项前置检查 | 已完成 | 2026-12-21 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

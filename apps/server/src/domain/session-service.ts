@@ -663,6 +663,7 @@ export function confirmIdeaFromSession(input: {
   categoryDir?: string;
   goalId?: string;
   createGoal?: boolean;
+  goalDraft?: Parameters<typeof createGoal>[0];
   idempotencyKey?: string;
 }) {
   const detail = getSessionDetail(input.sessionId);
@@ -689,10 +690,10 @@ export function confirmIdeaFromSession(input: {
 
   const allParseJobs = listParseJobs({ sessionId: input.sessionId, limit: 500 });
   if (allParseJobs.some((j) => j.status === 'queued' || j.status === 'running')) {
-    throw new Error('IDEA_CONFIRM_FAILED: parse jobs still running; wait for notification first');
+    throw new WorkPlatformError(ERROR_CODES.CONFLICT, 'IDEA_CONFIRM_FAILED: parse jobs still running; wait for notification first', 409);
   }
   if (getActiveRunForSession(input.sessionId)) {
-    throw new Error('IDEA_CONFIRM_FAILED: session agent is still running; wait for it to finish');
+    throw new WorkPlatformError(ERROR_CODES.CONFLICT, 'IDEA_CONFIRM_FAILED: session agent is still running; wait for it to finish', 409);
   }
   const title = (input.title || '').trim() || deriveIdeaTitle(detail);
   const goalNote =
@@ -807,7 +808,7 @@ export function confirmIdeaFromSession(input: {
     linkTaskToGoal({ goalId: input.goalId, taskId: task.id, isPrimary: true });
     linkedGoalId = input.goalId;
   } else if (input.createGoal) {
-    const createdGoal = createGoal({ title: task.title, description: goalNote });
+    const createdGoal = createGoal(input.goalDraft ?? { title: task.title, description: goalNote });
     linkTaskToGoal({ goalId: createdGoal.goal.id, taskId: task.id, isPrimary: true });
     linkedGoalId = createdGoal.goal.id;
   }

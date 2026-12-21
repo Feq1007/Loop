@@ -588,38 +588,32 @@ export function adoptExploreOption(sessionId: string, input: AdoptExploreOptionI
   const finalTitle = input.title?.trim() || option.title;
   const rationale = input.rationale?.trim() || option.note.trim() || option.desc;
 
-  // 若用户选择新建目标，先创建带真实阶段与里程碑的目标（源自采纳方案步骤），再通过 confirmIdeaFromSession 迁入资料并关联任务
-  let createdGoalId: string | null = null;
-  if (!input.goalId && input.createGoal) {
-    const createdGoal = createGoal({
-      title: finalTitle,
-      description: `${current.intent.real || rationale}\n\n采纳方案 ${option.key}：${option.title}`,
-      stages:
-        option.steps.length > 0
-          ? option.steps.map((step) => ({
-              title: step.title,
-              outcome: step.desc || step.title,
-              milestones: [{ title: `${step.title} · 验收` }],
-            }))
-          : undefined,
-    });
-    createdGoalId = createdGoal.goal.id;
-  }
-
-  const targetGoalId = input.goalId || createdGoalId || undefined;
+  // Materialize the session first. A busy session must not leave a new goal behind.
+  const previousGoal = current.archive?.adoptedKey === option.key ? current.archive.goalId : null;
+  const goalId = input.goalId || (input.createGoal ? previousGoal : null) || undefined;
+  const goalDraft = !goalId && input.createGoal ? {
+    title: finalTitle,
+    description: `${current.intent.real || rationale}\n\n采纳方案 ${option.key}：${option.title}`,
+    stages: option.steps.map(step => ({
+      title: step.title,
+      outcome: step.desc || step.title,
+      milestones: [{ title: `${step.title} · 验收` }],
+    })),
+  } : undefined;
   const confirmed = confirmIdeaFromSession({
     sessionId,
     title: finalTitle,
     goalNote: rationale,
     categoryDir: input.categoryDir,
-    goalId: targetGoalId,
+    goalId,
+    createGoal: Boolean(goalDraft),
+    goalDraft,
   });
-
-  if (targetGoalId && confirmed.alreadyMaterialized) {
-    try {
+  let targetGoalId = goalId || confirmed.goalId;
+  if (confirmed.alreadyMaterialized) {
+    if (goalDraft) targetGoalId = createGoal(goalDraft).goal.id;
+    if (targetGoalId && targetGoalId !== previousGoal) {
       linkTaskToGoal({ goalId: targetGoalId, taskId: confirmed.task.id, isPrimary: true });
-    } catch {
-      // 已关联时忽略重复
     }
   }
 
