@@ -175,3 +175,38 @@ describe('REQ-20261221-05 schedule bug fixes', () => {
     expect(Date.parse(highSlot!.startAt)).toBeLessThan(Date.parse(lowSlot!.startAt));
   });
 });
+
+it('rejects stale plans without overwriting manual edits and tracks the earliest remaining slot', async () => {
+  const create = async (title: string) => (await app!.inject({
+    method: 'POST', url: '/api/v1/tasks',
+    payload: { title, categoryDir: '05_开发计划', status: 'todo', estimatedMinutes: 30 },
+  })).json().data.id;
+  const taskId = await create('草案任务');
+  const other = await create('手动会议');
+  const proposal = (await app!.inject({
+    method: 'POST', url: '/api/v1/schedule/propose',
+    payload: { taskIds: [taskId], windowStart: '2031-05-01T00:00:00Z', windowEnd: '2031-05-08T00:00:00Z' },
+  })).json().data;
+  const { startAt, endAt } = proposal.allocations[0];
+  const url = '/api/v1/schedule/allocations';
+  const add = async (startAt: string, endAt: string) => (await app!.inject({
+    method: 'POST', url, payload: { taskId: other, startAt, endAt, locked: true },
+  })).json().data.allocation.id;
+  const planned = async (id: string) => (await app!.inject({
+    method: 'GET', url: '/api/v1/tasks/' + id,
+  })).json().data.task.plannedStartAt;
+  const first = await add(startAt, endAt);
+  const commit = await app!.inject({ method: 'POST', url: '/api/v1/schedule/commit',
+    payload: { planVersionId: proposal.planVersionId } });
+  expect(commit.statusCode).toBe(409);
+  expect(await planned(taskId)).toBeNull();
+  const second = await add('2031-05-11T00:00:00.000Z', '2031-05-11T01:00:00.000Z');
+  expect(await planned(other)).toBe(startAt);
+  const moved = '2031-05-12T00:00:00.000Z';
+  const patch = await app!.inject({ method: 'PATCH', url: url + '/' + first,
+    payload: { startAt: moved, endAt: '2031-05-12T01:00:00.000Z' } });
+  expect(patch.statusCode).toBe(200);
+  expect(await planned(other)).toBe('2031-05-11T00:00:00.000Z');
+  await app!.inject({ method: 'DELETE', url: url + '/' + second });
+  expect(await planned(other)).toBe(moved);
+});

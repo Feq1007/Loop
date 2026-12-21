@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ulid } from 'ulid';
 import {
+  WorkPlatformError,
   AddTaskDependencyInputSchema,
   CalendarWindowResponseSchema,
   CommitScheduleInputSchema,
@@ -122,6 +123,7 @@ export function registerGoalsScheduleRoutes(app: FastifyInstance) {
         }),
       });
     } catch (err) {
+      if (err instanceof WorkPlatformError) throw err;
       return reply.code(400).send({ error: (err as Error).message });
     }
   });

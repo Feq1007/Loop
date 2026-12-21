@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { ApiDataSchema } from './common.js';
 
+export const ScheduleBaselineSchema = z.object({
+  calendarRevision: z.string().min(1),
+  taskVersions: z.record(z.string(), z.number().int()),
+});
+
 export const ProposedSlotSchema = z
   .object({
     taskId: z.string(),

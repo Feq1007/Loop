@@ -3,6 +3,7 @@ import { and, desc, eq, ne } from 'drizzle-orm';
 import {
   addDaysToDateKey,
   dateKeyInTimeZone,
+  ScheduleBaselineSchema,
   ERROR_CODES,
   WorkPlatformError,
   zonedDateTimeToUtcIso,
@@ -25,6 +26,17 @@ import {
   computePayloadHash,
   SCHEDULE_PLAN_OPERATION,
 } from '../ai-control/proposals/proposal-service.js';
+
+function calendarRevision(rows: (typeof scheduleAllocations.$inferSelect)[]) {
+  return computePayloadHash({ rows: [...rows].sort((a, b) => a.id.localeCompare(b.id)) });
+}
+
+function syncPlannedStart(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], taskId: string, ts: string) {
+  const first = tx.select({ start: scheduleAllocations.startAt }).from(scheduleAllocations)
+    .where(eq(scheduleAllocations.taskId, taskId)).orderBy(scheduleAllocations.startAt).limit(1).get();
+  tx.update(tasks).set({ plannedStartAt: first?.start ?? null, updatedAt: ts })
+    .where(eq(tasks.id, taskId)).run();
+}
 
 function mapPlanStatus(status: string): string {
   if (status === 'executed') return 'confirmed';
@@ -395,6 +407,10 @@ export function proposeDeterministicSchedule(input: {
   const planId = `pln_${ulid()}`;
   const planVersionId = `plv_${ulid()}`;
   const proposalPayload = {
+    ...ScheduleBaselineSchema.parse({
+      calendarRevision: calendarRevision(allAllocs),
+      taskVersions: Object.fromEntries(allocations.map(a => [a.taskId, taskMap.get(a.taskId)!.version])),
+    }),
     planTitle: input.planTitle || `确定性排期草案 (${windowStart.slice(0, 10)})`,
     goalId: input.goalId || null,
     windowStart,
@@ -488,7 +504,23 @@ export function commitPlanVersion(input: {
   const ts = nowIso();
 
   const committed = db.transaction((tx) => {
-    tx.update(proposals)
+    const stale = () => new WorkPlatformError(ERROR_CODES.CONFLICT, '排期已变化，请重新生成草案', 409);
+    const baseline = ScheduleBaselineSchema.safeParse(row.payloadJson);
+    const current = tx.select().from(scheduleAllocations).all();
+    if (!baseline.success || baseline.data.calendarRevision !== calendarRevision(current)) throw stale();
+    const busy = current.map(a => ({ start: Date.parse(a.startAt), end: Date.parse(a.endAt) }));
+    const seen = new Set<string>();
+    for (const slot of slots) {
+      const task = tx.select().from(tasks).where(eq(tasks.id, slot.taskId)).get();
+      const start = Date.parse(slot.startAt);
+      const end = Date.parse(slot.endAt);
+      if (!task || task.deletedAt || task.status === 'done' || task.status === 'canceled' ||
+          task.version !== baseline.data.taskVersions[slot.taskId] || seen.has(slot.taskId) ||
+          !(start < end) || hasOverlap(busy, start, end)) throw stale();
+      seen.add(slot.taskId);
+      busy.push({ start, end });
+    }
+    const claimed = tx.update(proposals)
       .set({
         status: 'executed',
         decisionNote: '确定性排期确认提交',
@@ -496,8 +528,9 @@ export function commitPlanVersion(input: {
         executedAt: ts,
         updatedAt: ts,
       })
-      .where(eq(proposals.id, row.id))
+      .where(and(eq(proposals.id, row.id), eq(proposals.status, 'draft')))
       .run();
+    if (claimed.changes !== 1) throw stale();
 
     for (const s of slots) {
       // 检查是否已有未锁定排期且时间发生变化 -> 累加 rescheduleCount 供哨兵监控
@@ -505,7 +538,8 @@ export function commitPlanVersion(input: {
         .select()
         .from(scheduleAllocations)
         .where(and(eq(scheduleAllocations.taskId, s.taskId), eq(scheduleAllocations.locked, false)))
-        .all();
+        .all().filter(a => Date.parse(a.startAt) < Date.parse(proposal.windowEnd) &&
+          Date.parse(a.endAt) > Date.parse(proposal.windowStart));
 
       if (prevAllocs.length > 0) {
         const changed = prevAllocs.some((pa) => pa.startAt !== s.startAt);
@@ -518,9 +552,9 @@ export function commitPlanVersion(input: {
               .run();
           }
         }
-        tx.delete(scheduleAllocations)
-          .where(and(eq(scheduleAllocations.taskId, s.taskId), eq(scheduleAllocations.locked, false)))
-          .run();
+        for (const previous of prevAllocs) {
+          tx.delete(scheduleAllocations).where(eq(scheduleAllocations.id, previous.id)).run();
+        }
       }
 
       tx.insert(scheduleAllocations)
@@ -537,10 +571,7 @@ export function commitPlanVersion(input: {
         })
         .run();
 
-      tx.update(tasks)
-        .set({ plannedStartAt: s.startAt, updatedAt: ts })
-        .where(eq(tasks.id, s.taskId))
-        .run();
+      syncPlannedStart(tx, s.taskId, ts);
     }
 
     appendDomainEventTx(tx, {
@@ -568,7 +599,7 @@ export function commitPlanVersion(input: {
         .all(),
       alreadyConfirmed: false,
     };
-  });
+  }, { behavior: 'immediate' });
 
   broadcastSse('plan.committed', {
     planId: pv.planId,
@@ -660,12 +691,7 @@ export function createScheduleAllocation(input: CreateScheduleAllocationInput): 
       })
       .run();
 
-    if (!task.plannedStartAt || !input.locked) {
-      tx.update(tasks)
-        .set({ plannedStartAt: startIso, updatedAt: ts })
-        .where(eq(tasks.id, task.id))
-        .run();
-    }
+    syncPlannedStart(tx, task.id, ts);
 
     appendDomainEventTx(tx, {
       aggregateType: 'schedule_allocation',
@@ -768,6 +794,7 @@ export function updateScheduleAllocation(
       .run();
 
     if (timeChanged) {
+      syncPlannedStart(tx, current.taskId, ts);
       const task = tx.select().from(tasks).where(eq(tasks.id, current.taskId)).get();
       if (task) {
         tx.update(tasks)
@@ -834,17 +861,7 @@ export function deleteScheduleAllocation(allocationId: string): {
       .where(eq(scheduleAllocations.id, allocationId))
       .run();
 
-    const remainingForTask = tx
-      .select({ id: scheduleAllocations.id })
-      .from(scheduleAllocations)
-      .where(eq(scheduleAllocations.taskId, current.taskId))
-      .all();
-    if (remainingForTask.length === 0) {
-      tx.update(tasks)
-        .set({ plannedStartAt: null, updatedAt: nowIso() })
-        .where(eq(tasks.id, current.taskId))
-        .run();
-    }
+    syncPlannedStart(tx, current.taskId, nowIso());
 
     appendDomainEventTx(tx, {
       aggregateType: 'schedule_allocation',

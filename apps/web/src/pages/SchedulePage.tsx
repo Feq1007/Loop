@@ -12,7 +12,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, ApiClientError } from '../api/client';
 import { Dialog, SegmentedControl, TimeField } from '../design-system';
 import {
   endOfLocalDay,
@@ -551,7 +551,13 @@ export function SchedulePage() {
         tone: 'ok',
       });
     } catch (cause) {
-      setError(errorMessage(cause));
+      if (cause instanceof ApiClientError && cause.status === 409) {
+        setProposal(null);
+        setError('日历或任务已变化，请重新生成排期草案。');
+        await invalidate();
+      } else {
+        setError(errorMessage(cause));
+      }
     } finally {
       setBusy(null);
     }
