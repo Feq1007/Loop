@@ -16,6 +16,6 @@ REQ-20261221-15 · 已完成 · P0 · 2026-12-21 · 用户评审收口 · flash-
 ## 7 实施记录与验证
 refactor/v3.5-unified
 
-已验证目标关联行动与收集箱闪念分流及北京时间上午九点排期。根目录 npm run verify 全绿（Tests  63 passed，Tests  118 passed，Ran 36 tests）。提交号由 git log -1 --format=%h --grep=REQ-20261221-15 查询。
+已验证目标关联行动与收集箱闪念分流及北京时间上午九点排期。根目录 npm run verify 全绿（Tests  63 passed，Tests  118 passed，Ran 36 tests）。实施提交：53b28c1。
 ## 8 风险与未决
 仅覆盖本切片，浏览器全链路另验。
