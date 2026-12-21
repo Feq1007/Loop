@@ -156,10 +156,76 @@ function extractNewMemoryCandidates(userTexts: string[], existing: ExploreVerify
   return out;
 }
 
+interface ExtractedStep {
+  title: string;
+  desc: string;
+  time: string;
+}
+
+function extractDiscussionPoints(messages: Array<{ role: string; content: string }>): {
+  userPoints: string[];
+  assistantSteps: ExtractedStep[];
+} {
+  const userPoints: string[] = [];
+  const seenPoints = new Set<string>();
+  const addPoint = (raw: string) => {
+    const clean = raw
+      .replace(/https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/gi, '')
+      .replace(/^\s*(?:\d+[.、)）]|[-*•])\s*/, '')
+      .trim();
+    if (clean.length < 4 || clean.length > 100) return;
+    if (/^(嗯|好|可以|行|是的|继续|再聊聊|帮我|谢谢)$/.test(clean)) return;
+    const key = clean.toLowerCase();
+    if (seenPoints.has(key)) return;
+    seenPoints.add(key);
+    userPoints.push(clean);
+  };
+
+  for (const m of messages) {
+    if (m.role !== 'user') continue;
+    const lines = m.content.split(/[\n；;。]+/);
+    for (const line of lines) {
+      addPoint(line);
+    }
+  }
+
+  const assistantSteps: ExtractedStep[] = [];
+  const seenSteps = new Set<string>();
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i];
+    if (m.role !== 'assistant') continue;
+    // 提取 Markdown 表格中的步骤行（如 | t1 | 步骤描述 | 30min |）
+    for (const line of m.content.split('\n')) {
+      const tableMatch = /^\|\s*(?:t?\d+|P\d+|阶段\d+)\s*\|\s*([^|]{4,80})\s*\|\s*([^|]{1,24})\s*\|/i.exec(line.trim());
+      if (tableMatch) {
+        const rawTitle = tableMatch[1].replace(/\*\*/g, '').trim();
+        const rawTime = tableMatch[2].replace(/\*\*/g, '').trim();
+        const key = rawTitle.toLowerCase();
+        if (rawTitle && !seenSteps.has(key)) {
+          seenSteps.add(key);
+          assistantSteps.push({
+            title: rawTitle.slice(0, 48),
+            desc: rawTitle.length > 48 ? rawTitle : '依据对话中讨论的具体步骤执行并确认',
+            time: rawTime || '待估时',
+          });
+        }
+      }
+    }
+    if (assistantSteps.length >= 2) break;
+  }
+
+  return {
+    userPoints: userPoints.slice(0, 12),
+    assistantSteps: assistantSteps.reverse().slice(0, 8),
+  };
+}
+
 function buildOptionsFromContext(input: {
   topicTitle: string;
   scope: string;
   keywords: string[];
+  userPoints: string[];
+  assistantSteps: ExtractedStep[];
   constraintsCount: number;
   sourcesCount: number;
   memoriesCount: number;
@@ -169,17 +235,17 @@ function buildOptionsFromContext(input: {
   instruction?: string;
 }): ExploreOption[] {
   const subject = input.topicTitle.slice(0, 28) || '当前课题';
-  const kwHint = input.keywords.length > 0 ? input.keywords.slice(0, 3).join('、') : '核心需求';
+  const kwHint = input.keywords.length > 0 ? input.keywords.slice(0, 3).join('、') : subject;
   const evidencesBase = [
     {
       hue: 'var(--c-explore)',
       meta: input.sourcesCount > 0 ? `来自 ${input.sourcesCount} 项解析资料` : '来自对话诉求',
-      title: input.sourcesCount > 0 ? `已提取关键词：${kwHint}` : `聚焦核心目标：${subject}`,
+      title: input.sourcesCount > 0 ? `已提取关键词：${kwHint}` : `提炼自 ${Math.max(1, input.userPoints.length)} 条对话要点`,
     },
     {
       hue: 'var(--c-plan)',
       meta: input.constraintsCount > 0 ? `命中 ${input.constraintsCount} 条约束` : '默认轻量约束',
-      title: input.constraintsCount > 0 ? '方案已纳入当前确认的约束条件' : '优先保持可扩展与可验证',
+      title: input.constraintsCount > 0 ? '方案已纳入当前确认的约束条件' : '支持随时增删与重排任务步骤',
     },
     {
       hue: 'var(--c-memory)',
@@ -188,38 +254,71 @@ function buildOptionsFromContext(input: {
     },
   ];
 
+  // 从对话提取动态任务源（优先使用对话中已对齐的步骤，其次使用用户关键诉求）
+  const dynamicSeedSteps: ExtractedStep[] =
+    input.assistantSteps.length >= 2
+      ? input.assistantSteps
+      : input.userPoints.map((pt, idx) => ({
+          title: pt.slice(0, 34),
+          desc: `围绕「${pt}」完成设计、执行或核验`,
+          time: idx === 0 ? '第 1–2 天' : '按需推进',
+        }));
+
   if (input.mode === 'iterate') {
     const nextIdx = input.existingOptions.length;
     const key = String.fromCharCode(65 + Math.min(nextIdx, 25));
     const reqText = (input.instruction || '融合最优方案并压缩交付周期').trim();
-    const isCompress = /压缩|缩短|快|周|天|精简|mvp/i.test(reqText);
+    const isCompress = /压缩|缩短|快|周|天|精简|mvp|砍/i.test(reqText);
+    const isExpand = /详细|完整|拆细|细化|增加|扩展|全部/i.test(reqText);
     const isMerge = /融合|合并|结合|a\s*\+\s*b|折中/i.test(reqText);
     const optTitle = isCompress
-      ? `${subject} · 极速精简迭代版`
-      : isMerge
-        ? `${subject} · 融合均衡方案`
-        : `${subject} · 定制迭代方案`;
+      ? `${subject} · 精简加速版`
+      : isExpand
+        ? `${subject} · 细化扩展版`
+        : isMerge
+          ? `${subject} · 融合均衡版`
+          : `${subject} · 定制迭代版`;
+
+    let iterSteps: ExtractedStep[];
+    if (isCompress) {
+      const top = dynamicSeedSteps.slice(0, 2);
+      iterSteps = top.length > 0
+        ? top
+        : [{ title: `完成「${reqText.slice(0, 20)}」核心链路`, desc: `聚焦最关键产出`, time: '1–2 天' }];
+      if (iterSteps.length < 2) {
+        iterSteps.push({ title: '快速实测验收', desc: '对照核心诉求验证可用并收尾', time: '收尾日' });
+      }
+    } else if (isExpand && dynamicSeedSteps.length >= 2) {
+      iterSteps = [
+        ...dynamicSeedSteps.slice(0, 5),
+        { title: `落实补充要求：${reqText.slice(0, 24)}`, desc: reqText, time: '机动阶段' },
+        { title: '全链路验收与经验沉淀', desc: '核验每项交付物并归档复盘结论', time: '收尾阶段' },
+      ];
+    } else {
+      const base = dynamicSeedSteps.slice(0, 3);
+      iterSteps = [
+        ...base,
+        { title: `调整重点：${reqText.slice(0, 26)}`, desc: `按用户最新指令定制调整：${reqText}`, time: '重点阶段' },
+      ];
+    }
+
     const newOpt: ExploreOption = {
       key,
       tag: '对话实时生成',
       title: optTitle,
-      weeks: isCompress ? 1 : 2,
-      desc: `基于指令「${reqText.slice(0, 60)}」动态调整：保留核心价值路径，砍掉低优先级装饰，加快首次验收。`,
-      effort: isCompress ? 28 : 42,
-      ux: isMerge ? 84 : 76,
+      weeks: isCompress ? 1 : isExpand ? 3 : 2,
+      desc: `依据指令「${reqText.slice(0, 60)}」动态生成（共 ${iterSteps.length} 项可调步骤）。`,
+      effort: isCompress ? 28 : isExpand ? 66 : 44,
+      ux: isMerge ? 86 : isExpand ? 90 : 76,
       risk: isCompress ? 26 : 22,
       note: '',
-      steps: [
-        { title: '收敛最小可行范围', desc: `围绕「${kwHint}」锁定本轮必须交付的 1 个核心结果`, time: '第 1–2 天' },
-        { title: '实现主链路并验证', desc: `按「${reqText.slice(0, 40)}」完成关键能力搭建与自测`, time: '第 3–5 天' },
-        { title: '实测验收与复盘', desc: '对照验收标准检查结果并沉淀下一步迭代清单', time: '收尾日' },
-      ],
+      steps: iterSteps,
       risks: [
         {
           level: 'mid',
           label: '范围',
-          title: '精简后可能延后次要能力',
-          desc: '将非阻断需求放入 v2 迭代清单，确保主干先闭环。',
+          title: '可根据实测反馈继续增删步骤',
+          desc: '进入方案详情后支持随时添加、删除、重排或修改每个步骤的验收标准。',
           accepted: false,
         },
       ],
@@ -229,28 +328,70 @@ function buildOptionsFromContext(input: {
   }
 
   const pinBonus = Math.min(8, input.pinnedCount * 2);
+
+  // 方案 A：极简核心路径（动态取前 2 项最关键步骤；无足够素材时 2 步）
+  const mvpSteps: ExtractedStep[] =
+    dynamicSeedSteps.length >= 2
+      ? dynamicSeedSteps.slice(0, 2)
+      : [
+          {
+            title: `锁定「${subject}」最小目标`,
+            desc: `围绕 ${input.scope || kwHint} 明确本轮必须交付的核心结果`,
+            time: '第 1 天',
+          },
+          {
+            title: `跑通「${kwHint}」核心验证`,
+            desc: '做出可查看/可使用的最小版本并实测反馈',
+            time: '第 2–3 天',
+          },
+        ];
+
+  // 方案 B：均衡闭环（动态覆盖 3–5 项对话要点 + 验收）
+  const balancedBase =
+    dynamicSeedSteps.length >= 3
+      ? dynamicSeedSteps.slice(0, 4)
+      : [
+          { title: `梳理「${subject}」关键信息与约束`, desc: `汇总 ${kwHint}、已知资料与红线要求`, time: '第 1 天' },
+          ...dynamicSeedSteps.slice(0, 2),
+          { title: '核心能力联调与实测', desc: `完成主链路实现并对照诉求核验`, time: '第 3–6 天' },
+        ];
+  const balancedSteps: ExtractedStep[] = [
+    ...balancedBase,
+    { title: '验收核对与档案沉淀', desc: '对照最终意图逐项验收，保留路径线索与文档记录', time: '收尾阶段' },
+  ];
+
+  // 方案 C：完整体系化（动态覆盖最多 5–6 项，并补充规范/自动化/复盘）
+  const fullCore =
+    dynamicSeedSteps.length >= 3
+      ? dynamicSeedSteps.slice(0, 5)
+      : [
+          { title: '摸底现状与复用资产', desc: `盘点已有资料、路径线索与「${kwHint}」边界`, time: '第 1 周' },
+          ...dynamicSeedSteps,
+          { title: '制定统一规范与模板', desc: '保证后续新增同类内容按统一格式沉淀', time: '第 2 周' },
+        ];
+  const fullSteps: ExtractedStep[] = [
+    ...fullCore,
+    { title: '补充自动化工作流与长期复用', desc: '结合已有工具与实践沉淀 SOP、验证用例与复盘机制', time: '后期演进' },
+  ];
+
   return [
     {
       key: 'A',
       tag: '轻量快速',
       title: `${subject} · 快速验证版（MVP）`,
       weeks: 1,
-      desc: `用最小成本围绕「${kwHint}」跑通一条端到端可验证闭环，先拿真实反馈再决定投入。`,
+      desc: `聚焦对话中最核心的 ${mvpSteps.length} 个动作，用最小成本先跑通「${kwHint}」闭环。`,
       effort: 26,
       ux: Math.min(96, 68 + pinBonus),
       risk: 20,
       note: '',
-      steps: [
-        { title: '锁定核心验证假设', desc: `明确 ${input.scope || subject} 最关键的 1 个成败指标`, time: '第 1 天' },
-        { title: '搭建最小可用链路', desc: `基于 ${kwHint} 完成可演示/可运行的最小版本`, time: '第 2–4 天' },
-        { title: '实测并决定是否扩建', desc: '收集真实使用反馈，整理下一步优化或归档决策', time: '第 5 天' },
-      ],
+      steps: mvpSteps,
       risks: [
         {
           level: 'low',
           label: '扩展',
-          title: '覆盖面有限，后续可能需补齐边界',
-          desc: '适合快速验证方向；确定值得投入后再升级为标准版。',
+          title: '覆盖面精简，后续可能需补充进阶步骤',
+          desc: '适合快速验证方向；确定值得投入后可随时在步骤里继续追加。',
           accepted: false,
         },
       ],
@@ -261,22 +402,18 @@ function buildOptionsFromContext(input: {
       tag: '推荐均衡',
       title: `${subject} · 标准闭环方案`,
       weeks: 2,
-      desc: `兼顾完整性与投入产出：完整落地「${kwHint}」，配套清晰验收标准与可复用资料归档。`,
+      desc: `依据当前对话要点动态拆出 ${balancedSteps.length} 项步骤，兼顾交付完整度与投入产出。`,
       effort: 50,
       ux: Math.min(98, 86 + pinBonus),
       risk: 28,
       note: '',
-      steps: [
-        { title: '对齐需求与验收标准', desc: `梳理资料摘要与约束，明确「${kwHint}」的范围边界`, time: '第 1–2 天' },
-        { title: '完成核心实现与联调', desc: '分模块推进主流程，确保关键场景全部可用', time: '第 3–7 天' },
-        { title: '验收测试与文档沉淀', desc: '执行端到端验收，将资料与经验归入目标档案', time: '第 8–10 天' },
-      ],
+      steps: balancedSteps,
       risks: [
         {
           level: 'mid',
           label: '周期',
-          title: '需要持续投入 1–2 周专注时间',
-          desc: '可通过时间安排拆分 2 小时深度块，降低中断成本。',
+          title: '需要按个人可支配时间持续推进',
+          desc: '可在个人中心配置工作日/周末可支配时段，交给排期优化器合理落盘。',
           accepted: false,
         },
       ],
@@ -287,22 +424,18 @@ function buildOptionsFromContext(input: {
       tag: '深度稳健',
       title: `${subject} · 完整体系化方案`,
       weeks: 4,
-      desc: `从长期维护与扩展视角设计完整架构，覆盖「${kwHint}」的自动化测试、复用模板与后续演进。`,
+      desc: `涵盖 ${fullSteps.length} 个递进步骤，从核心交付延伸到统一规范与长期自动化复用。`,
       effort: 78,
       ux: Math.min(99, 92 + pinBonus),
       risk: 44,
       note: '',
-      steps: [
-        { title: '架构设计与风险评审', desc: '定义清晰边界、接口契约与长期扩展点', time: '第 1 周' },
-        { title: '分阶段实现核心能力', desc: '按垂直切片推进并配套自动化验证用例', time: '第 2–3 周' },
-        { title: '压测验收与知识固化', desc: '完成全链路验收并沉淀 SOP / Skill / 复盘记录', time: '第 4 周' },
-      ],
+      steps: fullSteps,
       risks: [
         {
           level: 'high',
           label: '投入',
-          title: '前期投入大，若方向调整沉没成本较高',
-          desc: '建议在第一周设立里程碑评审闸门，及时校正方向。',
+          title: '步骤较多，建议先删减非核心项再立项',
+          desc: '点击方案即可自由删除不需要的步骤，或在第一阶段设立评审闸门。',
           accepted: false,
         },
       ],
@@ -531,10 +664,13 @@ export function synthesizeExploreWorkspace(
   if (input.mode === 'options' || input.mode === 'all' || input.mode === 'iterate') {
     const activeConstraints = nextIntent.constraints.filter((c) => c.status !== 'rejected').length;
     const activeMemories = nextIntent.memories.filter((m) => m.status !== 'rejected').length;
+    const extracted = extractDiscussionPoints(detail.messages);
     nextOptions = buildOptionsFromContext({
       topicTitle: cleanTopic,
       scope: nextIntent.scope,
       keywords,
+      userPoints: extracted.userPoints,
+      assistantSteps: extracted.assistantSteps,
       constraintsCount: activeConstraints,
       sourcesCount: completedJobs.length,
       memoriesCount: activeMemories,

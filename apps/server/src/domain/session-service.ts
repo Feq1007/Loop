@@ -589,8 +589,26 @@ export function getSessionSpaceInfo(sessionId: string) {
   if (!session) throw new Error(`SESSION_NOT_FOUND: ${sessionId}`);
   const rel = getSessionSpaceRel(sessionId);
   const abs = getSessionSpaceAbs(sessionId);
-  const files = walkFiles(abs).slice(0, 200).map((f) => toVaultRel(f));
-  return { sessionId, sessionSpacePath: rel, exists: fs.existsSync(abs), files };
+  const seen = new Set<string>();
+  const merged: string[] = [];
+  const pushFiles = (dir: string) => {
+    for (const file of walkFiles(dir)) {
+      const normalized = toVaultRel(file);
+      if (!normalized || seen.has(normalized)) continue;
+      if (/\/(?:node_modules|\.git)\//i.test(`/${normalized}`)) continue;
+      seen.add(normalized);
+      merged.push(normalized);
+      if (merged.length >= 200) return;
+    }
+  };
+  pushFiles(abs);
+  if (session.taskId && merged.length < 200) {
+    const task = db.select().from(tasks).where(eq(tasks.id, session.taskId)).get();
+    if (task?.vaultPath) {
+      pushFiles(resolveVaultRel(task.vaultPath));
+    }
+  }
+  return { sessionId, sessionSpacePath: rel, exists: fs.existsSync(abs) || merged.length > 0, files: merged };
 }
 
 export function readSessionSpaceFile(sessionId: string, relPath: string): {
@@ -1264,7 +1282,13 @@ export async function handleUserChatTurn(input: {
   );
 
   if (escalate) {
-    const chosenAgentId = input.agentId || 'general_executor_agent';
+    const isExploreProfile =
+      !detail.session.agentProfile ||
+      detail.session.agentProfile === 'explore' ||
+      detail.session.agentProfile === 'idea' ||
+      detail.session.agentProfile === 'idea_mentor_agent';
+    const chosenAgentId =
+      input.agentId || (isExploreProfile ? 'idea_mentor_agent' : 'general_executor_agent');
     const workspace = getSessionWorkspace({
       sessionId: input.sessionId,
       taskId: taskId || undefined,

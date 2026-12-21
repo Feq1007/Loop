@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   ArrowUpRight,
   Check,
+  ChevronDown,
+  ChevronRight,
   Download,
   FileArchive,
   FileImage,
   FileText,
+  Folder,
+  FolderOpen,
   Link2,
   Pin,
   Plus,
@@ -21,7 +27,7 @@ import type {
   ExploreWorkspaceState,
 } from '@workplatform/shared';
 import { api } from '../api/client';
-import { Dialog, SegmentedControl, SelectMenu, TimeField } from '../design-system';
+import { Dialog, MarkdownView, SegmentedControl, SelectMenu, TimeField } from '../design-system';
 import { errorMessage, formatDateTime } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
 
@@ -395,6 +401,102 @@ function VerifyListSection({
           </button>
         </form>
       ) : null}
+    </div>
+  );
+}
+
+function WorkspaceFolderBrowser({
+  materials,
+  onPreviewMaterial,
+}: {
+  materials: UnifiedMaterialItem[];
+  onPreviewMaterial: (item: UnifiedMaterialItem) => void;
+}) {
+  const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
+  const grouped = useMemo(() => {
+    const map = new Map<string, UnifiedMaterialItem[]>();
+    for (const item of materials) {
+      const loc = item.resultDocumentPath || item.vaultPath;
+      if (!loc) continue;
+      const parts = loc.replace(/\\/g, '/').split('/').filter(Boolean);
+      let folder = '根目录';
+      if (parts.includes('notes')) folder = 'notes';
+      else if (parts.includes('attachments')) folder = 'attachments';
+      else if (parts.includes('parse')) folder = 'parse';
+      else if (parts.length > 1) folder = parts[parts.length - 2];
+      const list = map.get(folder) ?? [];
+      list.push(item);
+      map.set(folder, list);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [materials]);
+
+  if (grouped.length === 0) return null;
+
+  return (
+    <div className="cv-section explore-folder-box">
+      <div className="intent-verify-head">
+        <h4>
+          资料文件夹浏览 <span>{grouped.reduce((sum, [, items]) => sum + items.length, 0)}</span>
+        </h4>
+      </div>
+      <div className="explore-folder-tree">
+        {grouped.map(([folder, items]) => {
+          const isCollapsed = Boolean(collapsedFolders[folder]);
+          return (
+            <div key={folder} className="explore-folder-group">
+              <button
+                type="button"
+                className="explore-folder-hd"
+                onClick={() =>
+                  setCollapsedFolders((prev) => ({ ...prev, [folder]: !prev[folder] }))
+                }
+              >
+                {isCollapsed ? (
+                  <ChevronRight size={13} aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={13} aria-hidden="true" />
+                )}
+                {isCollapsed ? (
+                  <Folder size={13} aria-hidden="true" />
+                ) : (
+                  <FolderOpen size={13} aria-hidden="true" />
+                )}
+                <b>{folder}/</b>
+                <small>{items.length}</small>
+              </button>
+              {!isCollapsed ? (
+                <ul className="explore-folder-files">
+                  {items.map((item) => {
+                    const targetPath = item.resultDocumentPath || item.vaultPath || '';
+                    const fileName = targetPath.split('/').pop() || item.title;
+                    return (
+                      <li key={`tree-${item.id}`}>
+                        <button
+                          type="button"
+                          className="explore-folder-file"
+                          title={targetPath}
+                          onClick={() => onPreviewMaterial(item)}
+                        >
+                          {item.kind === 'image' ? (
+                            <FileImage size={12} aria-hidden="true" />
+                          ) : item.kind === 'archive' ? (
+                            <FileArchive size={12} aria-hidden="true" />
+                          ) : (
+                            <FileText size={12} aria-hidden="true" />
+                          )}
+                          <span>{fileName}</span>
+                          <small>预览</small>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -818,6 +920,11 @@ export function CanvasIntentPanel({
           </div>
         )}
       </div>
+
+      <WorkspaceFolderBrowser
+        materials={materials}
+        onPreviewMaterial={onPreviewMaterial}
+      />
     </div>
   );
 }
@@ -974,7 +1081,7 @@ export function CanvasOptionsPanel({
                 </dl>
                 <div className="opt-foot">
                   <small>
-                    {option.steps.length} 个阶段 · 编辑并转为目标 →
+                    {option.steps.length} 项步骤 · 点击调整并转为目标 →
                   </small>
                   <b className="opt-score">{score.toFixed(1)}</b>
                 </div>
@@ -1138,11 +1245,17 @@ export function MaterialPreviewDialog({
           ) : null}
           <div className="sp-summary">{item.summary}</div>
           {loading ? (
-            <p className="intent-empty">正在读取解析文档…</p>
+            <p className="intent-empty">正在读取文件内容…</p>
           ) : loadError ? (
             <p className="explore-error">{loadError}</p>
           ) : textContent ? (
-            <pre className="sp-code">{textContent.slice(0, 12000)}</pre>
+            /\.md$/i.test(item.resultDocumentPath || item.vaultPath || '') ? (
+              <div className="explore-md-preview">
+                <MarkdownView content={textContent.slice(0, 20000)} compact />
+              </div>
+            ) : (
+              <pre className="sp-code">{textContent.slice(0, 12000)}</pre>
+            )
           ) : null}
           {item.vaultPath ? (
             <small className="sp-source-loc">位置：{item.vaultPath}</small>
@@ -1377,19 +1490,49 @@ export function OptionDetailDialog({
                           </div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="btn-icon sm"
-                        aria-label="删除步骤"
-                        onClick={() =>
-                          setDraft({
-                            ...draft,
-                            steps: draft.steps.filter((_, i) => i !== idx),
-                          })
-                        }
-                      >
-                        <X size={12} aria-hidden="true" />
-                      </button>
+                      <div className="step-edit-actions">
+                        <button
+                          type="button"
+                          className="btn-icon sm"
+                          aria-label="上移步骤"
+                          disabled={idx === 0}
+                          onClick={() => {
+                            if (idx === 0) return;
+                            const next = [...draft.steps];
+                            [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                            setDraft({ ...draft, steps: next });
+                          }}
+                        >
+                          <ArrowUp size={12} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-icon sm"
+                          aria-label="下移步骤"
+                          disabled={idx === draft.steps.length - 1}
+                          onClick={() => {
+                            if (idx === draft.steps.length - 1) return;
+                            const next = [...draft.steps];
+                            [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                            setDraft({ ...draft, steps: next });
+                          }}
+                        >
+                          <ArrowDown size={12} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-icon sm"
+                          aria-label="删除步骤"
+                          onClick={() =>
+                            setDraft({
+                              ...draft,
+                              steps: draft.steps.filter((_, i) => i !== idx),
+                            })
+                          }
+                        >
+                          <X size={12} aria-hidden="true" />
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ol>
