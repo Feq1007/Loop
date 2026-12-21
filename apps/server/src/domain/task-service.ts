@@ -426,7 +426,7 @@ export function addAcceptanceEvidence(input: {
   summary: string;
   source: 'user' | 'plugin' | 'agent' | 'system';
   idempotencyKey?: string;
-}) {
+}, notify = broadcastSse) {
   const criteriaList = db
     .select()
     .from(acceptanceCriteria)
@@ -473,7 +473,7 @@ export function addAcceptanceEvidence(input: {
     return tx.select().from(acceptanceEvidence).where(eq(acceptanceEvidence.id, evId)).get()!;
   });
 
-  broadcastSse('evidence.added', { taskId: input.taskId, evidence: ev });
+  notify('evidence.added', { taskId: input.taskId, evidence: ev });
   return ev;
 }
 
@@ -484,7 +484,7 @@ export function completeTaskClosure(input: {
   expectedVersion?: number;
   actorType?: 'user' | 'agent' | 'system';
   idempotencyKey?: string;
-}) {
+}, notify = broadcastSse) {
   if (!input.closureSummary || input.closureSummary.trim().length < 2) {
     throw new Error('CLOSURE_REJECTED: closureSummary is required');
   }
@@ -505,10 +505,14 @@ export function completeTaskClosure(input: {
     throw new Error('CLOSURE_REJECTED: at least 1 acceptance criteria is required');
   }
 
+  if (task.deletedAt || task.status === 'done' || task.status === 'canceled') {
+    throw new Error('CLOSURE_REJECTED: task is closed');
+  }
   const ts = nowIso();
   const nextVer = task.version + 1;
 
   const updated = db.transaction((tx) => {
+    let typedProof = !task.closureType || task.closureType === 'check';
     for (const c of criteriaList) {
       if (!c.required) continue;
       const evs = tx
@@ -516,16 +520,21 @@ export function completeTaskClosure(input: {
         .from(acceptanceEvidence)
         .where(eq(acceptanceEvidence.criteriaId, c.id))
         .all();
-      const hasAccepted = evs.some((e) => e.verificationStatus === 'accepted');
+      const accepted = evs.filter(e => e.verificationStatus === 'accepted' && e.criteriaVersion === c.criteriaVersion);
+      if (accepted.some(e => e.evidenceType === task.closureType && e.evidenceRef?.trim())) typedProof = true;
+      const hasAccepted = accepted.length > 0;
       if (!hasAccepted) {
         if (input.autoAcceptPendingCriteria && input.actorType === 'user') {
+          const note = task.closureType === 'note' ? input.closureSummary.trim() : null;
+          if (note) typedProof = true;
           tx.insert(acceptanceEvidence)
             .values({
               id: `evd_${ulid()}`,
               criteriaId: c.id,
               criteriaVersion: c.criteriaVersion,
-              evidenceType: 'manual_confirm',
-              summary: '用户闭环时手动确认通过',
+              evidenceType: note ? 'note' : 'manual_confirm',
+              evidenceRef: note,
+              summary: note ?? '用户闭环时手动确认通过',
               source: 'user',
               verificationStatus: 'accepted',
               verifiedBy: 'user',
@@ -539,7 +548,8 @@ export function completeTaskClosure(input: {
       }
     }
 
-    tx.update(tasks)
+    if (!typedProof) throw new Error('CLOSURE_REJECTED: missing required proof');
+    const changed = tx.update(tasks)
       .set({
         status: 'done',
         closureStatus: 'verified',
@@ -551,6 +561,7 @@ export function completeTaskClosure(input: {
       .where(and(eq(tasks.id, task.id), eq(tasks.version, task.version)))
       .run();
 
+    if (changed.changes !== 1) throw new Error('VERSION_CONFLICT: task changed during closure');
     appendDomainEventTx(tx, {
       aggregateType: 'task',
       aggregateId: task.id,
@@ -570,19 +581,40 @@ export function completeTaskClosure(input: {
     return tx.select().from(tasks).where(eq(tasks.id, task.id)).get()!;
   });
 
-  broadcastSse('task.completed', { task: updated });
+  notify('task.completed', { task: updated });
   return updated;
 }
 
-export function submitTypedTaskClosure(input: {
+type ClosureSubmission = {
   taskId: string;
   closureType: ClosureType;
   proofValue?: string;
   note?: string;
   idempotencyKey?: string;
-}) {
+};
+
+export function submitTypedTaskClosure(input: ClosureSubmission) {
+  // Nested Drizzle transactions use SQLite savepoints. Publish only after the outer commit.
+  const pending: Parameters<typeof broadcastSse>[] = [];
+  const result = db.transaction(() => persistClosure(input, (...event) => {
+    pending.push(event);
+  }), { behavior: 'immediate' });
+  for (const [type, data] of pending) {
+    broadcastSse(type, type === 'task.completed' ? { task: result.task } : data);
+  }
+  return result;
+}
+
+function persistClosure(
+  input: ClosureSubmission,
+  notify: typeof broadcastSse
+) {
   const task = db.select().from(tasks).where(eq(tasks.id, input.taskId)).get();
-  if (!task) throw new Error(`Task not found: ${input.taskId}`);
+  if (!task || task.deletedAt) throw new Error(`Task not found: ${input.taskId}`);
+  if (task.status === 'done' || task.status === 'canceled') throw new Error('CLOSURE_REJECTED: task is closed');
+  if (task.closureType && task.closureType !== 'check' && task.closureType !== input.closureType) {
+    throw new Error('CLOSURE_REJECTED: required proof type is ' + task.closureType);
+  }
 
   const proofValue =
     (input.proofValue || '').trim() ||
@@ -622,13 +654,13 @@ export function submitTypedTaskClosure(input: {
 
   addAcceptanceEvidence({
     taskId: task.id,
-    criteriaId: criteriaList[0].id,
+    criteriaId: (criteriaList.find(c => c.required) ?? criteriaList[0]).id,
     evidenceType: input.closureType,
     evidenceRef: proofValue,
     summary: proofSummary,
     source: 'user',
     idempotencyKey: input.idempotencyKey ? `${input.idempotencyKey}:evidence` : undefined,
-  });
+  }, notify);
 
   completeTaskClosure({
     taskId: task.id,
@@ -636,7 +668,7 @@ export function submitTypedTaskClosure(input: {
     autoAcceptPendingCriteria: true,
     actorType: 'user',
     idempotencyKey: input.idempotencyKey ? `${input.idempotencyKey}:closure` : undefined,
-  });
+  }, notify);
 
   const current = db.select().from(tasks).where(eq(tasks.id, task.id)).get()!;
   const prevMeta =
@@ -669,7 +701,7 @@ export function submitTypedTaskClosure(input: {
     return tx.select().from(tasks).where(eq(tasks.id, task.id)).get()!;
   });
 
-  broadcastSse('task.updated', { task: updated });
+  notify('task.updated', { task: updated });
   return { task: updated, proof };
 }
 

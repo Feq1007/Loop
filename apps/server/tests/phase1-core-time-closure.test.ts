@@ -115,3 +115,15 @@ describe('Phase 1 core time entries and typed closure', () => {
     expect(body.data).toEqual({ deleted: true, taskId: task.id });
   });
 });
+
+it('does not replace a required file with a checkbox', async () => {
+  const created = await app!.inject({ method: 'POST', url: '/api/v1/tasks',
+    payload: { title: '需要文件', categoryDir: '05_开发计划', closureType: 'file' } });
+  const url = '/api/v1/tasks/' + created.json().data.id + '/closure-proof';
+  const bad = await app!.inject({ method: 'POST', url, payload: { closureType: 'check' } });
+  expect(bad.statusCode).toBe(400);
+  expect(bad.json().error).toContain('CLOSURE_REJECTED');
+  const good = await app!.inject({ method: 'POST', url,
+    payload: { closureType: 'file', proofValue: 'vault/output.txt' } });
+  expect(good.statusCode).toBe(200);
+});

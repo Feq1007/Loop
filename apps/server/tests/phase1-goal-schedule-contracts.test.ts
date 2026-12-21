@@ -93,6 +93,29 @@ describe('Phase 1 goal and schedule contracts', () => {
     expect(detail.statusCode).toBe(200);
     const detailBody = GoalDetailResponseSchema.parse(detail.json());
     expect(detailBody.data.tasks.some((row) => row.id === task.id)).toBe(true);
+
+    const progress = async () => GoalListResponseSchema.parse(
+      (await app!.inject({ method: 'GET', url: '/api/v1/goals' })).json()
+    ).data.find(g => g.id === createdBody.goal.id)?.progressPct;
+    const close = () => app!.inject({ method: 'POST', url: '/api/v1/tasks/' + task.id + '/closure-proof',
+      payload: { closureType: 'check' } });
+    const sqlite = dbModule!.sqlite;
+    const evidence = () => sqlite.prepare('SELECT count(*) AS n FROM acceptance_evidence').get();
+    const before = evidence();
+    sqlite.exec("CREATE TEMP TRIGGER fail_proof BEFORE UPDATE OF meta_json ON tasks BEGIN SELECT RAISE(ABORT, 'proof failed'); END");
+    try {
+      expect((await close()).statusCode).toBe(400);
+      expect(evidence()).toEqual(before);
+      expect(await progress()).toBe(0);
+    } finally {
+      sqlite.exec('DROP TRIGGER fail_proof');
+    }
+    expect((await close()).statusCode).toBe(200);
+    expect(await progress()).toBe(100);
+    const accepted = evidence();
+    expect(accepted).not.toEqual(before);
+    expect((await close()).statusCode).toBe(400);
+    expect(evidence()).toEqual(accepted);
   });
 
   it('validates schedule propose/commit/calendar/version responses', async () => {
