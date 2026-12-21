@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import {
+  zonedDateTimeToUtcIso,
   ERROR_CODES,
   ExploreWorkspaceStateSchema,
   WorkPlatformError,
@@ -13,7 +14,8 @@ import {
 } from '@workplatform/shared';
 import { db } from '../db/index.js';
 import { aiMessages, aiSessions, goals } from '../db/schema.js';
-import { nowIso } from '../config.js';
+import { createIdeaTask } from './task-service.js';
+import { config, nowIso } from '../config.js';
 import { broadcastSse } from './events.js';
 import { createGoal, linkTaskToGoal } from './goal-service.js';
 import { confirmMemory, proposeCandidateMemory, searchMemories } from './memory-service.js';
@@ -591,54 +593,83 @@ export function adoptExploreOption(sessionId: string, input: AdoptExploreOptionI
   // Materialize the session first. A busy session must not leave a new goal behind.
   const previousGoal = current.archive?.adoptedKey === option.key ? current.archive.goalId : null;
   const goalId = input.goalId || (input.createGoal ? previousGoal : null) || undefined;
-  const goalDraft = !goalId && input.createGoal ? {
-    title: finalTitle,
-    description: `${current.intent.real || rationale}\n\n采纳方案 ${option.key}：${option.title}`,
-    stages: option.steps.map(step => ({
-      title: step.title,
-      outcome: step.desc || step.title,
-      milestones: [{ title: `${step.title} · 验收` }],
-    })),
-  } : undefined;
+  const newPlan = !goalId && input.createGoal;
+  if (newPlan && (!option.steps.length || option.steps.some(step => !step.title.trim()))) {
+    throw new WorkPlatformError(ERROR_CODES.VALIDATION_ERROR, '请至少填写一个有效的规划步骤', 400);
+  }
+  const actions = option.steps.map(step => {
+    const criterion = step.desc.trim() || current.intent.acceptance.trim() || step.title.trim();
+    return {
+      title: step.title.trim(),
+      goalNote: criterion,
+      customCriteria: [criterion],
+      closureType: step.closureType ?? 'check',
+      dueAt: step.targetDate ? zonedDateTimeToUtcIso(step.targetDate, 23, 59, config.appTimezone) : undefined,
+    };
+  });
+  // The first action owns the session materials. Do not count a second umbrella task.
+  const first = newPlan ? actions[0] : undefined;
   const confirmed = confirmIdeaFromSession({
     sessionId,
-    title: finalTitle,
-    goalNote: rationale,
+    title: first?.title ?? finalTitle,
+    goalNote: first?.goalNote ?? rationale,
+    firstAction: first,
     categoryDir: input.categoryDir,
     goalId,
-    createGoal: Boolean(goalDraft),
-    goalDraft,
   });
-  let targetGoalId = goalId || confirmed.goalId;
-  if (confirmed.alreadyMaterialized) {
-    if (goalDraft) targetGoalId = createGoal(goalDraft).goal.id;
-    if (targetGoalId && targetGoalId !== previousGoal) {
-      linkTaskToGoal({ goalId: targetGoalId, taskId: confirmed.task.id, isPrimary: true });
+
+  return db.transaction(() => {
+    let targetGoalId = goalId || confirmed.goalId;
+    if (newPlan) {
+      const goal = createGoal({
+        title: finalTitle,
+        description: [current.intent.real, current.intent.scope, current.intent.acceptance,
+          ...current.intent.constraints.filter(c => c.status === 'confirmed').map(c => c.text),
+          rationale].filter(Boolean).join('\n'),
+        targetDate: option.steps.map(s => s.targetDate).filter((d): d is string => !!d).sort().at(-1),
+        stages: option.steps.map((step, index) => ({
+          title: step.title.trim(),
+          outcome: [step.time, actions[index].goalNote].filter(Boolean).join(' · '),
+          targetDate: step.targetDate,
+          milestones: [{ title: step.title.trim() + ' · 验收', targetDate: step.targetDate }],
+        })),
+      });
+      targetGoalId = goal.goal.id;
+      for (const [index, stage] of goal.stages.entries()) {
+        // A prior confirmation may refer to an already promoted or completed Idea.
+        // Keep it as the source of materials, never as completed work in the new plan.
+        const task = index === 0 && !confirmed.alreadyMaterialized
+          ? confirmed.task
+          : createIdeaTask({ ...actions[index], sourceTaskId: confirmed.task.id });
+        linkTaskToGoal({ goalId: goal.goal.id, taskId: task.id, stageId: stage.id });
+      }
+    } else if (confirmed.alreadyMaterialized && targetGoalId && targetGoalId !== previousGoal) {
+      linkTaskToGoal({ goalId: targetGoalId, taskId: confirmed.task.id });
     }
-  }
 
-  const ts = nowIso();
-  const nextState: ExploreWorkspaceState = {
-    ...current,
-    clarity: 100,
-    planStale: false,
-    archive: {
-      adoptedKey: option.key,
-      adoptedTitle: option.title,
-      adoptedAt: ts,
-      rationale,
-      taskId: confirmed.task.id,
-      goalId: targetGoalId || confirmed.goalId || null,
-      studioId: input.studioId ?? null,
-    },
-  };
-  saveExploreState(sessionId, nextState);
+    const ts = nowIso();
+    const nextState: ExploreWorkspaceState = {
+      ...current,
+      clarity: 100,
+      planStale: false,
+      archive: {
+        adoptedKey: option.key,
+        adoptedTitle: option.title,
+        adoptedAt: ts,
+        rationale,
+        taskId: confirmed.task.id,
+        goalId: targetGoalId || confirmed.goalId || null,
+        studioId: input.studioId ?? null,
+      },
+    };
+    saveExploreState(sessionId, nextState);
 
-  return {
-    exploreState: nextState,
-    task: confirmed.task,
-    goalId: nextState.archive?.goalId ?? null,
-    movedFiles: confirmed.movedFiles,
-    warnings: confirmed.warnings,
-  };
+    return {
+      exploreState: nextState,
+      task: confirmed.task,
+      goalId: nextState.archive?.goalId ?? null,
+      movedFiles: confirmed.movedFiles,
+      warnings: confirmed.warnings,
+    };
+  });
 }

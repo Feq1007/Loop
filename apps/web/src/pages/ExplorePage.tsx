@@ -1241,17 +1241,26 @@ export function ExplorePage() {
     patch: Parameters<typeof api.patchExploreState>[1],
     toastTitle?: string
   ) => {
-    if (!sessionId || exploreBusy) return;
+    if (!sessionId || exploreBusy) return false;
     setExploreBusy(true);
     setActionError(null);
     try {
-      await api.patchExploreState(sessionId, patch);
+      const saved = await api.patchExploreState(sessionId, patch);
+      if (patch.intent?.status === 'confirmed' && !saved.archive?.goalId) {
+        setCanvasCollapsed(false);
+        setCanvasTab(1);
+        if (saved.planStale || !saved.options.length) {
+          await api.synthesizeExplore(sessionId, { mode: 'options' });
+        }
+      }
       await refreshSession();
       if (toastTitle) pushToast({ title: toastTitle, body: '', tone: 'ok' });
+      return true;
     } catch (error) {
       const msg = errorMessage(error);
       setActionError(`更新探索状态失败：${msg}`);
       pushToast({ title: '更新失败', body: msg, tone: 'err' });
+      return false;
     } finally {
       setExploreBusy(false);
     }
@@ -1291,8 +1300,7 @@ export function ExplorePage() {
     const nextOptions = exploreState.options.map((opt) =>
       opt.key === next.key ? next : opt
     );
-    await handlePatchExploreState({ options: nextOptions }, '已保存方案修改');
-    setActiveOption(next);
+    return handlePatchExploreState({ options: nextOptions }, '已保存方案修改');
   };
 
   const handleAdoptOption = async (payload: {
@@ -1311,6 +1319,10 @@ export function ExplorePage() {
       await refreshSession();
       setActiveOption(null);
       setCanvasTab(2);
+      if (res.goalId) {
+        setActiveGoalId(res.goalId);
+        navigateHub('goals');
+      }
       pushToast({
         title: '已采纳方案并完成立项',
         body: res.goalId ? '已同步创建/关联目标并迁移全部资料。' : '已生成 Idea 任务并迁移资料。',
@@ -1329,6 +1341,14 @@ export function ExplorePage() {
       pushToast({ title: '立项失败', body: msg, tone: 'err' });
     } finally {
       setExploreBusy(false);
+    }
+  };
+
+  const openPlanning = () => {
+    setCanvasCollapsed(false);
+    setCanvasTab(1);
+    if (!exploreState.options.length || exploreState.planStale) {
+      void handleSynthesizeExplore('options');
     }
   };
 
@@ -1368,6 +1388,7 @@ export function ExplorePage() {
         materials={unifiedMaterials}
         filesPending={spaceQuery.isPending && spaceQuery.fetchStatus !== 'idle'}
         busy={exploreBusy}
+        onPlan={openPlanning}
         onSynthesizeIntent={() => void handleSynthesizeExplore('intent')}
         onPatchState={(patch) => void handlePatchExploreState(patch)}
         onDiscussIntent={handleDiscussIntent}
@@ -1391,7 +1412,7 @@ export function ExplorePage() {
         }
         onPatchWeights={(weights) => void handlePatchExploreState({ weights })}
         onJumpIntent={() => setCanvasTab(0)}
-        onOpenOption={(option) => setActiveOption(option)}
+        onOpenOption={(option) => { setActionError(null); setActiveOption(option); }}
       />
     );
   } else {
@@ -1409,7 +1430,11 @@ export function ExplorePage() {
             onPreviewMaterial={(item) => setPreviewMaterial(item)}
           />
         ) : null}
-        <CanvasArchive
+        {exploreState.intent.status === 'confirmed' && !exploreState.archive?.goalId ? (
+          <button className="btn btn-primary sm" disabled={exploreBusy} onClick={openPlanning}>
+            选择规划并转为目标
+          </button>
+        ) : <CanvasArchive
           detail={detail}
           sessionId={sessionId}
           firstUserMessage={firstUserMessage}
@@ -1418,7 +1443,7 @@ export function ExplorePage() {
           categories={categories}
           goals={goalsQuery.data ?? []}
           onDone={refreshSession}
-        />
+        />}
       </>
     );
   }
@@ -1594,7 +1619,11 @@ export function ExplorePage() {
               </div>
             </div>
             <div className="chat-head-actions">
-              <span className={`pill ${currentPillClass}`}>{currentPillLabel}</span>
+              {exploreState.intent.status === 'confirmed' && !exploreState.archive?.goalId ? (
+                <button type="button" className="btn btn-primary sm" disabled={exploreBusy} onClick={openPlanning}>
+                  转为目标
+                </button>
+              ) : <span className={`pill ${currentPillClass}`}>{currentPillLabel}</span>}
               {sessionId ? (
                 <DropdownMenu
                   align="end"
@@ -1703,6 +1732,7 @@ export function ExplorePage() {
                         <IntentProposalChatCard
                           exploreState={exploreState}
                           busy={exploreBusy}
+                          onPlan={openPlanning}
                           onConfirm={() =>
                             void handlePatchExploreState(
                               { intent: { status: 'confirmed' } },
@@ -2182,7 +2212,8 @@ export function ExplorePage() {
         goals={goalsQuery.data ?? []}
         busy={exploreBusy}
         onClose={() => setActiveOption(null)}
-        onSaveOption={(next) => void handleSaveOption(next)}
+        onSaveOption={handleSaveOption}
+        error={actionError}
         onAdopt={(payload) => void handleAdoptOption(payload)}
       />
     </section>

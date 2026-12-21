@@ -653,3 +653,18 @@
 .explore .explore-spacer {
   flex: 1;
 }
+
+.plan-step-fields, .plan-step-fields label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+.plan-step-fields { gap: 12px; }
+.plan-step-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+.plan-step-fields .loop-textarea { min-height: 64px; resize: vertical; }

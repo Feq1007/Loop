@@ -663,7 +663,7 @@ export function confirmIdeaFromSession(input: {
   categoryDir?: string;
   goalId?: string;
   createGoal?: boolean;
-  goalDraft?: Parameters<typeof createGoal>[0];
+  firstAction?: Pick<Parameters<typeof createIdeaTask>[0], 'closureType' | 'customCriteria' | 'dueAt'>;
   idempotencyKey?: string;
 }) {
   const detail = getSessionDetail(input.sessionId);
@@ -715,6 +715,7 @@ export function confirmIdeaFromSession(input: {
 
   try {
     task = createIdeaTask({
+      ...input.firstAction,
       title,
       goalNote,
       tags: allParseJobs.length > 0 ? ['会话采集'] : [],
@@ -808,7 +809,7 @@ export function confirmIdeaFromSession(input: {
     linkTaskToGoal({ goalId: input.goalId, taskId: task.id, isPrimary: true });
     linkedGoalId = input.goalId;
   } else if (input.createGoal) {
-    const createdGoal = createGoal(input.goalDraft ?? { title: task.title, description: goalNote });
+    const createdGoal = createGoal({ title: task.title, description: goalNote });
     linkTaskToGoal({ goalId: createdGoal.goal.id, taskId: task.id, isPrimary: true });
     linkedGoalId = createdGoal.goal.id;
   }

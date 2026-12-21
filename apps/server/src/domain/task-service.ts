@@ -70,6 +70,7 @@ export function getTaskDetail(taskId: string) {
 }
 
 export function createIdeaTask(input: {
+  sourceTaskId?: string;
   title: string;
   goalNote?: string;
   tags?: string[];
@@ -77,6 +78,7 @@ export function createIdeaTask(input: {
   taskType?: 'one_off' | 'recurring';
   recurrenceRule?: string;
   plannedStartAt?: string;
+  dueAt?: string;
   recommendedCategoryDir?: string;
   priority?: number;
   energyCost?: number;
@@ -109,6 +111,7 @@ export function createIdeaTask(input: {
       .values({
         id: taskId,
         displayCode,
+        sourceTaskId: input.sourceTaskId,
         categoryDir,
         vaultPath,
         title: input.title,
@@ -118,6 +121,7 @@ export function createIdeaTask(input: {
         taskType: input.taskType || 'one_off',
         recurrenceRule: input.recurrenceRule?.trim() || null,
         plannedStartAt: input.plannedStartAt?.trim() || null,
+        dueAt: input.dueAt ?? null,
         recommendedCategoryDir: input.recommendedCategoryDir?.trim() || null,
         priority: input.priority ?? 2,
         energyCost: input.energyCost ?? 2,

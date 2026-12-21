@@ -99,9 +99,19 @@ try {
     return !['queued', 'running'].includes(run.status);
   }, 'runtime completion');
   await until(async () => (await api(root)).messages.some(m => m.role === 'assistant' && m.content), 'worker response');
-  await api(root + '/explore/synthesize', { mode: 'all' });
-  await api(root + '/explore-state', { intent: { status: 'confirmed' } }, 'PATCH');
-  await api(root + '/explore/synthesize', { mode: 'options' });
+  await api(root + '/explore/synthesize', { mode: 'intent' });
+  await visit('explore');
+  const button = name => page.getByRole('button', { name, exact: true });
+  await button('确认最终意图').first().click();
+  await page.locator('article.option').first().click();
+  const editor = page.getByRole('dialog');
+  await editor.getByLabel('目标名称').fill('工作台验证计划');
+  await editor.getByLabel('阶段与行动').first().fill('核对工作台交付范围');
+  await editor.getByLabel('交付与验收标准').first().fill('列出验证范围并提交记录');
+  await button('步骤 1 证明方式').click();
+  await page.getByRole('option', { name: '文字说明' }).click();
+  await button('预览并转为目标').click();
+  await button('确认创建目标及规划').waitFor();
   // Parsing may enqueue another run immediately after the first response.
   let idleSince = Date.now();
   await until(async () => {
@@ -109,17 +119,35 @@ try {
     if (runs.some(run => ['queued', 'running'].includes(run.status))) idleSince = Date.now();
     return Date.now() - idleSince >= 1200;
   }, 'session idle');
-  const { goalId, task } = await api(root + '/explore/adopt', { optionKey: 'A', createGoal: true });
+  const [adoption] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/explore/adopt')),
+    button('确认创建目标及规划').click(),
+  ]);
+  assert.equal(adoption.status(), 200);
+  const { goalId, task } = (await adoption.json()).data;
+  await page.waitForURL('**/#/hub/goals');
+  await page.getByText('工作台验证计划', { exact: true }).first().waitFor();
   assert.equal((await api('/goals')).length, 1);
   assert.ok(goalId);
   await visit('goals');
   const goal = await api('/goals/' + goalId);
   await page.getByText(goal.goal.title, { exact: true }).first().waitFor();
-  assert.ok(goal.tasks.some(t => t.id === task.id));
+  assert.equal(task.title, '核对工作台交付范围');
+  assert.equal(task.closureType, 'note');
+  assert.ok(goal.stages.length > 1);
+  assert.equal(goal.tasks.length, goal.stages.length);
+  for (const stage of goal.stages) {
+    const action = goal.tasks.find(t => t.stageId === stage.id);
+    assert.ok(action?.goalNote && stage.milestones.length);
+    if (action.id !== task.id) {
+      await api('/tasks/' + action.id + '/closure-proof', { closureType: 'check' });
+    }
+  }
+  await page.getByText('列出验证范围并提交记录', { exact: true }).first().waitFor();
+  console.log('verified detailed plan', goal.stages.length);
   const taskPath = '/tasks/' + task.id;
   await api(taskPath, { estimatedMinutes: 30, closureType: 'note' }, 'PATCH');
   await visit('schedule');
-  const button = name => page.getByRole('button', { name, exact: true });
   await button('下一周').click();
   await button('无冲突排期').click();
   const [committed] = await Promise.all([

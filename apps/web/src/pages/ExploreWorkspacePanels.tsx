@@ -21,7 +21,7 @@ import type {
   ExploreWorkspaceState,
 } from '@workplatform/shared';
 import { api } from '../api/client';
-import { Dialog, SegmentedControl, SelectMenu } from '../design-system';
+import { Dialog, SegmentedControl, SelectMenu, TimeField } from '../design-system';
 import { errorMessage, formatDateTime } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
 
@@ -192,11 +192,13 @@ export function buildUnifiedMaterials(
 export function IntentProposalChatCard({
   exploreState,
   busy,
+  onPlan,
   onConfirm,
   onDiscuss,
 }: {
   exploreState: ExploreWorkspaceState;
   busy: boolean;
+  onPlan: () => void;
   onConfirm: () => void;
   onDiscuss: () => void;
 }) {
@@ -214,7 +216,7 @@ export function IntentProposalChatCard({
         <span className="tag">v{it.version}</span>
       </div>
       <p className="ip-lead">
-        {confirmed ? '已解锁右侧「方案对比」采纳与立项' : '确认前不会覆盖正式规划或写入长期记忆'}
+        {confirmed ? '可选择方案并转为目标' : '确认前不会覆盖正式规划或写入长期记忆'}
       </p>
       <p className="ip-stmt">{it.real}</p>
       <dl className="ip-fields">
@@ -233,6 +235,11 @@ export function IntentProposalChatCard({
       </dl>
       {confirmed ? (
         <div className="ip-confirmed-meta">
+          {!exploreState.archive?.goalId && (
+            <button type="button" className="btn btn-primary sm" disabled={busy} onClick={onPlan}>
+              选择规划并转为目标
+            </button>
+          )}
           已由你确认{it.confirmedAt ? ` · ${formatDateTime(it.confirmedAt)}` : ''}
           {pendingConstraints + pendingMemories > 0
             ? ` · 仍有 ${pendingConstraints} 条约束、${pendingMemories} 条记忆待确认`
@@ -398,6 +405,7 @@ export function CanvasIntentPanel({
   materials,
   filesPending,
   busy,
+  onPlan,
   onSynthesizeIntent,
   onPatchState,
   onDiscussIntent,
@@ -415,6 +423,7 @@ export function CanvasIntentPanel({
   materials: UnifiedMaterialItem[];
   filesPending: boolean;
   busy: boolean;
+  onPlan: () => void;
   onSynthesizeIntent: () => void;
   onPatchState: (patch: Parameters<typeof api.patchExploreState>[1]) => void;
   onDiscussIntent: () => void;
@@ -547,7 +556,11 @@ export function CanvasIntentPanel({
                 再聊聊
               </button>
             </>
-          ) : it.status === 'confirmed' && !exploreState.archive ? (
+          ) : it.status === 'confirmed' && !exploreState.archive?.goalId ? (
+            <>
+            <button type="button" className="btn btn-primary sm" disabled={busy} onClick={onPlan}>
+              选择规划并转为目标
+            </button>
             <button
               type="button"
               className="btn btn-ghost sm"
@@ -556,6 +569,7 @@ export function CanvasIntentPanel({
             >
               修订最终意图
             </button>
+            </>
           ) : null}
         </div>
       </div>
@@ -960,7 +974,7 @@ export function CanvasOptionsPanel({
                 </dl>
                 <div className="opt-foot">
                   <small>
-                    预计 {option.weeks} 周 · {option.steps.length} 步
+                    {option.steps.length} 个阶段 · 编辑并转为目标 →
                   </small>
                   <b className="opt-score">{score.toFixed(1)}</b>
                 </div>
@@ -1179,6 +1193,7 @@ export function OptionDetailDialog({
   goals,
   busy,
   onClose,
+  error,
   onSaveOption,
   onAdopt,
 }: {
@@ -1187,7 +1202,8 @@ export function OptionDetailDialog({
   goals: Awaited<ReturnType<typeof api.listGoals>>;
   busy: boolean;
   onClose: () => void;
-  onSaveOption: (next: ExploreOption) => void;
+  error: string | null;
+  onSaveOption: (next: ExploreOption) => Promise<boolean>;
   onAdopt: (payload: {
     optionKey: string;
     title: string;
@@ -1215,7 +1231,14 @@ export function OptionDetailDialog({
     setStudioId('');
   }, [option]);
 
-  const canAdopt = exploreState.intent.status === 'confirmed' && !exploreState.planStale;
+  const valid = !!draft?.title.trim() && !!draft.steps.length && draft.steps.every(step => step.title.trim());
+  const canAdopt = valid && exploreState.intent.status === 'confirmed' && !exploreState.planStale;
+  function changeStep(index: number, patch: Partial<ExploreOption['steps'][number]>) {
+    setDraft(current => current && ({
+      ...current,
+      steps: current.steps.map((step, i) => i === index ? { ...step, ...patch } : step),
+    }));
+  }
 
   return (
     <Dialog
@@ -1226,12 +1249,15 @@ export function OptionDetailDialog({
       size="lg"
       dismissible={!busy}
     >
+      {error && <p role="alert" className="hub-error-line">{error}</p>}
       {draft ? (
         previewAdopt ? (
           <div className="adopt-preview-box">
-            <h4>确认立项预览</h4>
+            <h4>目标规划预览</h4>
             <p className="intent-empty">
-              将以方案 <b>{draft.key}：{draft.title}</b> 创建真实任务，并迁移当前会话的全部资料与源码包。
+              <b>{draft.title}</b> · {targetGoalChoice === '__new__'
+                ? `${draft.steps.length} 个阶段，每阶段包含一个里程碑和一项可执行行动。`
+                : '将会话任务关联至已有目标，保留其原有规划。'}
             </p>
             <div className="loop-form-grid">
               <div className="loop-field">
@@ -1243,7 +1269,6 @@ export function OptionDetailDialog({
                   onChange={setTargetGoalChoice}
                   options={[
                     { value: '__new__', label: '新建同名目标（含方案阶段与里程碑）' },
-                    { value: '', label: '仅生成 Idea 任务' },
                     ...goals.map((g) => ({ value: g.id, label: `归入：${g.title}` })),
                   ]}
                 />
@@ -1263,7 +1288,7 @@ export function OptionDetailDialog({
               {draft.steps.map((step, idx) => (
                 <li key={`${step.title}-${idx}`}>
                   <b>P{idx + 1} · {step.title}</b>
-                  <small>{step.time || '待排期'}</small>
+                  <small>{step.desc || step.title} · {step.targetDate || step.time || '待排期'}</small>
                 </li>
               ))}
             </ul>
@@ -1294,7 +1319,7 @@ export function OptionDetailDialog({
                   })
                 }
               >
-                <Check size={13} aria-hidden="true" /> {busy ? '立项中…' : '确认立项并归档'}
+                <Check size={13} aria-hidden="true" /> {busy ? '正在保存…' : targetGoalChoice === '__new__' ? '确认创建目标及规划' : '确认关联已有目标'}
               </button>
             </div>
           </div>
@@ -1314,14 +1339,43 @@ export function OptionDetailDialog({
             />
             {tab === 'steps' ? (
               <div className="loop-form-grid" style={{ marginTop: 12 }}>
+                <label className="loop-field">目标名称
+                  <input className="loop-input" maxLength={120} value={draft.title}
+                    onChange={e => setDraft({ ...draft, title: e.target.value })} />
+                </label>
                 <ol className="steps">
                   {draft.steps.map((step, idx) => (
-                    <li key={`${step.title}-${idx}`} className="step-edit-row">
-                      <div>
-                        <b>{step.title}</b>
-                        <small>
-                          {step.desc} {step.time ? `· ${step.time}` : ''}
-                        </small>
+                    <li key={idx} className="step-edit-row">
+                      <div className="plan-step-fields">
+                        <label>阶段与行动
+                          <input className="loop-input" value={step.title}
+                            onChange={e => changeStep(idx, { title: e.target.value })} />
+                        </label>
+                        <label>交付与验收标准
+                          <textarea className="loop-textarea" rows={2} value={step.desc}
+                            placeholder="填写可验证的交付结果" onChange={e => changeStep(idx, { desc: e.target.value })} />
+                        </label>
+                        <div className="plan-step-meta">
+                          <label>时间安排
+                            <input className="loop-input" value={step.time}
+                              onChange={e => changeStep(idx, { time: e.target.value })} />
+                          </label>
+                          <TimeField variant="date" label="截止日期" compact allowClear
+                            value={step.targetDate ?? ''} emptyLabel="暂不设截止日"
+                            onChange={value => changeStep(idx, { targetDate: value || undefined })} />
+                          <div className="loop-field">
+                            <small>证明方式</small>
+                            <SelectMenu variant="field" ariaLabel={`步骤 ${idx + 1} 证明方式`}
+                              value={step.closureType ?? 'check'}
+                              onChange={value => changeStep(idx, { closureType: value as typeof step.closureType })}
+                              options={[
+                                { value: 'check', label: '勾选确认' },
+                                { value: 'note', label: '文字说明' },
+                                { value: 'link', label: '链接证据' },
+                                { value: 'file', label: '文件产物' },
+                              ]} />
+                          </div>
+                        </div>
                       </div>
                       <button
                         type="button"
@@ -1430,8 +1484,8 @@ export function OptionDetailDialog({
               <button
                 type="button"
                 className="btn btn-ghost sm"
-                disabled={busy}
-                onClick={() => onSaveOption(draft)}
+                disabled={busy || !valid}
+                onClick={() => void onSaveOption(draft)}
               >
                 保存修改
               </button>
@@ -1439,16 +1493,15 @@ export function OptionDetailDialog({
                 type="button"
                 className="btn btn-primary sm"
                 disabled={busy || !canAdopt}
-                onClick={() => {
-                  onSaveOption(draft);
-                  setPreviewAdopt(true);
+                onClick={async () => {
+                  if (await onSaveOption(draft)) setPreviewAdopt(true);
                 }}
               >
                 {exploreState.intent.status !== 'confirmed'
                   ? '先确认最终意图'
                   : exploreState.planStale
                     ? '旧方案已过期'
-                    : '预览立项并选择目标/工坊'}
+                    : !valid ? '请填写目标与至少一个步骤' : '预览并转为目标'}
               </button>
             </div>
           </div>

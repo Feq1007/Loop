@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CLOSURE_TYPES } from '../enums.js';
 import { ApiDataSchema } from './common.js';
 import { ParseJobSummarySchema } from './parse-jobs.js';
 import { PromoteIdeaTaskResponseSchema, TaskSchema } from './tasks.js';
@@ -76,6 +77,8 @@ export const ExploreOptionStepSchema = z
     title: z.string().min(1),
     desc: z.string(),
     time: z.string(),
+    targetDate: z.string().date().optional(),
+    closureType: z.enum(CLOSURE_TYPES).optional(),
   })
   .strict();
 

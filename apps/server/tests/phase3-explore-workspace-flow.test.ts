@@ -151,6 +151,13 @@ describe('Phase 3 Explore workspace state (intent, verify lists, options, adopt)
     expect(state4.options.some((o) => o.key === 'D')).toBe(true);
 
     // 7. 采纳方案 D -> 自动创建带阶段/里程碑的目标 + 写入立项档案
+    const picked = (await app!.inject({ method: 'GET', url: '/api/v1/sessions/' + session.id }))
+      .json().data.exploreState.options;
+    const steps = picked.find((o: { key: string }) => o.key === 'D').steps;
+    Object.assign(steps[0], { title: '整理知识库', desc: '提交索引文件', targetDate: '2030-08-15', closureType: 'file' });
+    expect((await app!.inject({ method: 'PATCH', url: '/api/v1/sessions/' + session.id + '/explore-state',
+      payload: { options: picked } })).statusCode).toBe(200);
+
     const countGoals = () => dbModule!.db.select().from(schemaModule!.goals).all().length;
     const before = countGoals();
     const adopt = () => app!.inject({ method: 'POST', url: '/api/v1/sessions/' + session.id + '/explore/adopt',
@@ -183,9 +190,46 @@ describe('Phase 3 Explore workspace state (intent, verify lists, options, adopt)
     const goalRes = await app!.inject({ method: 'GET', url: `/api/v1/goals/${adopted.goalId}` });
     const goalDetail = GoalDetailResponseSchema.parse(goalRes.json()).data;
     expect(goalDetail.stages.length).toBeGreaterThanOrEqual(2);
+    expect(goalDetail.sourceSessionId).toBe(session.id);
+    expect(goalDetail.tasks).toHaveLength(steps.length);
+    for (const [index, stage] of goalDetail.stages.entries()) {
+      const action = goalDetail.tasks.find(t => t.stageId === stage.id);
+      expect(action?.title).toBe(steps[index].title);
+      expect(action?.goalNote).toBe(steps[index].desc);
+      expect(stage.milestones).toHaveLength(1);
+      expect(stage.outcome).toContain(steps[index].time);
+    }
+    expect(goalDetail.stages[0].milestones[0].targetDate).toBe('2030-08-15');
+    expect(adopted.task.closureType).toBe('file');
+    expect(adopted.task.dueAt).toBe('2030-08-15T15:59:00.000Z');
     const replay = await adopt();
     expect(replay.statusCode).toBe(200);
     expect(replay.json().data.goalId).toBe(adopted.goalId);
     expect(countGoals()).toBe(before + 1);
   });
+});
+
+it('converts an already materialized session without inheriting a completed Idea as progress', async () => {
+  const session = (await app!.inject({ method: 'POST', url: '/api/v1/sessions',
+    payload: { title: '已有资料课题' } })).json().data;
+  const root = '/api/v1/sessions/' + session.id;
+  const post = (path: string, payload: Record<string, unknown>) =>
+    app!.inject({ method: 'POST', url: root + path, payload });
+  const idea = (await post('/confirm-idea', { title: '原始想法' })).json().data.task;
+  const promotion = await app!.inject({ method: 'POST', url: '/api/v1/tasks/' + idea.id + '/promote',
+    payload: { targetCategoryDir: '05_开发计划' } });
+  expect(promotion.statusCode).toBe(200);
+  await post('/explore/synthesize', { mode: 'all' });
+  await app!.inject({ method: 'PATCH', url: root + '/explore-state',
+    payload: { intent: { status: 'confirmed' } } });
+  const res = await post('/explore/adopt', { optionKey: 'A', createGoal: true });
+  expect(res.statusCode).toBe(200);
+  const { goalId } = res.json().data;
+  const goal = GoalDetailResponseSchema.parse((await app!.inject({
+    method: 'GET', url: '/api/v1/goals/' + goalId,
+  })).json()).data;
+  expect(goal.sourceSessionId).toBe(session.id);
+  expect(goal.tasks.length).toBeGreaterThan(1);
+  expect(goal.tasks.every(t => t.id !== idea.id && t.status !== 'done' && t.stageId)).toBe(true);
+  expect(goal.tasks.every(t => t.sourceTaskId === idea.id)).toBe(true);
 });
