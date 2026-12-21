@@ -26,6 +26,6 @@ REQ-20261221-14 · 已完成 · P0 · 2026-12-21 · 用户试用反馈。涉及 
 ## 7 实施记录与验证
 refactor/v3.5-unified
 
-在不含 .env 的暂存源码副本运行门禁。phase3-explore-workspace-flow.test.ts 两项通过。Chromium 159.0.8154.6 新会话全链路 PASS，另用已转化的 Idea 演练点击转为目标，刷新后 3 阶段、3 项行动、进度 0%，可回溯原会话。运行中页面只读核对转为目标按钮可见。根目录 npm run verify 全绿（Tests  63 passed，Tests  118 passed，Ran 36 tests）。提交号由 git log -1 --format=%h --grep=REQ-20261221-14 查询。
+在不含 .env 的暂存源码副本运行门禁。phase3-explore-workspace-flow.test.ts 两项通过。Chromium 159.0.8154.6 新会话全链路 PASS，另用已转化的 Idea 演练点击转为目标，刷新后 3 阶段、3 项行动、进度 0%，可回溯原会话。运行中页面只读核对转为目标按钮可见。根目录 npm run verify 全绿（Tests  63 passed，Tests  118 passed，Ran 36 tests）。验收通过，实施提交 f3e1810。
 ## 8 风险与未决
 保留原有方案合成机制；相对时间不会推算为绝对截止日期。一个步骤生成一项行动，可在 02 继续细分。浏览器使用隔离模型，未调用用户的真实密钥。
