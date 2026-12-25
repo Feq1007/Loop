@@ -32,9 +32,11 @@ import {
   DevPrepareInputSchema,
   DevPrepareResponseSchema,
   DevTestResponseSchema,
+  ExecutorListResponseSchema,
   ExploreStateResponseSchema,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
+  HarnessPrefsResponseSchema,
   ImportWealthBillsInputSchema,
   ImportWealthBillsResponseSchema,
   IndexKnowledgeSourceInputSchema,
@@ -87,6 +89,12 @@ import {
   SessionResponseSchema,
   SessionSpaceResponseSchema,
   SpokeWorkspaceResponseSchema,
+  StartOrchestratedRunInputSchema,
+  CancelRunResponseSchema,
+  OrchestratorEventsResponseSchema,
+  OrchestratorRunTreeResponseSchema,
+  OrchestratorStartResponseSchema,
+  SteerRunResponseSchema,
   SynthesizeExploreInputSchema,
   TaskDetailResponseSchema,
   TaskDependencyListResponseSchema,
@@ -100,6 +108,7 @@ import {
   TypedTaskClosureInputSchema,
   TypedTaskClosureResponseSchema,
   UpdateGoalInputSchema,
+  UpdateHarnessPrefsInputSchema,
   UpdateScheduleAllocationInputSchema,
   UpdateScheduleAllocationResponseSchema,
   UpdateSessionInputSchema,
@@ -143,6 +152,7 @@ import type {
   TriggerSpokeStageAiInput,
   TypedTaskClosureInput,
   UpdateGoalInput,
+  UpdateHarnessPrefsInput,
   UpdateScheduleAllocationInput,
   UpdateSessionInput,
   UpdateSpokeStageInput,
@@ -247,6 +257,54 @@ export const api = {
     request('/api/v1/health', {
       parse: (raw) => CoreHealthSchema.parse(raw),
     }),
+
+  listExecutors: (refresh = false) =>
+    requestData(`/api/v1/orchestrator/executors${refresh ? '?refresh=true' : ''}`, (raw) =>
+      ExecutorListResponseSchema.parse(raw)
+    ),
+
+  getHarnessPrefs: () =>
+    requestData('/api/v1/orchestrator/harness-prefs', (raw) =>
+      HarnessPrefsResponseSchema.parse(raw)
+    ),
+
+  updateHarnessPrefs: (input: UpdateHarnessPrefsInput) =>
+    requestData(
+      '/api/v1/orchestrator/harness-prefs',
+      (raw) => HarnessPrefsResponseSchema.parse(raw),
+      { method: 'PUT', body: UpdateHarnessPrefsInputSchema.parse(input) }
+    ),
+
+  startOrchestratedRun: (input: Record<string, unknown>) =>
+    requestData(
+      '/api/v1/orchestrator/runs',
+      (raw) => OrchestratorStartResponseSchema.parse(raw),
+      { method: 'POST', body: StartOrchestratedRunInputSchema.parse(input) }
+    ),
+
+  getOrchestratedRun: (runId: string) =>
+    requestData(`/api/v1/orchestrator/runs/${encodeURIComponent(runId)}`, (raw) =>
+      OrchestratorRunTreeResponseSchema.parse(raw)
+    ),
+
+  listOrchestratedRunEvents: (runId: string, cursor = 0) =>
+    request(`/api/v1/orchestrator/runs/${encodeURIComponent(runId)}/events?cursor=${cursor}`, {
+      parse: (raw) => OrchestratorEventsResponseSchema.parse(raw),
+    }),
+
+  cancelOrchestratedRun: (runId: string, reason?: string) =>
+    requestData(
+      `/api/v1/orchestrator/runs/${encodeURIComponent(runId)}/cancel`,
+      (raw) => CancelRunResponseSchema.parse(raw),
+      { method: 'POST', body: { reason } }
+    ),
+
+  steerOrchestratedRun: (runId: string, message: string) =>
+    requestData(
+      `/api/v1/orchestrator/runs/${encodeURIComponent(runId)}/steer`,
+      (raw) => SteerRunResponseSchema.parse(raw),
+      { method: 'POST', body: { message } }
+    ),
 
   listPlugins: () =>
     requestData('/api/v1/plugins', (raw) => PluginListResponseSchema.parse(raw)),

@@ -33,6 +33,8 @@ export const ExecutorDescriptorSchema = z
     latencyMs: z.number(),
     activeRuns: z.number().int(),
     reliabilityScore: z.number(),
+    detail: z.string().optional(),
+    binaryPath: z.string().nullable().optional(),
   })
   .strict();
 
@@ -98,6 +100,7 @@ export const StartOrchestratedRunInputSchema = z.object({
     .optional(),
   deadlineAt: z.string().optional(),
   idempotencyKey: z.string().optional(),
+  workspaceDir: z.string().optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -195,7 +198,30 @@ export const TokenVerifyResultSchema = z
   })
   .strict();
 
+export const HarnessExecutorIdSchema = z.enum([
+  'agy-cli-harness',
+  'codex-cli-harness',
+  'builtin-python-langgraph',
+  'deepseek-coding-harness',
+]);
+
+export const HarnessPrefsSchema = z
+  .object({
+    defaultExternalExecutorId: HarnessExecutorIdSchema,
+    autoDispatchToCli: z.boolean(),
+    customAgyPath: z.string().nullable().optional(),
+    customCodexPath: z.string().nullable().optional(),
+  })
+  .strict();
+
+export const UpdateHarnessPrefsInputSchema = HarnessPrefsSchema.partial();
+
+export type HarnessExecutorId = z.infer<typeof HarnessExecutorIdSchema>;
+export type HarnessPrefs = z.infer<typeof HarnessPrefsSchema>;
+export type UpdateHarnessPrefsInput = z.infer<typeof UpdateHarnessPrefsInputSchema>;
+
 export const ExecutorListResponseSchema = ApiDataSchema(z.array(ExecutorDescriptorSchema));
+export const HarnessPrefsResponseSchema = ApiDataSchema(HarnessPrefsSchema);
 export const OrchestratorStartResponseSchema = ApiDataSchema(OrchestratorStartResultSchema);
 export const OrchestratorRunTreeResponseSchema = ApiDataSchema(OrchestratorRunTreeSchema);
 export const SteerRunResponseSchema = ApiDataSchema(SteerRunResultSchema);

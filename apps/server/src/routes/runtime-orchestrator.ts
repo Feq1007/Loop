@@ -11,6 +11,7 @@ import {
   CreateRuntimeSkillInputSchema,
   CreateRuntimeTeamInputSchema,
   ExecutorListResponseSchema,
+  HarnessPrefsResponseSchema,
   InterruptRunInputSchema,
   OrchestratorEventsResponseSchema,
   OrchestratorRunTreeResponseSchema,
@@ -48,6 +49,7 @@ import {
   ToolGatewayInvokeInputSchema,
   ToolGatewayResponseSchema,
   UpdateRunStatusInputSchema,
+  UpdateHarnessPrefsInputSchema,
   UpdateRuntimeAgentInputSchema,
   UpdateRuntimeSkillInputSchema,
   UpdateRuntimeTeamInputSchema,
@@ -57,11 +59,13 @@ import { invokeViaToolGateway } from '../ai-control/gateway/tool-gateway-service
 import { verifyCapabilityToken } from '../ai-control/orchestrator/capability-token-service.js';
 import {
   cancelOrchestratedRun,
+  getHarnessPrefs,
   getOrchestratedRunTree,
   listRunEventsAfter,
   reconcileOrchestratedRun,
   startOrchestratedRun,
   steerOrchestratedRun,
+  updateHarnessPrefs,
 } from '../ai-control/orchestrator/orchestrator-service.js';
 import { runReconcileSweep } from '../ai-control/orchestrator/reconciler-worker.js';
 import {
@@ -325,6 +329,19 @@ export function registerRuntimeOrchestratorRoutes(app: FastifyInstance) {
     const q = req.query as { refresh?: string };
     const executors = await executorRegistry.inspectAll(q.refresh === 'true');
     return ExecutorListResponseSchema.parse({ data: executors });
+  });
+
+  app.get('/api/v1/orchestrator/harness-prefs', async () => {
+    return HarnessPrefsResponseSchema.parse({ data: getHarnessPrefs() });
+  });
+
+  app.put('/api/v1/orchestrator/harness-prefs', async (req, reply) => {
+    const body = UpdateHarnessPrefsInputSchema.parse(req.body ?? {});
+    try {
+      return HarnessPrefsResponseSchema.parse({ data: updateHarnessPrefs(body) });
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
   });
 
   app.post('/api/v1/orchestrator/runs', async (req, reply) => {

@@ -1,11 +1,18 @@
 import type { ExecutionAdapter, ExecutorCapabilities } from './execution-adapter.js';
 import { PythonBuiltinAdapter } from './python-builtin.adapter.js';
 import { DeepSeekCodingHarnessAdapter } from './deepseek-harness.adapter.js';
+import { ExternalCliHarnessAdapter } from './external-cli-harness.adapter.js';
 
 export interface ExecutorRuntimeMetrics {
   activeRuns: number;
   recentOutcomes: boolean[]; // 滑动窗口最近 50 次
-  lastHealth: { healthy: boolean; latencyMs: number; checkedAt: number; detail?: string };
+  lastHealth: {
+    healthy: boolean;
+    latencyMs: number;
+    checkedAt: number;
+    detail?: string;
+    binaryPath?: string | null;
+  };
 }
 
 export interface ExecutorDescriptor {
@@ -17,6 +24,8 @@ export interface ExecutorDescriptor {
   latencyMs: number;
   activeRuns: number;
   reliabilityScore: number;
+  detail?: string;
+  binaryPath?: string | null;
 }
 
 class ExecutorRegistry {
@@ -24,14 +33,19 @@ class ExecutorRegistry {
   private metrics = new Map<string, ExecutorRuntimeMetrics>();
 
   readonly builtinAdapter: PythonBuiltinAdapter;
+  readonly agyCliAdapter: ExternalCliHarnessAdapter;
+  readonly codexCliAdapter: ExternalCliHarnessAdapter;
   readonly deepseekHarnessAdapter: DeepSeekCodingHarnessAdapter;
 
   constructor() {
-    // Phase 0：生产默认只注册真实执行器；Mock/LocalProcess 假适配器不再自动注册。
-    // 测试若需要它们，必须显式 import 并通过 register() 手动注入（且不得进入生产路径）。
+    // Phase 0+：生产默认注册真实内置 Runtime 与本机成熟 CLI 适配器（agy / codex）及既有 DeepSeek Harness。
     this.builtinAdapter = new PythonBuiltinAdapter();
+    this.agyCliAdapter = new ExternalCliHarnessAdapter('agy');
+    this.codexCliAdapter = new ExternalCliHarnessAdapter('codex');
     this.deepseekHarnessAdapter = new DeepSeekCodingHarnessAdapter();
     this.register(this.builtinAdapter);
+    this.register(this.agyCliAdapter);
+    this.register(this.codexCliAdapter);
     this.register(this.deepseekHarnessAdapter);
   }
 
@@ -104,6 +118,8 @@ class ExecutorRegistry {
         latencyMs: m.lastHealth.latencyMs,
         activeRuns: m.activeRuns,
         reliabilityScore: Number(this.getReliabilityScore(adapter.id).toFixed(3)),
+        detail: m.lastHealth.detail,
+        binaryPath: m.lastHealth.binaryPath ?? null,
       });
     }
 

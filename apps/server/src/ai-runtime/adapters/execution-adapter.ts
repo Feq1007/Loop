@@ -132,7 +132,12 @@ export interface ExecutionAdapter {
   readonly name: string;
   readonly kind: 'builtin' | 'external';
   capabilities(): Promise<ExecutorCapabilities>;
-  healthCheck(): Promise<{ healthy: boolean; latencyMs: number; detail?: string }>;
+  healthCheck(): Promise<{
+    healthy: boolean;
+    latencyMs: number;
+    detail?: string;
+    binaryPath?: string | null;
+  }>;
   start(input: ExecutionInput): Promise<ExecutionHandle>;
   resume(handle: ExecutionHandle, input?: ResumeInput): Promise<void>;
   steer(handle: ExecutionHandle, message: string): Promise<void>;

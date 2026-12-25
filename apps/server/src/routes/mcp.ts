@@ -7,7 +7,7 @@ import {
 } from '@workplatform/shared';
 import { invokeViaToolGateway } from '../ai-control/gateway/tool-gateway-service.js';
 import { resolveMcpAuth } from '../http-auth.js';
-import { invokeMcpTool, listMcpTools, readMcpResource } from '../mcp/server.js';
+import { invokeMcpTool, listMcpResources, listMcpTools, readMcpResource } from '../mcp/server.js';
 
 export function registerMcpRoutes(app: FastifyInstance) {
   // --- Workbench MCP Server（必须携带内部密钥或合法 CapabilityToken） ---
@@ -56,12 +56,34 @@ export function registerMcpRoutes(app: FastifyInstance) {
         error: { code: -32001, message: 'UNAUTHORIZED' },
       });
     }
-    const rpc = req.body as { id?: string | number; method: string; params?: any };
-    const rpcOk = (id: string | number | undefined, result: unknown) =>
+    const rpc = req.body as { id?: string | number | null; method: string; params?: any };
+    const rpcOk = (id: string | number | null | undefined, result: unknown) =>
       McpRpcResponseSchema.parse({ jsonrpc: '2.0', id, result });
-    const rpcErr = (id: string | number | undefined, code: number, message: string) =>
+    const rpcErr = (id: string | number | null | undefined, code: number, message: string) =>
       McpRpcResponseSchema.parse({ jsonrpc: '2.0', id, error: { code, message } });
     try {
+      if (rpc.method === 'initialize') {
+        return rpcOk(rpc.id, {
+          protocolVersion: '2025-03-26',
+          capabilities: {
+            tools: {},
+            resources: {},
+          },
+          serverInfo: {
+            name: 'workplatform-workbench',
+            version: '3.6.0',
+          },
+        });
+      }
+      if (rpc.method === 'notifications/initialized') {
+        return reply.code(202).send();
+      }
+      if (rpc.method === 'ping') {
+        return rpcOk(rpc.id, {});
+      }
+      if (rpc.method === 'resources/list') {
+        return rpcOk(rpc.id, { resources: listMcpResources() });
+      }
       if (rpc.method === 'tools/list') {
         return rpcOk(rpc.id, { tools: listMcpTools() });
       }

@@ -92,6 +92,17 @@
   gap: var(--s-3);
 }
 
+.handoff-dispatch-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+.handoff-dispatch-row > :first-child {
+  flex: 1 1 260px;
+}
+
 .handoff-meta {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

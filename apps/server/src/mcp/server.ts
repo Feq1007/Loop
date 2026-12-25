@@ -525,6 +525,53 @@ function zodTypeToJsonSchema(schema: any): Record<string, unknown> {
   return { type: 'string' };
 }
 
+export function listMcpResources() {
+  return [
+    {
+      uri: 'workbench://user/brief',
+      name: 'User Live Brief',
+      description: '个人全貌画像（已确认偏好/爱好/习惯、活跃目标、今日置顶与风险预警）',
+      mimeType: 'application/json',
+    },
+    {
+      uri: 'workbench://goals/active',
+      name: 'Active Goals',
+      description: '当前活跃目标列表与推进进度',
+      mimeType: 'application/json',
+    },
+    {
+      uri: 'workbench://tasks/active-summary',
+      name: 'Active Tasks Summary',
+      description: '进行中/待办/高频改期任务汇总',
+      mimeType: 'application/json',
+    },
+    {
+      uri: 'workbench://memories/confirmed',
+      name: 'Confirmed Memories',
+      description: '用户已确认的长期偏好、习惯与经验记忆',
+      mimeType: 'application/json',
+    },
+    {
+      uri: 'workbench://plugins/registry',
+      name: 'Plugins Registry',
+      description: '已注册专业工坊插件清单',
+      mimeType: 'application/json',
+    },
+    {
+      uri: 'workbench://calendar/window',
+      name: 'Calendar Window',
+      description: '近期日程时间块安排',
+      mimeType: 'application/json',
+    },
+    {
+      uri: 'workbench://assets/summary',
+      name: 'Assets Summary',
+      description: '近期素材与资料索引',
+      mimeType: 'application/json',
+    },
+  ];
+}
+
 export function listMcpTools() {
   return TOOLS.map((t) => ({
     name: t.name,

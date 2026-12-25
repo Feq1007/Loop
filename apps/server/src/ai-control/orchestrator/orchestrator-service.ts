@@ -2,13 +2,20 @@ import { ulid } from 'ulid';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db/index.js';
 import {
+  HarnessPrefsSchema,
+  type HarnessPrefs,
+  type UpdateHarnessPrefsInput,
+} from '@workplatform/shared';
+import {
   agentRuns,
   agentRunSnapshots,
   executorHandles,
+  memories,
   runEvents,
 } from '../../db/schema.js';
 import { nowIso } from '../../config.js';
 import { executorRegistry } from '../../ai-runtime/adapters/executor-registry.js';
+import { registerExternalCliPathGetter } from '../../ai-runtime/adapters/external-cli-harness.adapter.js';
 import type {
   ExecutionEvent,
   ExecutionHandle,
@@ -61,8 +68,71 @@ export interface StartOrchestratedRunCommand {
   };
   deadlineAt?: string;
   idempotencyKey?: string;
+  workspaceDir?: string;
   metadata?: Record<string, unknown>;
 }
+
+const HARNESS_PREFS_ID = 'pref_default_harness';
+
+export const DEFAULT_HARNESS_PREFS: HarnessPrefs = {
+  defaultExternalExecutorId: 'agy-cli-harness',
+  autoDispatchToCli: false,
+  customAgyPath: null,
+  customCodexPath: null,
+};
+
+export function getHarnessPrefs(): HarnessPrefs {
+  const row = db.select().from(memories).where(eq(memories.id, HARNESS_PREFS_ID)).get();
+  if (!row) return DEFAULT_HARNESS_PREFS;
+  try {
+    const parsed = HarnessPrefsSchema.safeParse(JSON.parse(row.content));
+    if (parsed.success) return parsed.data;
+  } catch {
+    // Fallback to defaults if stored preference JSON is malformed.
+  }
+  return DEFAULT_HARNESS_PREFS;
+}
+
+export function updateHarnessPrefs(input: UpdateHarnessPrefsInput): HarnessPrefs {
+  const current = getHarnessPrefs();
+  const next = HarnessPrefsSchema.parse({
+    ...current,
+    ...input,
+  });
+  const ts = nowIso();
+  const content = JSON.stringify(next);
+  const existing = db.select().from(memories).where(eq(memories.id, HARNESS_PREFS_ID)).get();
+  if (existing) {
+    db.update(memories)
+      .set({ content, confirmationStatus: 'system_pref', updatedAt: ts })
+      .where(eq(memories.id, HARNESS_PREFS_ID))
+      .run();
+  } else {
+    db.insert(memories)
+      .values({
+        id: HARNESS_PREFS_ID,
+        workspaceId: 'default',
+        scope: 'system_prefs',
+        type: 'procedural',
+        content,
+        sourceType: 'user_harness_prefs',
+        sourceId: null,
+        confidence: 1.0,
+        confirmationStatus: 'system_pref',
+        supersedesMemoryId: null,
+        sensitivity: 'normal',
+        validFrom: ts,
+        validUntil: null,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .run();
+  }
+  return next;
+}
+
+registerExternalCliPathGetter('agy', () => getHarnessPrefs().customAgyPath);
+registerExternalCliPathGetter('codex', () => getHarnessPrefs().customCodexPath);
 
 let hooksBound = false;
 
@@ -95,11 +165,21 @@ function ensureAdapterHooks() {
     });
   };
 
+  const onComplete = (runId: string, res: ExecutionResult) => {
+    finalizeOrchestratedRun(runId, res);
+  };
+
+  executorRegistry.agyCliAdapter.setCallbacks({
+    onEvent: makeOnEvent(executorRegistry.agyCliAdapter.id),
+    onComplete,
+  });
+  executorRegistry.codexCliAdapter.setCallbacks({
+    onEvent: makeOnEvent(executorRegistry.codexCliAdapter.id),
+    onComplete,
+  });
   executorRegistry.deepseekHarnessAdapter.setCallbacks({
     onEvent: makeOnEvent(executorRegistry.deepseekHarnessAdapter.id),
-    onComplete: (runId: string, res: ExecutionResult) => {
-      finalizeOrchestratedRun(runId, res);
-    },
+    onComplete,
   });
 }
 
@@ -273,10 +353,16 @@ export async function startOrchestratedRun(cmd: StartOrchestratedRunCommand) {
     },
   });
 
-  // 3. L2 执行器路由选择
+  // 3. L2 执行器路由选择（external 未指定 ID 时优先遵循用户默认 CLI 偏好）
+  const effectivePreferredExecutorId =
+    cmd.preferredExecutorId ||
+    (cmd.preferredExecutor === 'external'
+      ? getHarnessPrefs().defaultExternalExecutorId
+      : undefined);
+
   const routing = await selectExecutorForTask({
     preferredExecutor: cmd.preferredExecutor || 'auto',
-    preferredExecutorId: cmd.preferredExecutorId,
+    preferredExecutorId: effectivePreferredExecutorId,
     requiredIsolation: cmd.requiredIsolation,
     heavyTask: cmd.heavyTask,
     fallbackToBuiltin: !cmd.preferredExecutorId && cmd.preferredExecutor !== 'external',
@@ -340,7 +426,10 @@ export async function startOrchestratedRun(cmd: StartOrchestratedRunCommand) {
       snapshot,
       capabilityToken: capToken,
       budget: budgetLimit,
-      metadata: cmd.metadata,
+      metadata: {
+        ...(cmd.metadata || {}),
+        ...(cmd.workspaceDir ? { workspaceDir: cmd.workspaceDir } : {}),
+      },
     });
   } catch (err) {
     executorRegistry.decrementActive(adapter.id);

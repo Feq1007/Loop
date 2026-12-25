@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, RefreshCw } from 'lucide-react';
+import { Check, Copy, Play, RefreshCw } from 'lucide-react';
 import type { TaskHandoff } from '@workplatform/shared';
 import { api } from '../api/client';
-import { Dialog } from '../design-system';
+import { Dialog, SelectMenu } from '../design-system';
 import { errorMessage, formatClock } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
 
@@ -16,6 +16,8 @@ interface ExternalAgentHandoffDialogProps {
   task: ExternalAgentHandoffTask | null;
   onClose: () => void;
 }
+
+type ExecutorOption = Awaited<ReturnType<typeof api.listExecutors>>[number];
 
 export async function copyTextWithFallback(text: string): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -43,7 +45,11 @@ export async function copyTextWithFallback(text: string): Promise<void> {
 export function ExternalAgentHandoffDialog({ task, onClose }: ExternalAgentHandoffDialogProps) {
   const pushToast = useUiStore((state) => state.pushToast);
   const [handoff, setHandoff] = useState<TaskHandoff | null>(null);
+  const [executors, setExecutors] = useState<ExecutorOption[]>([]);
+  const [selectedExecutorId, setSelectedExecutorId] = useState<string>('agy-cli-harness');
   const [loading, setLoading] = useState(false);
+  const [dispatching, setDispatching] = useState(false);
+  const [dispatchedRunId, setDispatchedRunId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -53,9 +59,21 @@ export function ExternalAgentHandoffDialog({ task, onClose }: ExternalAgentHando
     setLoading(true);
     setError(null);
     setCopied(false);
+    setDispatchedRunId(null);
     try {
-      const result = await api.prepareTaskHandoff(targetTaskId);
+      const [result, execList, prefs] = await Promise.all([
+        api.prepareTaskHandoff(targetTaskId),
+        api.listExecutors().catch(() => [] as ExecutorOption[]),
+        api.getHarnessPrefs().catch(() => null),
+      ]);
       setHandoff(result);
+      setExecutors(execList);
+      if (prefs?.defaultExternalExecutorId) {
+        setSelectedExecutorId(prefs.defaultExternalExecutorId);
+      } else {
+        const firstHealthy = execList.find((e) => e.healthy && e.kind === 'external');
+        if (firstHealthy) setSelectedExecutorId(firstHealthy.id);
+      }
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -68,6 +86,7 @@ export function ExternalAgentHandoffDialog({ task, onClose }: ExternalAgentHando
       setHandoff(null);
       setError(null);
       setCopied(false);
+      setDispatchedRunId(null);
       return;
     }
     void projectHandoff(taskId);
@@ -92,27 +111,91 @@ export function ExternalAgentHandoffDialog({ task, onClose }: ExternalAgentHando
     }
   };
 
+  const handleDispatch = async () => {
+    if (!task || !handoff || dispatching) return;
+    setDispatching(true);
+    setError(null);
+    try {
+      const res = await api.startOrchestratedRun({
+        taskId: task.id,
+        preferredExecutorId: selectedExecutorId,
+        prompt: handoff.handoffPrompt,
+        heavyTask: true,
+      });
+      setDispatchedRunId(res.run.id);
+      pushToast({
+        title: '已派发本机 CLI 执行',
+        body: `${selectedExecutorId} · ${res.run.id}`,
+        tone: 'ok',
+      });
+    } catch (cause) {
+      setError(`派发失败：${errorMessage(cause)}`);
+    } finally {
+      setDispatching(false);
+    }
+  };
+
+  const selectOptions = executors.map((exec) => ({
+    value: exec.id,
+    label: `${exec.name}${exec.healthy ? '' : '（未就绪）'}`,
+    description: exec.detail || exec.binaryPath || exec.id,
+    disabled: !exec.healthy,
+  }));
+
   return (
     <Dialog
       open={Boolean(task)}
       onClose={onClose}
       size="lg"
-      title={task ? `交给外部 Agent · ${task.displayCode}` : '交给外部 Agent'}
-      description="打开时已尝试刷新磁盘上的 README.md 与 CONTEXT.md，指令仅含交接路径与 MCP 端点，不含任何密钥。"
+      title={task ? `交给本机 CLI / 外部 Agent · ${task.displayCode}` : '交给外部 Agent'}
+      description="支持直接派发本机已安装的 agy / codex CLI 执行，或复制标准 MCP 交接指令。全程使用短期 CapabilityToken，不含主密钥。"
     >
       <div className="handoff-dialog">
         {loading && !handoff ? (
-          <p className="hub-inline-note">正在投影 CONTEXT.md 并生成 MCP 交接指令…</p>
+          <p className="hub-inline-note">正在投影 CONTEXT.md 并检测本机 CLI 执行器…</p>
         ) : null}
 
         {error ? (
           <p className="hub-error-line" role="alert">
-            生成交接包失败：{error}
+            {error}
+          </p>
+        ) : null}
+
+        {dispatchedRunId ? (
+          <p className="hub-inline-note" role="status">
+            已启动运行 <code>{dispatchedRunId}</code>（可在「个人中心与系统设置」或副驾驶监控中查看日志、纠偏或中止）。
           </p>
         ) : null}
 
         {handoff ? (
           <>
+            <div className="handoff-dispatch-row">
+              <SelectMenu
+                ariaLabel="选择执行器 CLI"
+                variant="field"
+                value={selectedExecutorId}
+                onChange={setSelectedExecutorId}
+                options={
+                  selectOptions.length > 0
+                    ? selectOptions
+                    : [
+                        { value: 'agy-cli-harness', label: 'Antigravity CLI (agy)' },
+                        { value: 'codex-cli-harness', label: 'OpenAI Codex CLI (codex)' },
+                        { value: 'builtin-python-langgraph', label: 'Built-in Python Runtime' },
+                      ]
+                }
+              />
+              <button
+                type="button"
+                className="btn btn-primary sm"
+                disabled={dispatching || loading}
+                onClick={() => void handleDispatch()}
+              >
+                <Play size={13} aria-hidden="true" />
+                {dispatching ? '派发中…' : '直接派发 CLI 执行'}
+              </button>
+            </div>
+
             <dl className="handoff-meta">
               <div>
                 <dt>CONTEXT.md 路径</dt>
@@ -129,13 +212,13 @@ export function ExternalAgentHandoffDialog({ task, onClose }: ExternalAgentHando
             </dl>
 
             <label className="handoff-prompt-label" htmlFor="handoff-prompt-text">
-              标准 MCP 交接指令
+              标准 MCP 交接指令（也可手动复制）
             </label>
             <textarea
               id="handoff-prompt-text"
               className="loop-textarea handoff-prompt"
               readOnly
-              rows={10}
+              rows={9}
               value={handoff.handoffPrompt}
               onFocus={(event) => event.currentTarget.select()}
             />
@@ -152,7 +235,7 @@ export function ExternalAgentHandoffDialog({ task, onClose }: ExternalAgentHando
               </button>
               <button
                 type="button"
-                className="btn btn-primary sm"
+                className="btn btn-ghost sm"
                 disabled={loading}
                 onClick={() => void handleCopy()}
               >
