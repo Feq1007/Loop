@@ -89,4 +89,10 @@ if (!python) {
 run('Python compileall', python, ['-m', 'compileall', '-q', 'app', 'tests'], { cwd: WORKER_DIR });
 run('Python unittest', python, ['-m', 'unittest', 'discover', '-s', 'tests', '-v'], { cwd: WORKER_DIR });
 
+const mobileNodeModules = path.join(ROOT, 'apps', 'mobile', 'node_modules');
+if (fs.existsSync(mobileNodeModules)) {
+  runNpm('移动端类型检查 (apps/mobile tsc)', ['--prefix', 'apps/mobile', 'run', 'typecheck']);
+  runNpm('移动端单测 (apps/mobile test)', ['--prefix', 'apps/mobile', 'run', 'test']);
+}
+
 console.log('\n[verify] ALL GREEN');

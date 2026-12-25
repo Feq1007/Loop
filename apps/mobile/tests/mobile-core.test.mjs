@@ -111,9 +111,34 @@ test('offlineQueuePolicy applies retry classification, exponential backoff and d
   );
 });
 
-test('api client removes deprecated /api/v1/approvals endpoint and delegates credentials to secureConfig', () => {
+test('api client and approvals screen remove deprecated /api/v1/approvals endpoint and enforce security/loop hygiene', () => {
   const clientSrc = fs.readFileSync(path.join(mobileDir, 'src', 'api', 'client.ts'), 'utf8');
+  const approvalsSrc = fs.readFileSync(
+    path.join(mobileDir, 'app', '(tabs)', 'approvals.tsx'),
+    'utf8'
+  );
+  const settingsSrc = fs.readFileSync(path.join(mobileDir, 'app', 'settings.tsx'), 'utf8');
+  const captureSrc = fs.readFileSync(path.join(mobileDir, 'app', '(tabs)', 'capture.tsx'), 'utf8');
+
   assert.ok(!clientSrc.includes('/api/v1/approvals'), 'client.ts must not call /api/v1/approvals');
+  assert.ok(!clientSrc.includes('fetchApprovals'), 'temporary fetchApprovals shim must be removed');
   assert.ok(clientSrc.includes('/api/v1/proposals'), 'client.ts must use /api/v1/proposals');
   assert.ok(clientSrc.includes('secureConfig'), 'client.ts must delegate credentials to secureConfig');
+
+  assert.ok(
+    !approvalsSrc.includes('/api/v1/approvals'),
+    'approvals.tsx must not reference /api/v1/approvals'
+  );
+  assert.ok(
+    approvalsSrc.includes('}, []);'),
+    'approvals.tsx loadData callback must not depend on selectedOptions'
+  );
+  assert.ok(
+    !settingsSrc.includes('value={authToken}'),
+    'settings.tsx must not echo stored authToken in plaintext'
+  );
+  assert.ok(
+    captureSrc.includes('referenceUrl'),
+    'capture.tsx must pass referenceUrl matching CreateIdeaTaskInputSchema'
+  );
 });

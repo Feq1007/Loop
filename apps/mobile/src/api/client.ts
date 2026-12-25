@@ -17,7 +17,6 @@ import {
   saveServerConfig,
 } from '../storage/secureConfig';
 import type {
-  ApprovalItem,
   KnowledgeSearchHit,
   MemoryItem,
   MobileHomePayload,
@@ -142,33 +141,6 @@ export async function rejectProposal(
       idempotencyKey: makeIdempotencyKey('prp_no'),
     }
   );
-}
-
-// Temporary compatibility shim for untouched approvals.tsx during Slice 5.2 (removed in Slice 5.3)
-export async function fetchApprovals(status?: string): Promise<ApprovalItem[]> {
-  const mappedStatus = status === 'pending' ? 'pending_approval' : status;
-  const rows = await fetchProposals(mappedStatus);
-  return rows.map((p) => {
-    const payload = (p.payloadJson || {}) as Record<string, unknown>;
-    const cardSchema = (payload.cardSchema || {}) as Record<string, unknown>;
-    return {
-      id: p.id,
-      capability: typeof payload.capability === 'string' ? payload.capability : p.operation,
-      riskLevel: p.riskLevel,
-      targetType: p.targetType,
-      targetId: p.targetId || '',
-      title: typeof payload.title === 'string' ? payload.title : p.rationale,
-      status:
-        p.status === 'pending_approval'
-          ? 'pending'
-          : p.status === 'stale' || p.status === 'expired'
-            ? 'failed'
-            : (p.status as ApprovalItem['status']),
-      cardSchemaJson: cardSchema as ApprovalItem['cardSchemaJson'],
-      userDecisionJson: p.userDecisionJson,
-      createdAt: p.createdAt,
-    };
-  });
 }
 
 export async function confirmMemory(

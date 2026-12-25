@@ -89,6 +89,7 @@
 | REQ-20261225-04 | [查看](REQ-20261225-04-wechat-writer-exit-gate/README.md) | Phase 4 切片 4.4：`wechat-writer` 零核心代码接入与 Exit Gate | 已完成（零核心改动/6 步回流全通 + 门禁全绿） | 2026-12-25 |
 | REQ-20261225-05 | [查看](REQ-20261225-05-proactive-sentinel-and-mobile-api/README.md) | Phase 5 切片 5.1：主动哨兵升级、克制提案与移动端聚合同步 | 已完成（6 规则/日限 3 条幂等/push 隔离/home 聚合/附件触发解析 + 门禁全绿） | 2026-12-25 |
 | REQ-20261225-06 | [查看](REQ-20261225-06-mobile-foundation-and-theme/README.md) | Phase 5 切片 5.2：唤醒 `apps/mobile` 底座、SecureStore、死信离线队列与 Loop 双主题 | 已完成（954 包独立安装/SecureStore/死信退避/Loop 双主题 + 门禁全绿） | 2026-12-25 |
+| REQ-20261225-07 | [查看](REQ-20261225-07-mobile-screens-and-phase5-exit-gate/README.md) | Phase 5 切片 5.3：重构移动端 4 大核心闭环页面与 Phase 5 Exit Gate | 已完成（双主题 6 页/修死循环/SDUI 实操/Exit Gate 全通/总门禁接入移动端 + 全绿） | 2026-12-25 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 
