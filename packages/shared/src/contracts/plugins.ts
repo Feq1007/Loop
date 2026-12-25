@@ -35,6 +35,7 @@ export const CreateWealthLedgerRecordInputSchema = z.object({
   note: z.string().optional(),
   rawText: z.string().optional(),
 });
+export type CreateWealthLedgerRecordInput = z.infer<typeof CreateWealthLedgerRecordInputSchema>;
 
 export const ReverseWealthLedgerRecordInputSchema = z.object({
   reason: z.string().optional(),
@@ -47,6 +48,7 @@ export const ImportWealthBillsInputSchema = z.object({
   rawText: z.string().optional(),
   taskId: z.string().optional(),
 });
+export type ImportWealthBillsInput = z.infer<typeof ImportWealthBillsInputSchema>;
 
 export const SpokeStageStateSchema = z
   .object({

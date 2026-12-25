@@ -141,6 +141,7 @@ export function invalidationKeysForEvent(
     add(['plugins']);
     add(['plugin-records']);
     add(['spoke-workspace']);
+    add(['knowledge-overview']);
     add(['tasks']);
     add(['goals']);
     add(['calendar']);

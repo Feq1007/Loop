@@ -22,6 +22,7 @@ import {
   CreateSpokeTaskResponseSchema,
   CreateTaskInputSchema,
   CreateTimeEntryInputSchema,
+  CreateWealthLedgerRecordInputSchema,
   DeleteMemoryResponseSchema,
   DeleteParseJobResponseSchema,
   DeleteScheduleAllocationResponseSchema,
@@ -34,7 +35,12 @@ import {
   ExploreStateResponseSchema,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
+  ImportWealthBillsInputSchema,
+  ImportWealthBillsResponseSchema,
+  IndexKnowledgeSourceInputSchema,
+  KnowledgeOverviewResponseSchema,
   KnowledgeSearchResponseSchema,
+  KnowledgeSourceResponseSchema,
   LinkTaskToGoalInputSchema,
   LinkTaskToGoalResponseSchema,
   MemoryListResponseSchema,
@@ -48,6 +54,7 @@ import {
   PlanVersionListResponseSchema,
   PluginListResponseSchema,
   PluginRecordListResponseSchema,
+  PluginRecordResponseSchema,
   ProposalApproveResponseSchema,
   ProposalDecisionInputSchema,
   ProposalDetailResponseSchema,
@@ -59,6 +66,8 @@ import {
   RegisterSpokeArtifactInputSchema,
   RegisterSpokeArtifactResponseSchema,
   RetryParseJobInputSchema,
+  ReverseWealthLedgerRecordInputSchema,
+  ReverseWealthLedgerRecordResponseSchema,
   ProposeCandidateMemoryResponseSchema,
   PromoteSessionInputSchema,
   type ReviewWindowInput,
@@ -117,6 +126,9 @@ import type {
   CreateSpokeTaskInput,
   CreateTaskInput,
   CreateTimeEntryInput,
+  CreateWealthLedgerRecordInput,
+  ImportWealthBillsInput,
+  IndexKnowledgeSourceInput,
   LinkTaskToGoalInput,
   PatchExploreStateInput,
   PersonalSchedulePrefs,
@@ -661,8 +673,42 @@ export const api = {
       { method: 'DELETE' }
     ),
 
-  searchKnowledge: (query: string) => {
+  createWealthLedgerRecord: (input: CreateWealthLedgerRecordInput) =>
+    requestData(
+      '/api/v1/plugins/wealth-ledger/records',
+      (raw) => PluginRecordResponseSchema.parse(raw),
+      { method: 'POST', body: CreateWealthLedgerRecordInputSchema.parse(input) }
+    ),
+
+  reverseWealthLedgerRecord: (recordId: string, reason?: string) =>
+    requestData(
+      `/api/v1/plugins/wealth-ledger/records/${encodeURIComponent(recordId)}/reverse`,
+      (raw) => ReverseWealthLedgerRecordResponseSchema.parse(raw),
+      { method: 'POST', body: ReverseWealthLedgerRecordInputSchema.parse({ reason }) }
+    ),
+
+  importWealthBills: (input: ImportWealthBillsInput) =>
+    requestData(
+      '/api/v1/plugins/wealth-ledger/import-bills',
+      (raw) => ImportWealthBillsResponseSchema.parse(raw),
+      { method: 'POST', body: ImportWealthBillsInputSchema.parse(input) }
+    ),
+
+  getKnowledgeOverview: () =>
+    requestData('/api/v1/knowledge/overview', (raw) =>
+      KnowledgeOverviewResponseSchema.parse(raw)
+    ),
+
+  indexKnowledgeSource: (input: IndexKnowledgeSourceInput) =>
+    requestData(
+      '/api/v1/knowledge/sources',
+      (raw) => KnowledgeSourceResponseSchema.parse(raw),
+      { method: 'POST', body: IndexKnowledgeSourceInputSchema.parse(input) }
+    ),
+
+  searchKnowledge: (query: string, sourceType?: string) => {
     const params = new URLSearchParams({ q: query });
+    if (sourceType && sourceType !== 'all') params.set('sourceType', sourceType);
     return requestData(`/api/v1/knowledge/search?${params.toString()}`, (raw) =>
       KnowledgeSearchResponseSchema.parse(raw)
     );

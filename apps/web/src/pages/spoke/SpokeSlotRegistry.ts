@@ -6,7 +6,9 @@ import type {
 } from '@workplatform/shared';
 
 import { DevStudioSlot } from './DevStudioSlot';
+import { ReadingSlot } from './ReadingSlot';
 import { VideoStudioSlot } from './VideoStudioSlot';
+import { WealthLedgerSlot } from './WealthLedgerSlot';
 
 export interface SpokeSlotProps {
   plugin: PluginManifest;
@@ -22,6 +24,8 @@ export interface SpokeSlotProps {
 export const SPOKE_SLOT_REGISTRY: Record<string, ComponentType<SpokeSlotProps>> = {
   'video-studio': VideoStudioSlot,
   'dev-studio': DevStudioSlot,
+  'wealth-ledger': WealthLedgerSlot,
+  reading: ReadingSlot,
 };
 
 export function resolveSpokeSlot(slotId?: string | null): ComponentType<SpokeSlotProps> | null {

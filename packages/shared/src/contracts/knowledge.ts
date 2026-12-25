@@ -56,3 +56,4 @@ export const IndexKnowledgeSourceInputSchema = z.object({
 export const KnowledgeOverviewResponseSchema = ApiDataSchema(KnowledgeOverviewSchema);
 export const KnowledgeSourceResponseSchema = ApiDataSchema(KnowledgeSourceSchema);
 export const KnowledgeSearchResponseSchema = ApiDataSchema(z.array(KnowledgeSearchResultSchema));
+export type IndexKnowledgeSourceInput = z.infer<typeof IndexKnowledgeSourceInputSchema>;
