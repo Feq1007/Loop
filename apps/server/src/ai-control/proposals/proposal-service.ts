@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 import { db } from '../../db/index.js';
 import { agentRuns, executionRecords, goals, proposals, tasks } from '../../db/schema.js';
 import { nowIso } from '../../config.js';
-import { broadcastSse } from '../../domain/events.js';
+import { appendDomainEventTx, broadcastSse } from '../../domain/events.js';
 import { createGoal, linkTaskToGoal } from '../../domain/goal-service.js';
 import { createCategoryTask, promoteIdeaTask, updateTaskFields } from '../../domain/task-service.js';
 import { crystallizeIdeaFromSession } from '../../domain/bill-import-service.js';
@@ -179,7 +179,9 @@ export function getProposalDetail(proposalId: string) {
   return { proposal, executionRecords: records };
 }
 
-function executeDomainCommand(proposal: typeof proposals.$inferSelect): Record<string, unknown> {
+async function executeDomainCommand(
+  proposal: typeof proposals.$inferSelect
+): Promise<Record<string, unknown>> {
   const p = proposal.payloadJson as Record<string, any>;
 
   if (proposal.operation === 'goal.create') {
@@ -387,6 +389,21 @@ function executeDomainCommand(proposal: typeof proposals.$inferSelect): Record<s
     };
   }
 
+  if (proposal.operation === 'mcp_tool_call') {
+    const toolName = typeof p.toolName === 'string' ? p.toolName.trim() : '';
+    if (!toolName) throw new Error('MCP_TOOL_NAME_REQUIRED');
+    const rawArgs =
+      p.args && typeof p.args === 'object' && !Array.isArray(p.args)
+        ? { ...(p.args as Record<string, unknown>) }
+        : {};
+    if (!rawArgs.idempotencyKey) {
+      rawArgs.idempotencyKey = `cmd_${proposal.id}`;
+    }
+    const { invokeMcpTool } = await import('../../mcp/server.js');
+    const out = await invokeMcpTool(toolName, rawArgs);
+    return { toolName, ok: out.ok, data: out.data };
+  }
+
   throw new Error(`UNSUPPORTED_PROPOSAL_OPERATION: ${proposal.operation}`);
 }
 
@@ -459,7 +476,7 @@ export async function approveProposal(proposalId: string, decisionNote = 'Approv
   const recId = `exr_${ulid()}`;
   let result: Record<string, unknown>;
   try {
-    result = executeDomainCommand(proposal);
+    result = await executeDomainCommand(proposal);
   } catch (err) {
     const msg = (err as Error).message;
     db.insert(executionRecords)
@@ -505,6 +522,28 @@ export async function approveProposal(proposalId: string, decisionNote = 'Approv
       })
       .where(eq(proposals.id, proposal.id))
       .run();
+
+    if (proposal.operation === 'approval.request') {
+      const payload = (proposal.payloadJson || {}) as Record<string, unknown>;
+      const workerThreadId =
+        typeof payload.workerThreadId === 'string' ? payload.workerThreadId : null;
+      appendDomainEventTx(tx, {
+        aggregateType: 'approval',
+        aggregateId: proposal.id,
+        aggregateVersion: 2,
+        eventType: 'approval.approved',
+        actorType: 'user',
+        actorId: 'user',
+        idempotencyKey: `prop_evt_${proposal.id}_approved`,
+        payload: {
+          approvalId: proposal.id,
+          decision: 'approved',
+          workerThreadId,
+          targetId: proposal.targetId,
+          userDecision: { decisionNote },
+        },
+      });
+    }
   });
 
   const updated = db.select().from(proposals).where(eq(proposals.id, proposal.id)).get()!;
@@ -536,15 +575,39 @@ export async function rejectProposal(proposalId: string, decisionNote = 'Rejecte
   }
 
   const ts = nowIso();
-  db.update(proposals)
-    .set({
-      status: 'rejected',
-      decisionNote,
-      decidedAt: ts,
-      updatedAt: ts,
-    })
-    .where(eq(proposals.id, proposal.id))
-    .run();
+  db.transaction((tx) => {
+    tx.update(proposals)
+      .set({
+        status: 'rejected',
+        decisionNote,
+        decidedAt: ts,
+        updatedAt: ts,
+      })
+      .where(eq(proposals.id, proposal.id))
+      .run();
+
+    if (proposal.operation === 'approval.request') {
+      const payload = (proposal.payloadJson || {}) as Record<string, unknown>;
+      const workerThreadId =
+        typeof payload.workerThreadId === 'string' ? payload.workerThreadId : null;
+      appendDomainEventTx(tx, {
+        aggregateType: 'approval',
+        aggregateId: proposal.id,
+        aggregateVersion: 2,
+        eventType: 'approval.rejected',
+        actorType: 'user',
+        actorId: 'user',
+        idempotencyKey: `prop_evt_${proposal.id}_rejected`,
+        payload: {
+          approvalId: proposal.id,
+          decision: 'rejected',
+          workerThreadId,
+          targetId: proposal.targetId,
+          userDecision: { decisionNote },
+        },
+      });
+    }
+  });
 
   const updated = db.select().from(proposals).where(eq(proposals.id, proposal.id)).get()!;
   broadcastSse('proposal.rejected', { proposal: updated });

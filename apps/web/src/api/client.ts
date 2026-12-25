@@ -107,6 +107,8 @@ import {
   TriggerSpokeStageAiResponseSchema,
   TypedTaskClosureInputSchema,
   TypedTaskClosureResponseSchema,
+  UnifiedRunListResponseSchema,
+  UnifiedRunTimelineResponseSchema,
   UpdateGoalInputSchema,
   UpdateHarnessPrefsInputSchema,
   UpdateScheduleAllocationInputSchema,
@@ -291,6 +293,23 @@ export const api = {
     request(`/api/v1/orchestrator/runs/${encodeURIComponent(runId)}/events?cursor=${cursor}`, {
       parse: (raw) => OrchestratorEventsResponseSchema.parse(raw),
     }),
+
+  listUnifiedRuns: (options: { limit?: number; status?: string; taskId?: string; executorId?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (options.limit) params.set('limit', String(options.limit));
+    if (options.status) params.set('status', options.status);
+    if (options.taskId) params.set('taskId', options.taskId);
+    if (options.executorId) params.set('executorId', options.executorId);
+    const suffix = params.size > 0 ? `?${params.toString()}` : '';
+    return requestData(`/api/v1/orchestrator/runs${suffix}`, (raw) =>
+      UnifiedRunListResponseSchema.parse(raw)
+    );
+  },
+
+  getUnifiedRunTimeline: (runId: string) =>
+    requestData(`/api/v1/orchestrator/runs/${encodeURIComponent(runId)}/timeline`, (raw) =>
+      UnifiedRunTimelineResponseSchema.parse(raw)
+    ),
 
   cancelOrchestratedRun: (runId: string, reason?: string) =>
     requestData(

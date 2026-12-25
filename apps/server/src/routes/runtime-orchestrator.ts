@@ -48,6 +48,8 @@ import {
   TokenVerifyResponseSchema,
   ToolGatewayInvokeInputSchema,
   ToolGatewayResponseSchema,
+  UnifiedRunListResponseSchema,
+  UnifiedRunTimelineResponseSchema,
   UpdateRunStatusInputSchema,
   UpdateHarnessPrefsInputSchema,
   UpdateRuntimeAgentInputSchema,
@@ -61,7 +63,9 @@ import {
   cancelOrchestratedRun,
   getHarnessPrefs,
   getOrchestratedRunTree,
+  getUnifiedRunTimeline,
   listRunEventsAfter,
+  listUnifiedRuns,
   reconcileOrchestratedRun,
   startOrchestratedRun,
   steerOrchestratedRun,
@@ -344,6 +348,23 @@ export function registerRuntimeOrchestratorRoutes(app: FastifyInstance) {
     }
   });
 
+  app.get('/api/v1/orchestrator/runs', async (req) => {
+    const q = req.query as {
+      limit?: string;
+      status?: string;
+      taskId?: string;
+      executorId?: string;
+    };
+    return UnifiedRunListResponseSchema.parse({
+      data: listUnifiedRuns({
+        limit: q.limit ? Number(q.limit) : 30,
+        status: q.status,
+        taskId: q.taskId,
+        executorId: q.executorId,
+      }),
+    });
+  });
+
   app.post('/api/v1/orchestrator/runs', async (req, reply) => {
     const body = StartOrchestratedRunInputSchema.parse(req.body ?? {});
     try {
@@ -359,6 +380,13 @@ export function registerRuntimeOrchestratorRoutes(app: FastifyInstance) {
     const tree = getOrchestratedRunTree(runId);
     if (!tree) return reply.code(404).send({ error: 'RUN_NOT_FOUND' });
     return OrchestratorRunTreeResponseSchema.parse({ data: tree });
+  });
+
+  app.get('/api/v1/orchestrator/runs/:runId/timeline', async (req, reply) => {
+    const { runId } = req.params as { runId: string };
+    const timeline = getUnifiedRunTimeline(runId);
+    if (!timeline) return reply.code(404).send({ error: 'RUN_NOT_FOUND' });
+    return UnifiedRunTimelineResponseSchema.parse({ data: timeline });
   });
 
   app.get('/api/v1/orchestrator/runs/:runId/events', async (req, reply) => {

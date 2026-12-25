@@ -91,6 +91,7 @@
 | REQ-20261225-06 | [查看](REQ-20261225-06-mobile-foundation-and-theme/README.md) | Phase 5 切片 5.2：唤醒 `apps/mobile` 底座、SecureStore、死信离线队列与 Loop 双主题 | 已完成（954 包独立安装/SecureStore/死信退避/Loop 双主题 + 门禁全绿） | 2026-12-25 |
 | REQ-20261225-07 | [查看](REQ-20261225-07-mobile-screens-and-phase5-exit-gate/README.md) | Phase 5 切片 5.3：重构移动端 4 大核心闭环页面与 Phase 5 Exit Gate | 已完成（双主题 6 页/修死循环/SDUI 实操/Exit Gate 全通/总门禁接入移动端 + 全绿） | 2026-12-25 |
 | REQ-20261225-08 | [查看](REQ-20261225-08-agy-codex-cli-harness-and-mcp/README.md) | 优化切片 A：接入本机 `agy` 与 `codex` 成熟 CLI Harness 及标准 MCP 桥接 | 已完成（agy/codex 适配器/标准 MCP 握手/stdio 桥接/一键派发 + 门禁全绿） | 2026-12-25 |
+| REQ-20261225-09 | [查看](REQ-20261225-09-control-plane-closed-loop-and-monitor/README.md) | 优化切片 B：修通控制面断链与统一 AI Harness 运行控制台 | 已完成（mcp_tool_call/Outbox 唤醒/统一运行监控台 + 门禁全绿） | 2026-12-25 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

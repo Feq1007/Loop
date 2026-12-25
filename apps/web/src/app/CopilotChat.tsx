@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, Check, Loader2, Sparkles, ShieldAlert, X } from 'lucide-react';
 import { api } from '../api/client';
 import { streamSessionMessage } from '../api/session-stream';
-import { AutoGrowTextarea, MarkdownView } from '../design-system';
+import { AutoGrowTextarea, MarkdownView, SegmentedControl } from '../design-system';
+import { HarnessConsolePanel } from '../components/HarnessConsolePanel';
 import { errorMessage, formatDateTime } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
 
@@ -53,6 +54,7 @@ export function CopilotChat() {
   const [streamError, setStreamError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyProposalId, setBusyProposalId] = useState<string | null>(null);
+  const [drawerTab, setDrawerTab] = useState<'chat' | 'runs'>('chat');
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -246,6 +248,23 @@ export function CopilotChat() {
 
   return (
     <div className="copilot-chat">
+      <div style={{ padding: '8px 12px 0' }}>
+        <SegmentedControl
+          ariaLabel="副驾驶视图"
+          value={drawerTab}
+          onChange={setDrawerTab}
+          options={[
+            ['chat', '对话'],
+            ['runs', '运行监控'],
+          ]}
+        />
+      </div>
+      {drawerTab === 'runs' ? (
+        <div className="copilot-chat__scroll">
+          <HarnessConsolePanel compact />
+        </div>
+      ) : (
+        <>
       <div className="copilot-chat__scroll" ref={scrollRef}>
         <p className="copilot-chat__hint">
           副驾驶通过统一 Python Runtime 流式回复，待决策提案来自真实 proposals；Worker 离线时会显式报错，不会回退关键词假回复。
@@ -378,6 +397,8 @@ export function CopilotChat() {
           <ArrowUp size={15} aria-hidden="true" />
         </button>
       </form>
+        </>
+      )}
     </div>
   );
 }

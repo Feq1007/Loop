@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Activity, RefreshCw } from 'lucide-react';
 import { api } from '../api/client';
 import { PersonalSchedulePrefsCard } from '../components/PersonalSchedulePrefsCard';
+import { HarnessConsolePanel } from '../components/HarnessConsolePanel';
 import { QueryError } from '../components/QueryError';
 import { SkeletonGroup } from '../design-system';
 import { errorMessage } from '../lib/format';
@@ -37,6 +38,8 @@ export function SystemStatusPage() {
       </header>
 
       <PersonalSchedulePrefsCard />
+
+      <HarnessConsolePanel />
 
       {isError ? (
         <QueryError message={`健康检查失败：${errorMessage(error)}`} onRetry={() => void refetch()} />

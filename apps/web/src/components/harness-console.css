@@ -1,0 +1,242 @@
+.harness-console {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.harness-console.is-compact {
+  padding: var(--s-3);
+  border: none;
+  background: transparent;
+}
+
+.harness-console__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+}
+
+.harness-console__head h2 {
+  margin: 2px 0 0;
+  font-size: var(--t-lg);
+  color: var(--ink);
+}
+
+.harness-console.is-compact .harness-console__head h2 {
+  font-size: var(--t-md);
+}
+
+.harness-console__head-actions {
+  display: flex;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+.harness-exec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--s-2);
+}
+
+.harness-console.is-compact .harness-exec-grid {
+  grid-template-columns: 1fr;
+}
+
+.harness-exec-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.harness-exec-card.is-default {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 65%, var(--surface-2));
+}
+
+.harness-exec-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.harness-exec-card__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-sm);
+  color: var(--ink);
+}
+
+.harness-exec-card__detail {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  word-break: break-all;
+}
+
+.harness-exec-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.harness-exec-card__meta {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.harness-runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.harness-runs__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.harness-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.harness-run-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.harness-run-item {
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.harness-run-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+}
+
+.harness-run-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+
+.harness-run-executor {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.harness-run-prompt {
+  font-size: 12.5px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.harness-run-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.harness-timeline {
+  border-top: 1px solid var(--line);
+  padding: var(--s-3);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.harness-timeline__err {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--r-xs);
+  background: var(--err-soft);
+  color: var(--err);
+  font-size: 12px;
+}
+
+.harness-steer-form {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.harness-steer-form .loop-input {
+  flex: 1;
+}
+
+.harness-timeline__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.harness-timeline__list li {
+  display: grid;
+  grid-template-columns: minmax(110px, auto) 1fr auto;
+  gap: var(--s-2);
+  align-items: baseline;
+  font-size: 12px;
+}
+
+.harness-timeline__type {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.harness-timeline__sum {
+  color: var(--ink-2);
+  word-break: break-word;
+}
+
+.harness-timeline__list small {
+  color: var(--ink-3);
+  font-size: 11px;
+}

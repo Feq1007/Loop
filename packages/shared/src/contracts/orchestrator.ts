@@ -220,8 +220,49 @@ export type HarnessExecutorId = z.infer<typeof HarnessExecutorIdSchema>;
 export type HarnessPrefs = z.infer<typeof HarnessPrefsSchema>;
 export type UpdateHarnessPrefsInput = z.infer<typeof UpdateHarnessPrefsInputSchema>;
 
+export const UnifiedRunSummarySchema = z
+  .object({
+    id: z.string(),
+    threadId: z.string(),
+    agentId: z.string(),
+    taskId: z.string().nullable(),
+    sessionId: z.string().nullable(),
+    executorId: z.string(),
+    status: z.string(),
+    mode: z.string(),
+    prompt: z.string(),
+    summary: z.string().nullable(),
+    errorMessage: z.string().nullable(),
+    stepCount: z.number().int(),
+    eventsCount: z.number().int(),
+    steerable: z.boolean(),
+    startedAt: z.string(),
+    finishedAt: z.string().nullable(),
+    updatedAt: z.string(),
+  })
+  .strict();
+
+export const UnifiedRunTimelineItemSchema = z
+  .object({
+    id: z.string(),
+    source: z.enum(['step', 'event']),
+    type: z.string(),
+    summary: z.string(),
+    toolName: z.string().nullable().optional(),
+    payload: z.record(z.string(), z.unknown()).nullable().optional(),
+    timestamp: z.string(),
+  })
+  .strict();
+
+export type UnifiedRunSummary = z.infer<typeof UnifiedRunSummarySchema>;
+export type UnifiedRunTimelineItem = z.infer<typeof UnifiedRunTimelineItemSchema>;
+
 export const ExecutorListResponseSchema = ApiDataSchema(z.array(ExecutorDescriptorSchema));
 export const HarnessPrefsResponseSchema = ApiDataSchema(HarnessPrefsSchema);
+export const UnifiedRunListResponseSchema = ApiDataSchema(z.array(UnifiedRunSummarySchema));
+export const UnifiedRunTimelineResponseSchema = ApiDataSchema(
+  z.array(UnifiedRunTimelineItemSchema)
+);
 export const OrchestratorStartResponseSchema = ApiDataSchema(OrchestratorStartResultSchema);
 export const OrchestratorRunTreeResponseSchema = ApiDataSchema(OrchestratorRunTreeSchema);
 export const SteerRunResponseSchema = ApiDataSchema(SteerRunResultSchema);

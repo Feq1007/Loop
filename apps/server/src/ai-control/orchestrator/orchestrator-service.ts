@@ -1,5 +1,5 @@
 import { ulid } from 'ulid';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db/index.js';
 import {
   HarnessPrefsSchema,
@@ -9,6 +9,7 @@ import {
 import {
   agentRuns,
   agentRunSnapshots,
+  agentRunSteps,
   executorHandles,
   memories,
   runEvents,
@@ -37,6 +38,7 @@ import {
 import { selectExecutorForTask } from './execution-router.js';
 import { markProposalsStaleByRunIds } from '../proposals/proposal-service.js';
 import { markApprovalsStaleByWorkerThreads } from '../../domain/approval-service.js';
+import { interruptAgentRun } from '../../domain/runtime-run-service.js';
 
 export const MAX_GLOBAL_ACTIVE_RUNS = 8;
 
@@ -512,6 +514,9 @@ export async function steerOrchestratedRun(runId: string, message: string) {
         message
       );
     }
+  } else {
+    // Bridge runs initiated via legacy startAgentRun() directly to Python Worker interrupt signal.
+    await interruptAgentRun({ runId, signal: 'steer', steeringNote: message });
   }
 
   const ts = nowIso();
@@ -592,6 +597,10 @@ export async function cancelOrchestratedRun(runId: string, reason = 'Cancelled b
         .where(eq(executorHandles.id, handleRow.id))
         .run();
       executorRegistry.decrementActive(handleRow.executorId);
+    } else {
+      await interruptAgentRun({ runId: r.id, signal: 'cancel', steeringNote: reason }).catch(
+        () => {}
+      );
     }
 
     transitionRunState({
@@ -777,6 +786,118 @@ export function getOrchestratedRunTree(runId: string) {
     eventsCount: events.length,
     lastSeq: events.length > 0 ? events[events.length - 1].seq : 0,
   };
+}
+
+export function listUnifiedRuns(filter?: {
+  limit?: number;
+  status?: string;
+  taskId?: string;
+  executorId?: string;
+}) {
+  const conds = [];
+  if (filter?.status) conds.push(eq(agentRuns.status, filter.status));
+  if (filter?.taskId) conds.push(eq(agentRuns.taskId, filter.taskId));
+  const limit = Math.min(Math.max(filter?.limit || 30, 1), 100);
+  const rows = (
+    conds.length > 0
+      ? db
+          .select()
+          .from(agentRuns)
+          .where(and(...conds))
+          .orderBy(desc(agentRuns.startedAt))
+          .limit(limit)
+          .all()
+      : db.select().from(agentRuns).orderBy(desc(agentRuns.startedAt)).limit(limit).all()
+  );
+
+  const out = rows
+    .map((r) => {
+      const executorId = r.executorId || 'builtin-python-langgraph';
+      const eventsCount = db
+        .select({ seq: runEvents.seq })
+        .from(runEvents)
+        .where(eq(runEvents.runId, r.id))
+        .all().length;
+      const stepsCount = db
+        .select({ id: agentRunSteps.id })
+        .from(agentRunSteps)
+        .where(eq(agentRunSteps.runId, r.id))
+        .all().length;
+      return {
+        id: r.id,
+        threadId: r.threadId,
+        agentId: r.agentId,
+        taskId: r.taskId ?? null,
+        sessionId: r.sessionId ?? null,
+        executorId,
+        status: r.status,
+        mode: r.mode,
+        prompt: r.prompt,
+        summary: r.summary ?? null,
+        errorMessage: r.errorMessage ?? null,
+        stepCount: Math.max(r.stepCount, stepsCount),
+        eventsCount,
+        steerable: executorId === 'builtin-python-langgraph',
+        startedAt: r.startedAt,
+        finishedAt: r.finishedAt ?? null,
+        updatedAt: r.updatedAt,
+      };
+    })
+    .filter((r) => (!filter?.executorId ? true : r.executorId === filter.executorId));
+  return out;
+}
+
+export function getUnifiedRunTimeline(runId: string) {
+  const run = db.select().from(agentRuns).where(eq(agentRuns.id, runId)).get();
+  if (!run) return null;
+
+  const steps = db
+    .select()
+    .from(agentRunSteps)
+    .where(eq(agentRunSteps.runId, runId))
+    .orderBy(asc(agentRunSteps.stepNo))
+    .all()
+    .map((s) => ({
+      id: s.id,
+      source: 'step' as const,
+      type: `step.${s.stepType}`,
+      summary: s.summary,
+      toolName: s.toolName ?? null,
+      payload:
+        s.inputJson || s.outputJson
+          ? {
+              ...(s.inputJson ? { input: s.inputJson } : {}),
+              ...(s.outputJson ? { output: s.outputJson } : {}),
+            }
+          : null,
+      timestamp: s.createdAt,
+    }));
+
+  const events = db
+    .select()
+    .from(runEvents)
+    .where(eq(runEvents.runId, runId))
+    .orderBy(asc(runEvents.seq))
+    .all()
+    .map((e) => ({
+      id: e.eventId,
+      source: 'event' as const,
+      type: e.type,
+      summary:
+        typeof (e.payloadJson as Record<string, unknown>)?.summary === 'string'
+          ? String((e.payloadJson as Record<string, unknown>).summary)
+          : e.type,
+      toolName:
+        typeof (e.payloadJson as Record<string, unknown>)?.tool === 'string'
+          ? String((e.payloadJson as Record<string, unknown>).tool)
+          : typeof (e.payloadJson as Record<string, unknown>)?.toolName === 'string'
+            ? String((e.payloadJson as Record<string, unknown>).toolName)
+            : null,
+      payload: (e.payloadJson as Record<string, unknown>) || null,
+      timestamp: e.createdAt,
+    }));
+
+  return [...steps, ...events].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 }
 
 export { listRunEventsAfter };
