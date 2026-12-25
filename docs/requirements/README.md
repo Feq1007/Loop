@@ -86,6 +86,7 @@
 | REQ-20261225-01 | [查看](REQ-20261225-01-spoke-pipeline-engine/README.md) | Phase 4 切片 4.1：Spoke 流程插件契约与通用流水线工坊引擎 | 已完成（manifest/无硬编码宿主/流水线引擎/通用工坊页 + 门禁全绿） | 2026-12-25 |
 | REQ-20261225-02 | [查看](REQ-20261225-02-video-dev-spoke-slots/README.md) | Phase 4 切片 4.2：`video-studio` 与 `dev-studio` 深度工坊及沙箱安全加固 | 已完成（双槽位/env 剥离/R3 门控兼容 + 门禁全绿） | 2026-12-25 |
 | REQ-20261225-03 | [查看](REQ-20261225-03-wealth-reading-spoke-slots/README.md) | Phase 4 切片 4.3：`wealth-ledger` 与 `reading` 重交互工坊 | 已完成（4 内置槽位全齐/账单汇总/FTS5 切片 + 门禁全绿） | 2026-12-25 |
+| REQ-20261225-04 | [查看](REQ-20261225-04-wechat-writer-exit-gate/README.md) | Phase 4 切片 4.4：`wechat-writer` 零核心代码接入与 Exit Gate | 已完成（零核心改动/6 步回流全通 + 门禁全绿） | 2026-12-25 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

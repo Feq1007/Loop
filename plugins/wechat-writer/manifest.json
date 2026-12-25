@@ -1,0 +1,140 @@
+{
+  "id": "wechat-writer",
+  "name": "公众号制作工坊",
+  "version": "3.5.0",
+  "apiVersion": "3.0",
+  "categoryDir": "09_其他",
+  "description": "零核心代码声明式工坊：固化选题、素材核查、大纲、初稿打磨、排版发布与复盘沉淀 6 步公众号生产流水线",
+  "icon": "pen",
+  "hueToken": "--c-review",
+  "permissions": [
+    "tasks:read",
+    "tasks:update_progress",
+    "artifacts:register",
+    "memory:read",
+    "memory:propose"
+  ],
+  "pipeline": {
+    "allowAdHocTasks": true,
+    "externalEntries": [
+      {
+        "id": "open-mp",
+        "label": "打开公众平台",
+        "kind": "url",
+        "target": "https://mp.weixin.qq.com/",
+        "description": "前往微信公众平台后台排版与发布"
+      },
+      {
+        "id": "copy-vault-dir",
+        "label": "复制文章目录",
+        "kind": "vault_dir",
+        "target": "{vaultPath}",
+        "description": "复制当前公众号文章在 Vault 中的相对路径"
+      },
+      {
+        "id": "mcp-handoff",
+        "label": "交给外部 Agent",
+        "kind": "mcp_handoff",
+        "target": "task",
+        "description": "刷新 CONTEXT.md 并复制标准 MCP 交接指令"
+      }
+    ],
+    "stages": [
+      {
+        "stageId": "topic",
+        "name": "选题与切入角",
+        "description": "锁定目标读者痛点、反常识切入点与核心论点",
+        "defaultClosureType": "note",
+        "estimatedMinutes": 30,
+        "agentId": "wechat_editor_agent",
+        "skillId": "wechat-topic-outline"
+      },
+      {
+        "stageId": "research",
+        "name": "素材解析与事实核查",
+        "description": "汇总参考资料、一手数据与可核验来源链接",
+        "defaultClosureType": "file",
+        "estimatedMinutes": 45,
+        "agentId": "wechat_editor_agent"
+      },
+      {
+        "stageId": "outline",
+        "name": "结构大纲与开篇钩子",
+        "description": "确定 30 秒开篇场景钩子与递进式章节骨架",
+        "defaultClosureType": "file",
+        "estimatedMinutes": 30,
+        "agentId": "wechat_editor_agent",
+        "skillId": "wechat-topic-outline",
+        "artifactType": "outline_markdown"
+      },
+      {
+        "stageId": "draft",
+        "name": "长文初稿与金句打磨",
+        "description": "完成长文正文、删减空话并提炼传播金句与小标题",
+        "defaultClosureType": "file",
+        "estimatedMinutes": 90,
+        "agentId": "wechat_editor_agent",
+        "skillId": "wechat-draft-polish",
+        "artifactType": "article_markdown"
+      },
+      {
+        "stageId": "layout_publish",
+        "name": "排版配图与发布",
+        "description": "完成封面/插图、排版预览与公众平台正式群发",
+        "defaultClosureType": "link",
+        "estimatedMinutes": 30,
+        "agentId": "wechat_editor_agent"
+      },
+      {
+        "stageId": "postmortem",
+        "name": "阅读数据复盘与记忆沉淀",
+        "description": "记录打开率、完读率与可复用写作偏好，送入记忆收件箱",
+        "defaultClosureType": "note",
+        "estimatedMinutes": 20,
+        "agentId": "wechat_editor_agent",
+        "skillId": "wechat-postmortem"
+      }
+    ]
+  },
+  "ui": {
+    "web": {
+      "viewMode": "generic_pipeline"
+    },
+    "mobile": {
+      "schemaVersion": "1.0",
+      "hubCardEndpoint": "/api/v1/plugins/wechat-writer/mobile/hub-card",
+      "sdui": {
+        "summaryMode": "tasks",
+        "activeLabel": "写作中",
+        "doneLabel": "已发布",
+        "listTitle": "近期公众号选题",
+        "extraMetric": "none",
+        "quickAction": {
+          "id": "new_wechat_topic",
+          "label": "+ 记一个公众号选题",
+          "route": "/plugins/wechat-writer"
+        }
+      }
+    }
+  },
+  "events": {
+    "onTaskPromoted": {
+      "agentProfile": "wechat_editor_agent",
+      "autoTrigger": false
+    },
+    "onTaskCompleted": {
+      "skill": "./skills/wechat-postmortem.md",
+      "autoTrigger": false
+    }
+  },
+  "ai": {
+    "agents": [
+      "./agents/editor-agent.yaml"
+    ],
+    "skills": [
+      "./skills/wechat-topic-outline.md",
+      "./skills/wechat-draft-polish.md",
+      "./skills/wechat-postmortem.md"
+    ]
+  }
+}

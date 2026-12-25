@@ -1,0 +1,20 @@
+id: wechat_editor_agent
+name: 公众号主编助手
+description: 协助完成公众号选题定位、素材核查、结构大纲、长文初稿打磨与发文复盘沉淀
+model_slot: cloud-reasoning
+skills:
+  - ./skills/wechat-topic-outline.md
+  - ./skills/wechat-draft-polish.md
+  - ./skills/wechat-postmortem.md
+tools:
+  - workbench.memory.search
+  - workbench.memory.propose
+  - workbench.artifacts.register
+  - workbench.tasks.update_progress
+memory_scopes:
+  - global
+  - wechat-writer
+budget:
+  max_steps: 12
+  max_runtime_seconds: 180
+  max_tool_calls: 16
