@@ -4,6 +4,20 @@ import { db } from '../db/index.js';
 import { pushDevices } from '../db/schema.js';
 import { config, nowIso } from '../config.js';
 
+export interface PushTransportPayload {
+  channel: 'expo' | 'bark';
+  url: string;
+  body?: unknown;
+}
+
+export type PushTransportFn = (payload: PushTransportPayload) => Promise<void> | void;
+
+let pushTransportForTest: PushTransportFn | null = null;
+
+export function setPushTransportForTest(fn: PushTransportFn | null) {
+  pushTransportForTest = fn;
+}
+
 export function registerPushDevice(input: {
   deviceId: string;
   platform: 'ios' | 'android' | string;
@@ -69,15 +83,20 @@ export async function sendMobilePushNotification(input: {
     }));
 
   if (expoMessages.length > 0) {
+    const expoUrl = 'https://exp.host/--/api/v2/push/send';
     try {
-      await fetch('https://exp.host/--/api/v2/push/send', {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(expoMessages),
-      });
+      if (pushTransportForTest) {
+        await pushTransportForTest({ channel: 'expo', url: expoUrl, body: expoMessages });
+      } else if (process.env.NODE_ENV !== 'test') {
+        await fetch(expoUrl, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(expoMessages),
+        });
+      }
     } catch (err) {
       console.warn('[Push] Expo Push dispatch failed:', (err as Error).message);
     }
@@ -86,7 +105,11 @@ export async function sendMobilePushNotification(input: {
   if (config.barkPushUrl) {
     try {
       const url = `${config.barkPushUrl}/${encodeURIComponent(input.title)}/${encodeURIComponent(input.body)}`;
-      await fetch(url);
+      if (pushTransportForTest) {
+        await pushTransportForTest({ channel: 'bark', url });
+      } else if (process.env.NODE_ENV !== 'test') {
+        await fetch(url);
+      }
     } catch (err) {
       console.warn('[Push] Bark notification failed:', (err as Error).message);
     }

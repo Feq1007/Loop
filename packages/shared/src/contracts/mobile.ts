@@ -5,6 +5,8 @@ import { AssetSchema } from './assets.js';
 import { MemorySchema } from './memory.js';
 import { JobSchema } from './parse-jobs.js';
 import { MobileHubCardSchema } from './plugins.js';
+import { ProposalSchema } from './proposals.js';
+import { SentinelAlertSchema } from './sentinel.js';
 import { TaskSchema } from './tasks.js';
 
 export const PushDeviceSchema = z
@@ -33,6 +35,8 @@ export const MobileHomePayloadSchema = z
       })
       .strict(),
     pendingApprovals: z.array(ApprovalSchema),
+    pendingProposals: z.array(ProposalSchema).optional(),
+    sentinelAlerts: z.array(SentinelAlertSchema).optional(),
     todayFocus: z.array(TaskSchema),
     inboxIdeas: z.array(TaskSchema),
     runningJobs: z.array(JobSchema),
@@ -56,6 +60,7 @@ export const UploadMobileAttachmentInputSchema = z.object({
   createIdeaTitle: z.string().optional(),
   goalNote: z.string().optional(),
   tags: z.array(z.string()).optional(),
+  triggerParse: z.boolean().optional(),
 });
 
 export const UploadMobileAttachmentResponseSchema = ApiDataSchema(
@@ -65,6 +70,7 @@ export const UploadMobileAttachmentResponseSchema = ApiDataSchema(
       sizeBytes: z.number().int(),
       asset: AssetSchema,
       createdIdea: TaskSchema.nullable(),
+      parseJobId: z.string().nullable().optional(),
     })
     .strict()
 );

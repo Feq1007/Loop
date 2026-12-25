@@ -87,6 +87,7 @@
 | REQ-20261225-02 | [查看](REQ-20261225-02-video-dev-spoke-slots/README.md) | Phase 4 切片 4.2：`video-studio` 与 `dev-studio` 深度工坊及沙箱安全加固 | 已完成（双槽位/env 剥离/R3 门控兼容 + 门禁全绿） | 2026-12-25 |
 | REQ-20261225-03 | [查看](REQ-20261225-03-wealth-reading-spoke-slots/README.md) | Phase 4 切片 4.3：`wealth-ledger` 与 `reading` 重交互工坊 | 已完成（4 内置槽位全齐/账单汇总/FTS5 切片 + 门禁全绿） | 2026-12-25 |
 | REQ-20261225-04 | [查看](REQ-20261225-04-wechat-writer-exit-gate/README.md) | Phase 4 切片 4.4：`wechat-writer` 零核心代码接入与 Exit Gate | 已完成（零核心改动/6 步回流全通 + 门禁全绿） | 2026-12-25 |
+| REQ-20261225-05 | [查看](REQ-20261225-05-proactive-sentinel-and-mobile-api/README.md) | Phase 5 切片 5.1：主动哨兵升级、克制提案与移动端聚合同步 | 已完成（6 规则/日限 3 条幂等/push 隔离/home 聚合/附件触发解析 + 门禁全绿） | 2026-12-25 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

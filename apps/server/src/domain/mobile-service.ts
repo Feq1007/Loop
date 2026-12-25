@@ -7,8 +7,11 @@ import { tasks, idempotencyCache } from '../db/schema.js';
 import { config, isInsideDir, nowIso, sanitizeFolderPart } from '../config.js';
 import { listTasks, createIdeaTask } from './task-service.js';
 import { listApprovals } from './approval-service.js';
+import { listProposals } from '../ai-control/proposals/proposal-service.js';
 import { listJobs } from './job-service.js';
 import { searchMemories } from './memory-service.js';
+import { createParseJobsFromRequest } from './parse-job-service.js';
+import { evaluateSentinelAlerts } from './sentinel-service.js';
 import { listPlugins, buildMobileHubCard } from '../plugins/plugin-host.js';
 import { registerAsset } from './asset-service.js';
 import { broadcastSse } from './events.js';
@@ -38,6 +41,8 @@ const EXT_TO_ASSET_CAT: Record<string, string> = {
 export function getMobileHomePayload() {
   const allTasks = listTasks();
   const pendingApprovals = listApprovals('pending');
+  const pendingProposals = listProposals({ status: 'pending_approval', limit: 30 });
+  const sentinelAlerts = evaluateSentinelAlerts().slice(0, 10);
   const todayFocus = allTasks
     .filter((t) => (t.status === 'doing' || t.status === 'todo') && t.categoryDir !== '01_idea记录')
     .slice(0, 8);
@@ -64,6 +69,8 @@ export function getMobileHomePayload() {
       pendingMemories: pendingMemories.length,
     },
     pendingApprovals,
+    pendingProposals,
+    sentinelAlerts,
     todayFocus,
     inboxIdeas,
     runningJobs,
@@ -83,6 +90,7 @@ export function uploadMobileAttachment(input: {
   createIdeaTitle?: string;
   goalNote?: string;
   tags?: string[];
+  triggerParse?: boolean;
   idempotencyKey?: string;
 }) {
   if (input.idempotencyKey) {
@@ -147,11 +155,31 @@ export function uploadMobileAttachment(input: {
     meta: { sizeBytes: buf.length, originalFileName: input.fileName },
   });
 
+  let parseJobId: string | null = null;
+  const targetTaskId = createdIdea?.id || input.taskId;
+  if (input.triggerParse && targetTaskId) {
+    const parseOut = createParseJobsFromRequest({
+      taskId: targetTaskId,
+      source: {
+        type: 'attachment',
+        assetId: asset.id,
+        vaultPath: relPath,
+        fileName: input.fileName,
+        mimeType: input.mimeType,
+        sizeBytes: buf.length,
+      },
+      instruction: input.goalNote || `解析移动端上传附件：${input.fileName}`,
+      idempotencyKey: input.idempotencyKey ? `parse_${input.idempotencyKey}` : undefined,
+    });
+    parseJobId = parseOut.job.id;
+  }
+
   const payload = {
     relPath,
     sizeBytes: buf.length,
     asset,
     createdIdea,
+    parseJobId,
   };
 
   if (input.idempotencyKey) {
