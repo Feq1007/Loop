@@ -37,7 +37,7 @@ import { HUB_LOOP_ROUTES, HUB_ROUTE_META, type HubLoopRoute } from '../app/route
 import { ExternalAgentHandoffDialog } from '../components/ExternalAgentHandoffDialog';
 import { ChiefOfStaffCard } from '../components/ChiefOfStaffCard';
 import { TaskJumpCapsules, resolveTaskJumpTargets } from '../components/TaskJumpCapsules';
-import { Portal, SegmentedControl } from '../design-system';
+import { ClosureProofDialog, Portal, SegmentedControl } from '../design-system';
 import { prefersReducedMotion } from '../design-system/motion';
 import {
   endOfLocalDay,
@@ -710,6 +710,10 @@ export function TodayPage() {
   const motionEffects = useUiStore((state) => state.motionEffects);
   const [composer, setComposer] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [quickTaskTitle, setQuickTaskTitle] = useState('');
+  const [quickTaskBusy, setQuickTaskBusy] = useState(false);
+  const [proofTask, setProofTask] = useState<Task | null>(null);
+  const [completingTaskId, setCompletingTaskId] = useState<string | null>(null);
   const [taskFilter, setTaskFilter] = useState<'all' | 'todo' | 'doing'>('all');
   const [previewProposal, setPreviewProposal] = useState<Proposal | null>(null);
   const [handoffTask, setHandoffTask] = useState<Task | null>(null);
@@ -1017,6 +1021,91 @@ export function TodayPage() {
     }
   };
 
+  const invalidateTaskViews = async (extraKeys: string[][] = []) => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+      queryClient.invalidateQueries({ queryKey: ['user-live-brief'] }),
+      queryClient.invalidateQueries({ queryKey: ['goals'] }),
+      queryClient.invalidateQueries({ queryKey: ['review-metrics'] }),
+      queryClient.invalidateQueries({ queryKey: ['global-search'] }),
+      ...extraKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+    ]);
+  };
+
+  const submitQuickTask = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const title = quickTaskTitle.trim();
+    if (!title || quickTaskBusy) return;
+    setQuickTaskBusy(true);
+    try {
+      await api.createTask({
+        categoryDir: '06_个人成长',
+        title,
+        priority: 2,
+        closureType: 'check',
+        dueAt: endOfLocalDay().toISOString(),
+      });
+      setQuickTaskTitle('');
+      await invalidateTaskViews();
+      pushToast({
+        title: '今日待办已添加',
+        body: title,
+        tone: 'ok',
+      });
+    } catch (error) {
+      pushToast({
+        title: '添加今日待办失败',
+        body: readErrorMessage(error),
+        tone: 'err',
+      });
+    } finally {
+      setQuickTaskBusy(false);
+    }
+  };
+
+  const completeCheckTask = async (task: Task) => {
+    if (completingTaskId) return;
+    setCompletingTaskId(task.id);
+    try {
+      await api.submitClosureProof(task.id, {
+        closureType: 'check',
+        proofValue: '已完成',
+        note: '今日页一键完成',
+      });
+      await invalidateTaskViews([['task', task.id]]);
+      pushToast({
+        title: '已完成',
+        body: task.title,
+        tone: 'ok',
+      });
+    } catch (error) {
+      pushToast({
+        title: '完成任务失败',
+        body: readErrorMessage(error),
+        tone: 'err',
+      });
+    } finally {
+      setCompletingTaskId(null);
+    }
+  };
+
+  const submitProof = async (draft: {
+    closureType: 'check' | 'file' | 'link' | 'note';
+    summary: string;
+    evidenceRef?: string;
+  }) => {
+    if (!proofTask) return;
+    const ref = draft.evidenceRef?.trim() ?? '';
+    await api.submitClosureProof(proofTask.id, {
+      closureType: draft.closureType,
+      proofValue: ref || draft.summary,
+      note: draft.summary,
+    });
+    await invalidateTaskViews([['task', proofTask.id]]);
+    pushToast({ title: '闭环证明已提交', body: proofTask.title, tone: 'ok' });
+    setProofTask(null);
+  };
+
   const dismissIdea = async (idea: Task) => {
     try {
       await api.updateTask(idea.id, { status: 'canceled' });
@@ -1254,6 +1343,25 @@ export function TodayPage() {
             </div>
           </header>
 
+          <form className="loop-today-quickadd" onSubmit={(event) => void submitQuickTask(event)}>
+            <input
+              type="text"
+              value={quickTaskTitle}
+              onChange={(event) => setQuickTaskTitle(event.target.value)}
+              placeholder="直接添加一件今日待办，回车落盘…"
+              aria-label="直接添加一件今日待办"
+              maxLength={160}
+              disabled={quickTaskBusy}
+            />
+            <button
+              type="submit"
+              className="loop-btn loop-btn--primary loop-btn--sm"
+              disabled={!quickTaskTitle.trim() || quickTaskBusy}
+            >
+              {quickTaskBusy ? '添加中…' : '添加'}
+            </button>
+          </form>
+
           {tasksQuery.isError ? (
             <div className="loop-today-empty">
               <p>待办读取失败：{tasksError}</p>
@@ -1288,12 +1396,41 @@ export function TodayPage() {
                   className={`loop-today-item ${task.status === 'done' ? 'is-done' : ''}`}
                   style={{ '--hue': taskHue(task.categoryDir) } as CSSProperties}
                 >
-                  <span
-                    className={`loop-today-check ${task.status === 'done' ? 'is-done' : ''}`}
-                    aria-hidden="true"
-                  >
-                    {task.status === 'done' ? <Check size={12} /> : null}
-                  </span>
+                  {isOpenTask(task) ? (
+                    <button
+                      type="button"
+                      className={`loop-today-check is-clickable ${
+                        (task.closureType ?? 'check') !== 'check' ? 'is-proof' : ''
+                      }`}
+                      disabled={completingTaskId === task.id}
+                      aria-label={
+                        (task.closureType ?? 'check') === 'check'
+                          ? `一键完成：${task.title}`
+                          : `提交闭环证明：${task.title}`
+                      }
+                      data-tip={
+                        (task.closureType ?? 'check') === 'check'
+                          ? '点击一键完成'
+                          : '点击填写闭环证明'
+                      }
+                      onClick={() => {
+                        if ((task.closureType ?? 'check') === 'check') {
+                          void completeCheckTask(task);
+                        } else {
+                          setProofTask(task);
+                        }
+                      }}
+                    >
+                      {completingTaskId === task.id ? <Check size={12} /> : null}
+                    </button>
+                  ) : (
+                    <span
+                      className={`loop-today-check ${task.status === 'done' ? 'is-done' : ''}`}
+                      aria-hidden="true"
+                    >
+                      {task.status === 'done' ? <Check size={12} /> : null}
+                    </span>
+                  )}
                   <div className="loop-today-main">
                     <div className="loop-today-top">
                       {isOpenTask(task) ? (
@@ -1437,6 +1574,13 @@ export function TodayPage() {
       <ExternalAgentHandoffDialog
         task={handoffTask}
         onClose={() => setHandoffTask(null)}
+      />
+
+      <ClosureProofDialog
+        open={Boolean(proofTask)}
+        onClose={() => setProofTask(null)}
+        defaultType={proofTask?.closureType ?? 'check'}
+        onSubmit={submitProof}
       />
     </div>
   );

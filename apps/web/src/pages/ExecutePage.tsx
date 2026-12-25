@@ -258,6 +258,7 @@ export function ExecutePage() {
   const invalidate = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+      queryClient.invalidateQueries({ queryKey: ['user-live-brief'] }),
       queryClient.invalidateQueries({ queryKey: ['dependencies'] }),
       queryClient.invalidateQueries({ queryKey: ['review-metrics'] }),
       queryClient.invalidateQueries({ queryKey: ['goals'] }),
@@ -274,6 +275,26 @@ export function ExecutePage() {
       await api.updateTask(task.id, { status: 'doing' });
       await invalidate();
       pushToast({ title: '任务已开始', body: task.title, tone: 'ok' });
+    } catch (error) {
+      setActionError(errorMessage(error));
+    } finally {
+      setBusyTaskId(null);
+    }
+  };
+
+  const quickCompleteCheckTask = async (task: Task) => {
+    if (busyTaskId) return;
+    setBusyTaskId(task.id);
+    setActionError(null);
+    try {
+      await api.submitClosureProof(task.id, {
+        closureType: 'check',
+        proofValue: '已完成',
+        note: '执行页一键勾选完成',
+      });
+      await invalidate();
+      await queryClient.invalidateQueries({ queryKey: ['task', task.id] });
+      pushToast({ title: '已完成闭环', body: task.title, tone: 'ok' });
     } catch (error) {
       setActionError(errorMessage(error));
     } finally {
@@ -569,13 +590,35 @@ export function ExecutePage() {
                       </button>
                     ) : null}
                     {isOpenTask(task) ? (
-                      <button
-                        type="button"
-                        className="btn btn-primary sm"
-                        onClick={() => setProofTask(task)}
-                      >
-                        <Check size={13} aria-hidden="true" /> 提交闭环
-                      </button>
+                      (task.closureType ?? 'check') === 'check' ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-primary sm"
+                            disabled={busyTaskId === task.id}
+                            onClick={() => void quickCompleteCheckTask(task)}
+                          >
+                            <Check size={13} aria-hidden="true" />{' '}
+                            {busyTaskId === task.id ? '完成中…' : '一键完成'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost sm"
+                            disabled={busyTaskId === task.id}
+                            onClick={() => setProofTask(task)}
+                          >
+                            填证明
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-primary sm"
+                          onClick={() => setProofTask(task)}
+                        >
+                          <Check size={13} aria-hidden="true" /> 提交闭环
+                        </button>
+                      )
                     ) : (
                       <span className="pill ok" title={task.closureSummary ?? undefined}>
                         <Check size={12} aria-hidden="true" /> 已闭环

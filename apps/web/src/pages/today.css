@@ -145,6 +145,53 @@
   border-color: var(--ok);
 }
 
+.loop-today-check.is-clickable {
+  padding: 0;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.loop-today-check.is-clickable:hover {
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--ok);
+}
+
+.loop-today-check.is-clickable.is-proof:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.loop-today-quickadd {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.loop-today-quickadd:focus-within {
+  border-color: var(--accent);
+}
+
+.loop-today-quickadd input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--t-sm);
+}
+
+.loop-today-quickadd input::placeholder {
+  color: var(--ink-4);
+}
+
 .loop-today-main {
   min-width: 0;
   flex: 1;

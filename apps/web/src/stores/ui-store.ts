@@ -46,25 +46,35 @@ export interface MotionEffects {
   danmaku: boolean;
 }
 
-const DEFAULT_MOTION_EFFECTS: MotionEffects = {
-  cursor: true,
+export const DEFAULT_MOTION_EFFECTS: MotionEffects = {
+  cursor: false,
   pointerBackground: true,
-  trail: true,
-  danmaku: true,
+  trail: false,
+  danmaku: false,
 };
+
+export function parseMotionEffects(raw: string | null): MotionEffects {
+  if (!raw) return DEFAULT_MOTION_EFFECTS;
+  try {
+    const parsed = JSON.parse(raw) as Partial<MotionEffects>;
+    return {
+      cursor: typeof parsed.cursor === 'boolean' ? parsed.cursor : DEFAULT_MOTION_EFFECTS.cursor,
+      pointerBackground:
+        typeof parsed.pointerBackground === 'boolean'
+          ? parsed.pointerBackground
+          : DEFAULT_MOTION_EFFECTS.pointerBackground,
+      trail: typeof parsed.trail === 'boolean' ? parsed.trail : DEFAULT_MOTION_EFFECTS.trail,
+      danmaku: typeof parsed.danmaku === 'boolean' ? parsed.danmaku : DEFAULT_MOTION_EFFECTS.danmaku,
+    };
+  } catch {
+    return DEFAULT_MOTION_EFFECTS;
+  }
+}
 
 function loadMotionEffects(): MotionEffects {
   if (typeof window === 'undefined') return DEFAULT_MOTION_EFFECTS;
   try {
-    const raw = window.localStorage.getItem(MOTION_SETTINGS_STORAGE);
-    if (!raw) return DEFAULT_MOTION_EFFECTS;
-    const parsed = JSON.parse(raw) as Partial<MotionEffects>;
-    return {
-      cursor: parsed.cursor !== false,
-      pointerBackground: parsed.pointerBackground !== false,
-      trail: parsed.trail !== false,
-      danmaku: parsed.danmaku !== false,
-    };
+    return parseMotionEffects(window.localStorage.getItem(MOTION_SETTINGS_STORAGE));
   } catch {
     return DEFAULT_MOTION_EFFECTS;
   }

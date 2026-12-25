@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { KeyRound, Server } from 'lucide-react';
+import { KeyRound, Server, Sparkles } from 'lucide-react';
 import { api } from '../api/client';
 import { DropdownMenu, type DropdownItem } from '../design-system';
 import { useUiStore } from '../stores/ui-store';
@@ -24,6 +24,14 @@ export function ProfileMenu() {
       description: '可支配时间、Core、Worker 与插件',
       icon: <Server size={14} aria-hidden="true" />,
       onSelect: () => navigateHub('system'),
+    },
+    {
+      kind: 'item',
+      id: 'profile-motion',
+      label: '动效图谱（设计规范）',
+      description: '查看 33 种 Loop 动效与交互规则',
+      icon: <Sparkles size={14} aria-hidden="true" />,
+      onSelect: () => navigateHub('motion'),
     },
   ];
 
