@@ -23,6 +23,7 @@ import {
   CreateTaskInputSchema,
   CreateTimeEntryInputSchema,
   CreateWealthLedgerRecordInputSchema,
+  DailyPlanResponseSchema,
   DeleteMemoryResponseSchema,
   DeleteParseJobResponseSchema,
   DeleteScheduleAllocationResponseSchema,
@@ -34,6 +35,7 @@ import {
   DevTestResponseSchema,
   ExecutorListResponseSchema,
   ExploreStateResponseSchema,
+  GenerateDailyPlanInputSchema,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
   HarnessPrefsResponseSchema,
@@ -79,6 +81,8 @@ import {
   ScheduleCommitResponseSchema,
   ScheduleProposalResponseSchema,
   SendMessageInputSchema,
+  SentinelSweepInputSchema,
+  SentinelSweepResponseSchema,
   SessionAttachmentResponseSchema,
   SessionChatResponseSchema,
   SessionDetailResponseSchema,
@@ -118,6 +122,7 @@ import {
   UpdateSpokeStageResponseSchema,
   UpdateTaskInputSchema,
   UploadSessionAttachmentInputSchema,
+  UserLiveBriefResponseSchema,
 } from '@workplatform/shared';
 import type {
   AddTaskDependencyInput,
@@ -859,4 +864,21 @@ export const api = {
       body,
     });
   },
+
+  getUserLiveBrief: () =>
+    requestData('/api/v1/profile/live-brief', (raw) => UserLiveBriefResponseSchema.parse(raw)),
+
+  generateDailyPlan: (input: { autoProposeSchedule?: boolean; pinTopTasks?: boolean } = {}) =>
+    requestData('/api/v1/profile/daily-plan', (raw) => DailyPlanResponseSchema.parse(raw), {
+      method: 'POST',
+      body: GenerateDailyPlanInputSchema.parse(input),
+    }),
+
+  runSentinelSweep: (
+    input: { notifyMobile?: boolean; force?: boolean; generateProposals?: boolean } = {}
+  ) =>
+    requestData('/api/v1/sentinel/sweep', (raw) => SentinelSweepResponseSchema.parse(raw), {
+      method: 'POST',
+      body: SentinelSweepInputSchema.parse(input),
+    }),
 };

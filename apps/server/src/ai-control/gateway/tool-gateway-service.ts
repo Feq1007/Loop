@@ -11,6 +11,7 @@ import { createProposal, type ProposalOperation } from '../proposals/proposal-se
  * 使用显式白名单：未列入此集合的所有工具都会进入 Proposal 防火墙。
  */
 const READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'workbench.profile.get_brief',
   'workbench.tasks.list',
   'workbench.memory.search',
   'workbench.knowledge.search',

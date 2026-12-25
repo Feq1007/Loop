@@ -7,6 +7,13 @@ import { AutoGrowTextarea, MarkdownView, SegmentedControl } from '../design-syst
 import { HarnessConsolePanel } from '../components/HarnessConsolePanel';
 import { errorMessage, formatDateTime } from '../lib/format';
 import { useUiStore } from '../stores/ui-store';
+import { HUB_ROUTE_META } from './routes';
+
+const STARTER_PROMPTS = [
+  '帮我规划今天的 Top-3 重点并指出该先砍掉的事',
+  '检查我有没有停滞或跑偏的目标',
+  '基于你记住的偏好，给我一条更适合我的节奏建议',
+];
 
 const COPILOT_SESSION_KEY = 'loop.copilotSessionId';
 
@@ -48,6 +55,11 @@ type Proposal = Awaited<ReturnType<typeof api.listPendingProposals>>[number];
 export function CopilotChat() {
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
+  const location = useUiStore((state) => state.location);
+  const pageContextLabel =
+    location.kind === 'hub'
+      ? `${HUB_ROUTE_META[location.route].index ? `${HUB_ROUTE_META[location.route].index} ` : ''}${HUB_ROUTE_META[location.route].label}`
+      : `工坊 ${location.spaceId}`;
   const [sessionId, setSessionId] = useState<string | null>(() => loadCopilotSession());
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState<StreamState | null>(null);
@@ -114,10 +126,11 @@ export function CopilotChat() {
     return created.id;
   };
 
-  const send = async (event?: FormEvent<HTMLFormElement>) => {
+  const send = async (event?: FormEvent<HTMLFormElement>, overrideText?: string) => {
     event?.preventDefault();
-    const content = input.trim();
-    if (!content || streaming?.pending) return;
+    const rawContent = (overrideText ?? input).trim();
+    if (!rawContent || streaming?.pending) return;
+    const content = `[当前页面：${pageContextLabel}] ${rawContent}`;
     setStreamError(null);
     setActionError(null);
     let sid: string;
@@ -127,7 +140,7 @@ export function CopilotChat() {
       setStreamError(`创建副驾驶会话失败：${errorMessage(error)}`);
       return;
     }
-    setInput('');
+    if (overrideText === undefined) setInput('');
     const controller = new AbortController();
     abortRef.current = controller;
     let streamFailure: string | null = null;
@@ -315,9 +328,24 @@ export function CopilotChat() {
         ) : null}
 
         {visibleMessages.length === 0 && !streaming ? (
-          <p className="copilot-chat__empty">
-            可以直接问：今天先做什么？把这件事拆成步骤？也可以让我根据待决策提案给出建议。
-          </p>
+          <div className="copilot-chat__empty">
+            <p style={{ margin: 0 }}>
+              已连接个人全貌画像（当前：{pageContextLabel}），可以直接点一条开始：
+            </p>
+            <div className="copilot-chat__starters">
+              {STARTER_PROMPTS.map((starter) => (
+                <button
+                  key={starter}
+                  type="button"
+                  className="copilot-chat__starter"
+                  onClick={() => void send(undefined, starter)}
+                >
+                  <Sparkles size={12} aria-hidden="true" />
+                  <span>{starter}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         ) : null}
 
         {visibleMessages.map((message) => (

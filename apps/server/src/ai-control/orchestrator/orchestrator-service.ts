@@ -39,6 +39,7 @@ import { selectExecutorForTask } from './execution-router.js';
 import { markProposalsStaleByRunIds } from '../proposals/proposal-service.js';
 import { markApprovalsStaleByWorkerThreads } from '../../domain/approval-service.js';
 import { interruptAgentRun } from '../../domain/runtime-run-service.js';
+import { buildUserLiveBrief } from '../../domain/user-brief-service.js';
 
 export const MAX_GLOBAL_ACTIVE_RUNS = 8;
 
@@ -411,6 +412,19 @@ export async function startOrchestratedRun(cmd: StartOrchestratedRunCommand) {
   });
 
   // 6. 事务外调用 ExecutionAdapter.start()
+  let injectedBriefMarkdown: string | undefined;
+  const isExternalHarness =
+    adapter.id === 'agy-cli-harness' ||
+    adapter.id === 'codex-cli-harness' ||
+    adapter.id === 'deepseek-coding-harness';
+  if (isExternalHarness && typeof cmd.metadata?.userBriefMarkdown !== 'string') {
+    try {
+      injectedBriefMarkdown = buildUserLiveBrief().briefMarkdown;
+    } catch {
+      injectedBriefMarkdown = undefined;
+    }
+  }
+
   executorRegistry.incrementActive(adapter.id);
   let handle: ExecutionHandle;
   try {
@@ -431,6 +445,7 @@ export async function startOrchestratedRun(cmd: StartOrchestratedRunCommand) {
       metadata: {
         ...(cmd.metadata || {}),
         ...(cmd.workspaceDir ? { workspaceDir: cmd.workspaceDir } : {}),
+        ...(injectedBriefMarkdown ? { userBriefMarkdown: injectedBriefMarkdown } : {}),
       },
     });
   } catch (err) {

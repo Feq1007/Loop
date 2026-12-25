@@ -3,7 +3,9 @@ import {
   ConfirmMemoryInputSchema,
   CorrectMemoryInputSchema,
   CreateManualMemoryInputSchema,
+  DailyPlanResponseSchema,
   DeleteMemoryResponseSchema,
+  GenerateDailyPlanInputSchema,
   MemoryListResponseSchema,
   MemoryResponseSchema,
   ProposeCandidateMemoryInputSchema,
@@ -14,6 +16,7 @@ import {
   SentinelAlertsResponseSchema,
   SentinelSweepInputSchema,
   SentinelSweepResponseSchema,
+  UserLiveBriefResponseSchema,
 } from '@workplatform/shared';
 import {
   confirmMemory,
@@ -25,8 +28,19 @@ import {
 } from '../domain/memory-service.js';
 import { aggregateActionReview, generateActionReview } from '../domain/review-service.js';
 import { evaluateSentinelAlerts, runSentinelSweep } from '../domain/sentinel-service.js';
+import { buildUserLiveBrief, generateDailyPinnedPlan } from '../domain/user-brief-service.js';
 
 export function registerReviewMemoryRoutes(app: FastifyInstance) {
+  // --- 个人全貌画像（Live Brief）与今日 Top-3 参谋长置顶排期 ---
+  app.get('/api/v1/profile/live-brief', async () => {
+    return UserLiveBriefResponseSchema.parse({ data: buildUserLiveBrief() });
+  });
+
+  app.post('/api/v1/profile/daily-plan', async (req) => {
+    const body = GenerateDailyPlanInputSchema.parse(req.body ?? {});
+    return DailyPlanResponseSchema.parse({ data: generateDailyPinnedPlan(body) });
+  });
+
   // --- M2 主动阻塞哨兵与零幻觉 SQL 行动复盘 ---
   app.get('/api/v1/sentinel/alerts', async () => {
     return SentinelAlertsResponseSchema.parse({ data: evaluateSentinelAlerts() });

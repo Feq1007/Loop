@@ -21,8 +21,8 @@ def _extract_search_keywords(text: str) -> str:
 
 def compact_conversation_history(
     messages: List[Dict[str, Any]],
-    max_recent: int = 6,
-    max_total_chars: int = 6000,
+    max_recent: int = 8,
+    max_total_chars: int = 8000,
 ) -> List[Dict[str, str]]:
     """
     上下文自动压缩器：
@@ -63,21 +63,21 @@ def compact_conversation_history(
 
     if not head:
         return [
-            {"role": m["role"], "content": m["content"][:1400]}
+            {"role": m["role"], "content": m["content"][:2400]}
             for m in tail
         ]
 
     digest_lines: List[str] = []
-    for item in head[-16:]:
+    for item in head[-20:]:
         tag = "用户" if item["role"] == "user" else "助手"
-        snippet = re.sub(r"\s+", " ", item["content"])[:160]
+        snippet = re.sub(r"\s+", " ", item["content"])[:240]
         digest_lines.append(f"- {tag}: {snippet}")
 
     compacted_summary = (
         "[历史会话自动压缩摘要（更早轮次）]\n" + "\n".join(digest_lines)
     )
     return [{"role": "assistant", "content": compacted_summary}] + [
-        {"role": m["role"], "content": m["content"][:1800]} for m in tail
+        {"role": m["role"], "content": m["content"][:2400]} for m in tail
     ]
 
 
@@ -96,6 +96,17 @@ async def assemble_seven_layer_context(
     L1 角色身份与系统指令 | L2 Markdown Skills | L3 已确认分层记忆 |
     L4 FTS5 知识库证据 | L5 当前任务与 Vault 文件全景 | L6 压缩后的会话历史 | L7 团队协作与预算边界
     """
+    # L3a: Personal Live Brief（爱好、习惯、雷区、今日 Top-3、目标健康度与风险）
+    user_brief: Optional[Dict[str, Any]] = None
+    brief_markdown = ""
+    try:
+        user_brief = await mcp.read_resource("workbench://user/brief")
+        if isinstance(user_brief, dict):
+            brief_markdown = str(user_brief.get("briefMarkdown") or "").strip()
+    except Exception:
+        user_brief = None
+        brief_markdown = ""
+
     # L3: Confirmed Memories across agent's scopes
     memory_scopes: List[str] = list(agent.get("memoryScopes") or ["global"])
     if team and team.get("sharedMemoryScope") and team["sharedMemoryScope"] not in memory_scopes:
@@ -196,6 +207,9 @@ async def assemble_seven_layer_context(
 
     if agent.get("skillsText"):
         sections.append(f"## 已挂载技能 SOP（Skills）\n{agent['skillsText']}")
+
+    if brief_markdown:
+        sections.append(f"## 个人全貌画像与当前焦点（Personal Live Brief）\n{brief_markdown}")
 
     if memories:
         sections.append("## 已确认个人记忆（Long-Term Confirmed Memories）\n" + "\n".join(f"- {m}" for m in memories[:12]))
@@ -300,5 +314,6 @@ async def assemble_seven_layer_context(
         "task_detail": task_detail,
         "task_vault_path": task_vault_path,
         "memories": memories,
+        "user_brief": user_brief,
         "vault_files": vault_files,
     }

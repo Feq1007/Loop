@@ -18,6 +18,38 @@ export const MEMORY_KIND: Record<string, { label: string; cls: string }> = {
   procedural: { label: '程序', cls: 'fact' },
 };
 
+const PROFILE_PRESETS: Array<{
+  label: string;
+  type: 'working' | 'episodic' | 'semantic' | 'procedural';
+  scope: string;
+  hint: string;
+}> = [
+  {
+    label: '兴趣与爱好',
+    type: 'semantic',
+    scope: 'interests',
+    hint: '例如：周末喜欢摄影与徒步，长期关注开源效率工具与科技纪录片。',
+  },
+  {
+    label: '工作节奏与习惯',
+    type: 'procedural',
+    scope: 'global',
+    hint: '例如：工作日晚上 19:30 后适合深度开发；每次专注 45 分钟休息 10 分钟。',
+  },
+  {
+    label: '原则与雷区',
+    type: 'procedural',
+    scope: 'global',
+    hint: '例如：所有删除或修改排期的动作必须经过我审批；不要把下午全部排满。',
+  },
+  {
+    label: '长期目标偏好',
+    type: 'semantic',
+    scope: 'global',
+    hint: '例如：现阶段优先保证主线产品迭代和运动习惯，零散探索靠后排。',
+  },
+];
+
 export function filterMemories(
   memories: Memory[],
   type: MemoryTypeFilter,
@@ -62,6 +94,9 @@ export function MemoryPage() {
   const [createType, setCreateType] = useState<'working' | 'episodic' | 'semantic' | 'procedural'>('semantic');
   const [createScope, setCreateScope] = useState('global');
   const [createContent, setCreateContent] = useState('');
+  const [createHint, setCreateHint] = useState(
+    '例如：工作日晚上 19:30 后更适合做深度开发；所有删除操作必须经过我确认。'
+  );
   const [createBusy, setCreateBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -461,6 +496,25 @@ export function MemoryPage() {
         dismissible={!createBusy}
       >
         <div className="loop-form-grid">
+          <div className="loop-field">
+            <span className="loop-field__label">快捷画像分类</span>
+            <div className="mem-preset-row">
+              {PROFILE_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className="loop-chip"
+                  onClick={() => {
+                    setCreateType(preset.type);
+                    setCreateScope(preset.scope);
+                    setCreateHint(preset.hint);
+                  }}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--s-3)' }}>
             <div className="loop-field">
               <span className="loop-field__label">记忆类型</span>
@@ -486,6 +540,8 @@ export function MemoryPage() {
                 onChange={setCreateScope}
                 options={[
                   { value: 'global', label: '全局' },
+                  { value: 'interests', label: '兴趣与爱好' },
+                  { value: 'reading', label: '阅读与学习' },
                   { value: 'dev-studio', label: '开发计划' },
                   { value: 'video-studio', label: '视频制作' },
                   { value: 'growth', label: '个人成长' },
@@ -499,7 +555,7 @@ export function MemoryPage() {
               className="loop-textarea"
               value={createContent}
               onChange={(event) => setCreateContent(event.target.value)}
-              placeholder="例如：工作日晚上 19:30 后更适合做深度开发；所有删除操作必须经过我确认。"
+              placeholder={createHint}
               rows={4}
               maxLength={2000}
               data-autofocus

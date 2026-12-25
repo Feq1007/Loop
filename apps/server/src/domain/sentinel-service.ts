@@ -4,6 +4,9 @@ import { db } from '../db/index.js';
 import {
   tasks,
   taskDependencies,
+  goals,
+  goalTasks,
+  timeEntries,
   idempotencyCache,
   scheduleAllocations,
   proposals,
@@ -213,6 +216,111 @@ export function evaluateSentinelAlerts(): SentinelAlert[] {
     }
   }
 
+  // 规则 7：活跃目标停滞 >= 5 天；规则 8：优先级跑偏（低优/无目标挤占今日，高优目标 3 天 0 排期）
+  const activeGoals = db
+    .select()
+    .from(goals)
+    .all()
+    .filter((g) => g.status === 'active');
+  const allGoalLinks = db.select().from(goalTasks).all();
+  const allTimeEntries = db.select().from(timeEntries).all();
+  const activeGoalIds = new Set(activeGoals.map((g) => g.id));
+  const taskLinkedToActiveGoal = new Set(
+    allGoalLinks.filter((l) => activeGoalIds.has(l.goalId)).map((l) => l.taskId)
+  );
+  const threeDaysEndMs = now + 3 * 24 * 3600 * 1000;
+  const allocatedTodayTaskIds = new Set(
+    allAllocations
+      .filter((a) => {
+        const ms = Date.parse(a.startAt);
+        return Number.isFinite(ms) && dateKeyInTimeZone(new Date(ms), config.appTimezone) === todayStr;
+      })
+      .map((a) => a.taskId)
+  );
+
+  let distractedTodayCount = 0;
+  for (const t of allTasks) {
+    if (t.status === 'done' || t.status === 'canceled' || t.status === 'archived') continue;
+    const isTodayFocus = t.status === 'doing' || allocatedTodayTaskIds.has(t.id);
+    if (!isTodayFocus) continue;
+    if (!taskLinkedToActiveGoal.has(t.id) || t.priority <= 1) {
+      distractedTodayCount += 1;
+    }
+  }
+
+  for (const g of activeGoals) {
+    const linkedIds = allGoalLinks
+      .filter((l) => l.goalId === g.id)
+      .map((l) => l.taskId)
+      .filter((tid) => taskMap.has(tid));
+    const linkedSet = new Set(linkedIds);
+    const openLinked = linkedIds
+      .map((tid) => taskMap.get(tid)!)
+      .filter((t) => t.status !== 'done' && t.status !== 'canceled' && t.status !== 'archived');
+    if (openLinked.length === 0) continue;
+
+    let lastActivityMs = Date.parse(g.updatedAt) || 0;
+    for (const tid of linkedIds) {
+      const t = taskMap.get(tid);
+      if (!t) continue;
+      for (const ts of [t.updatedAt, t.startedAt, t.completedAt]) {
+        const ms = ts ? Date.parse(ts) : 0;
+        if (Number.isFinite(ms) && ms > lastActivityMs) lastActivityMs = ms;
+      }
+    }
+    for (const te of allTimeEntries) {
+      if (te.goalId !== g.id && (!te.taskId || !linkedSet.has(te.taskId))) continue;
+      for (const ts of [te.endedAt, te.startedAt]) {
+        const ms = ts ? Date.parse(ts) : 0;
+        if (Number.isFinite(ms) && ms > lastActivityMs) lastActivityMs = ms;
+      }
+    }
+
+    const stagnantDays = lastActivityMs > 0 ? Math.floor((now - lastActivityMs) / (24 * 3600 * 1000)) : 0;
+    if (stagnantDays >= 5) {
+      alerts.push({
+        id: `alt_${ulid()}`,
+        rule: 'GOAL_STAGNANT',
+        severity: 'warning',
+        targetType: 'goal',
+        targetId: g.id,
+        title: `目标已停滞 ${stagnantDays} 天：《${g.title}》`,
+        summary: `该活跃目标仍有 ${openLinked.length} 项未完成任务，但已连续 ${stagnantDays} 天无进展或计时记录。`,
+        suggestedAction: '挑出 1 个最小验证步骤置顶排进今日日程，或评估是否暂停该目标',
+        dedupeKey: `sentinel::${todayStr}::GOAL_STAGNANT::${g.id}`,
+        detectedAt: nowIso(),
+      });
+    }
+
+    if (distractedTodayCount >= 3 && g.priority >= 2) {
+      const hasUpcomingSlot = allAllocations.some((a) => {
+        if (!linkedSet.has(a.taskId)) return false;
+        const startMs = Date.parse(a.startAt);
+        const endMs = Date.parse(a.endAt);
+        return (
+          Number.isFinite(startMs) &&
+          Number.isFinite(endMs) &&
+          endMs > now &&
+          startMs < threeDaysEndMs
+        );
+      });
+      if (!hasUpcomingSlot) {
+        alerts.push({
+          id: `alt_${ulid()}`,
+          rule: 'PRIORITY_DRIFT',
+          severity: 'warning',
+          targetType: 'goal',
+          targetId: g.id,
+          title: `优先级跑偏：《${g.title}》未来 3 天 0 排期`,
+          summary: `今日已有 ${distractedTodayCount} 项无目标或低优任务挤占注意力，而该 P${g.priority} 目标在未来 3 天没有任何时间块。`,
+          suggestedAction: '砍掉或延后低优琐事，优先为高优目标锁定一段专注时间',
+          dedupeKey: `sentinel::${todayStr}::PRIORITY_DRIFT::${g.id}`,
+          detectedAt: nowIso(),
+        });
+      }
+    }
+  }
+
   return alerts;
 }
 
@@ -317,12 +425,41 @@ function createRestrainedProposalForAlert(
     return { proposalId: out.proposal.id, deduplicated: out.deduplicated };
   }
 
+  if (
+    alt.targetType === 'goal' &&
+    (alt.rule === 'GOAL_STAGNANT' || alt.rule === 'PRIORITY_DRIFT')
+  ) {
+    const out = createProposal({
+      operation: 'approval.request',
+      targetType: 'goal',
+      targetId: alt.targetId,
+      riskLevel: 'R2',
+      rationale: `${alt.title} — ${alt.summary}`,
+      payload: {
+        capability: 'goal.focus_realign',
+        title: `纠偏建议：${alt.title}`,
+        paramsSnapshot: {
+          rule: alt.rule,
+          goalId: alt.targetId,
+          suggestedAction: alt.suggestedAction,
+        },
+        cardSchema: {
+          type: 'advice',
+          rule: alt.rule,
+          goalId: alt.targetId,
+        },
+      },
+      idempotencyKey: idemKey,
+    });
+    return { proposalId: out.proposal.id, deduplicated: out.deduplicated };
+  }
+
   return null;
 }
 
 /**
  * 主动阻塞与排期风险哨兵：
- * 扫描六类确定性风险信号，去重后广播 SSE，克制生成最多 3 条待审批提案，并在非免打扰时段推送至手机。
+ * 扫描八类确定性风险信号，去重后广播 SSE，克制生成最多 3 条待审批提案，并在非免打扰时段推送至手机。
  */
 export async function runSentinelSweep(opts?: {
   notifyMobile?: boolean;
@@ -374,12 +511,15 @@ export async function runSentinelSweep(opts?: {
         (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
       );
       const proposedTaskIds = new Set<string>();
+      const proposedGoalIds = new Set<string>();
       for (const alt of prioritized) {
         if (createdProposalIds.length >= remainingBudget) break;
         if (alt.targetType === 'task' && proposedTaskIds.has(alt.targetId)) continue;
+        if (alt.targetType === 'goal' && proposedGoalIds.has(alt.targetId)) continue;
         const result = createRestrainedProposalForAlert(alt, taskMap);
         if (!result) continue;
         if (alt.targetType === 'task') proposedTaskIds.add(alt.targetId);
+        if (alt.targetType === 'goal') proposedGoalIds.add(alt.targetId);
         if (!result.deduplicated) {
           createdProposalIds.push(result.proposalId);
         }

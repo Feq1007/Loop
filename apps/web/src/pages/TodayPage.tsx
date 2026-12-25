@@ -35,6 +35,7 @@ import { api } from '../api/client';
 import { ProposalPreviewDialog } from '../app/ProposalPreviewDialog';
 import { HUB_LOOP_ROUTES, HUB_ROUTE_META, type HubLoopRoute } from '../app/routes';
 import { ExternalAgentHandoffDialog } from '../components/ExternalAgentHandoffDialog';
+import { ChiefOfStaffCard } from '../components/ChiefOfStaffCard';
 import { TaskJumpCapsules, resolveTaskJumpTargets } from '../components/TaskJumpCapsules';
 import { Portal, SegmentedControl } from '../design-system';
 import { prefersReducedMotion } from '../design-system/motion';
@@ -1182,6 +1183,8 @@ export function TodayPage() {
           />
         </div>
       </section>
+
+      <ChiefOfStaffCard />
 
       <AiDeck
         proposals={proposals}

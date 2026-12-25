@@ -35,6 +35,7 @@ import {
   getCalendarWindow,
 } from '../domain/scheduler-service.js';
 import { runSentinelSweep } from '../domain/sentinel-service.js';
+import { buildUserLiveBrief } from '../domain/user-brief-service.js';
 import { aggregateActionReview } from '../domain/review-service.js';
 import {
   prepareDevSandbox,
@@ -54,6 +55,13 @@ interface McpToolDef {
 }
 
 const TOOLS: McpToolDef[] = [
+  {
+    name: 'workbench.profile.get_brief',
+    description: '获取个人全貌画像（已确认习惯/爱好/雷区、活跃目标健康度、今日 Top-3 与主动风险预警）',
+    riskLevel: 'R0',
+    schema: z.object({}),
+    handler: () => buildUserLiveBrief(),
+  },
   {
     name: 'workbench.tasks.list',
     description: '列出指定分类或状态的任务列表',
@@ -607,6 +615,10 @@ export function readMcpResource(uri: string) {
     const u = new URL(uri.replace('workbench://', 'http://local/'));
     const scope = u.searchParams.get('scope') || undefined;
     return searchMemories({ scope, confirmedOnly: true, limit: 20 });
+  }
+
+  if (uri === 'workbench://user/brief') {
+    return buildUserLiveBrief();
   }
 
   if (uri === 'workbench://plugins/registry') {
