@@ -10,8 +10,11 @@ import { createProposal, type ProposalOperation } from '../proposals/proposal-se
  * 外部 Harness 只能直接调用“真正的只读”工具。
  * 使用显式白名单：未列入此集合的所有工具都会进入 Proposal 防火墙。
  */
-const READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
+export const READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   'workbench.profile.get_brief',
+  'workbench.explore.list_ideas',
+  'workbench.schedule.check',
+  'workbench.goals.get_workspace',
   'workbench.tasks.list',
   'workbench.memory.search',
   'workbench.knowledge.search',

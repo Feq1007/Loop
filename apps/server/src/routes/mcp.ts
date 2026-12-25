@@ -5,7 +5,9 @@ import {
   McpToolEndpointResponseSchema,
   McpToolsResponseSchema,
 } from '@workplatform/shared';
-import { invokeViaToolGateway } from '../ai-control/gateway/tool-gateway-service.js';
+import { invokeViaToolGateway, READ_ONLY_TOOL_NAMES } from '../ai-control/gateway/tool-gateway-service.js';
+import { createProposal } from '../ai-control/proposals/proposal-service.js';
+import { getWorkspaceLauncherPrefs } from '../domain/workspace-launcher-service.js';
 import { resolveMcpAuth } from '../http-auth.js';
 import { invokeMcpTool, listMcpResources, listMcpTools, readMcpResource } from '../mcp/server.js';
 
@@ -99,7 +101,37 @@ export function registerMcpRoutes(app: FastifyInstance) {
           }
           return rpcOk(rpc.id, { content: [{ type: 'text', text: JSON.stringify(out) }] });
         }
-        const res = await invokeMcpTool(rpc.params.name, rpc.params.arguments || {});
+        const isExternalInteractive =
+          req.headers['x-mcp-client'] === 'external-interactive';
+        const toolName = String(rpc.params?.name || '');
+        const toolArgs = (rpc.params?.arguments || {}) as Record<string, unknown>;
+        if (
+          isExternalInteractive &&
+          getWorkspaceLauncherPrefs().mcpWriteMode === 'proposal_gate' &&
+          !READ_ONLY_TOOL_NAMES.has(toolName)
+        ) {
+          const { proposal } = createProposal({
+            operation: 'mcp_tool_call',
+            targetType: 'mcp_tool_call',
+            riskLevel: 'R2',
+            rationale: `外部交互式 MCP 客户端请求执行 ${toolName}（当前为全量审批模式）`,
+            payload: { toolName, args: toolArgs },
+          });
+          return rpcOk(rpc.id, {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  ok: true,
+                  mode: 'proposal_intercepted',
+                  proposalId: proposal.id,
+                  status: 'pending_approval',
+                }),
+              },
+            ],
+          });
+        }
+        const res = await invokeMcpTool(toolName, toolArgs);
         return rpcOk(rpc.id, { content: [{ type: 'text', text: JSON.stringify(res.data) }] });
       }
       if (rpc.method === 'resources/read') {

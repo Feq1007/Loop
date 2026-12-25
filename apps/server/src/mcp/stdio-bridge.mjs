@@ -8,10 +8,36 @@
  * Never writes diagnostics to stdout (stdout is strictly reserved for JSON-RPC frames).
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 const mcpUrl = (process.env.WORKPLATFORM_MCP_URL || 'http://127.0.0.1:3891/mcp').trim();
 const capToken = (process.env.WORKPLATFORM_CAP_TOKEN || '').trim();
-const internalSecret = (process.env.WORKPLATFORM_INTERNAL_SECRET || '').trim();
+const explicitSecret = (process.env.WORKPLATFORM_INTERNAL_SECRET || '').trim();
 const debug = process.env.WORKPLATFORM_MCP_DEBUG === '1';
+
+function readEnvSecretFallback() {
+  if (capToken || explicitSecret) return explicitSecret;
+  try {
+    const bridgeDir = path.dirname(fileURLToPath(import.meta.url));
+    const repoRoot = path.resolve(bridgeDir, '../../../..');
+    const envPath = path.join(repoRoot, '.env');
+    if (!fs.existsSync(envPath)) return '';
+    const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+    for (const line of lines) {
+      const m = /^\s*WORKPLATFORM_INTERNAL_SECRET\s*=\s*(.+?)\s*$/.exec(line);
+      if (m && m[1]) {
+        return m[1].replace(/^['"]|['"]$/g, '');
+      }
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+const internalSecret = readEnvSecretFallback();
 
 let buffer = Buffer.alloc(0);
 let useContentLengthFraming = false;
@@ -39,6 +65,7 @@ async function forwardRpc(message) {
     headers['X-Capability-Token'] = capToken;
   } else if (internalSecret) {
     headers['X-Internal-Secret'] = internalSecret;
+    headers['X-Mcp-Client'] = 'external-interactive';
   }
 
   try {

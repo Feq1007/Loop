@@ -44,6 +44,7 @@ import {
   updatePersonalSchedulePrefs,
   updateScheduleAllocation,
 } from '../domain/scheduler-service.js';
+import { ensureGoalWorkspace } from '../domain/workspace-launcher-service.js';
 
 export function registerGoalsScheduleRoutes(app: FastifyInstance) {
   // --- M2 目标、依赖 DAG 与确定性排期 API ---
@@ -62,7 +63,12 @@ export function registerGoalsScheduleRoutes(app: FastifyInstance) {
       ...body,
       idempotencyKey: (req.headers['idempotency-key'] as string) || `gol_${ulid()}`,
     });
-    return GoalDetailResponseSchema.parse({ data: detail });
+    try {
+      ensureGoalWorkspace(detail.goal.id);
+    } catch {
+      // Directory scaffolding error should not discard persisted goal.
+    }
+    return GoalDetailResponseSchema.parse({ data: getGoalDetail(detail.goal.id) ?? detail });
   });
 
   app.patch('/api/v1/goals/:id', async (req, reply) => {

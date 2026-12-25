@@ -92,11 +92,16 @@ export function listGoals() {
       if (t.status === 'done') doneWeight += l.weight;
     }
     const progressPct = totalWeight > 0 ? Math.round((doneWeight / totalWeight) * 100) : 0;
+    const workspacePath =
+      typeof g.metaJson?.workspacePath === 'string' && g.metaJson.workspacePath.trim()
+        ? g.metaJson.workspacePath.trim()
+        : null;
     return {
       ...publicGoal(g),
       linkedTaskCount: linkedTaskIds.length,
       linkedTaskIds,
       progressPct,
+      workspacePath,
     };
   });
 }
@@ -171,7 +176,19 @@ export function getGoalDetail(goalId: string) {
     sourceSessionId = linkedSession?.id ?? null;
   }
 
-  return { goal: publicGoal(goal), stages, tasks: linkedTasks, materials, sourceSessionId };
+  const workspacePath =
+    typeof goal.metaJson?.workspacePath === 'string' && goal.metaJson.workspacePath.trim()
+      ? goal.metaJson.workspacePath.trim()
+      : null;
+
+  return {
+    goal: publicGoal(goal),
+    stages,
+    tasks: linkedTasks,
+    materials,
+    sourceSessionId,
+    workspacePath,
+  };
 }
 
 export function createGoal(input: {

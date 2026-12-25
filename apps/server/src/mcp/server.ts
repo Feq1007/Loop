@@ -36,6 +36,13 @@ import {
 } from '../domain/scheduler-service.js';
 import { runSentinelSweep } from '../domain/sentinel-service.js';
 import { buildUserLiveBrief } from '../domain/user-brief-service.js';
+import {
+  checkScheduleFeasibility,
+  crystallizeGoalFromExplore,
+  ensureGoalWorkspace,
+  getGoalWorkspaceInfo,
+  listExploreWorkspaces,
+} from '../domain/workspace-launcher-service.js';
 import { aggregateActionReview } from '../domain/review-service.js';
 import {
   prepareDevSandbox,
@@ -61,6 +68,102 @@ const TOOLS: McpToolDef[] = [
     riskLevel: 'R0',
     schema: z.object({}),
     handler: () => buildUserLiveBrief(),
+  },
+  {
+    name: 'workbench.explore.list_ideas',
+    description: '列出收集箱中待探索的闪念及其临时探索目录状态',
+    riskLevel: 'R0',
+    schema: z.object({}),
+    handler: () => listExploreWorkspaces(),
+  },
+  {
+    name: 'workbench.schedule.check',
+    description: '检查个人可支配时间、每日已排分钟数与候选时间段是否冲突',
+    riskLevel: 'R0',
+    schema: z.object({
+      windowStart: z.string().optional(),
+      windowEnd: z.string().optional(),
+      candidateSlots: z
+        .array(
+          z.object({
+            startAt: z.string(),
+            endAt: z.string(),
+            title: z.string().optional(),
+          })
+        )
+        .optional(),
+    }),
+    handler: (i) => checkScheduleFeasibility(i),
+  },
+  {
+    name: 'workbench.goals.get_workspace',
+    description: '获取目标详情、专属目录路径及目录内文件清单',
+    riskLevel: 'R0',
+    schema: z.object({
+      goalId: z.string().min(1),
+    }),
+    handler: (i) => {
+      const info = getGoalWorkspaceInfo(i.goalId);
+      if (!info) throw new Error(`GOAL_NOT_FOUND: ${i.goalId}`);
+      return info;
+    },
+  },
+  {
+    name: 'workbench.goals.crystallize_from_explore',
+    description: '探索完成后创建正式目标、阶段与任务，自动创建目标专属目录并迁移探索资料',
+    riskLevel: 'R2',
+    requiresIdempotency: true,
+    schema: z.object({
+      ideaTaskId: z.string().optional(),
+      exploreDir: z.string().optional(),
+      title: z.string().min(1),
+      description: z.string().optional(),
+      priority: z.number().int().min(1).max(5).optional(),
+      startDate: z.string().optional(),
+      targetDate: z.string().optional(),
+      stages: z
+        .array(
+          z.object({
+            title: z.string().min(1),
+            outcome: z.string().min(1),
+            targetDate: z.string().optional(),
+            milestones: z
+              .array(z.object({ title: z.string().min(1), targetDate: z.string().optional() }))
+              .optional(),
+          })
+        )
+        .optional(),
+      tasks: z
+        .array(
+          z.object({
+            title: z.string().min(1),
+            categoryDir: z.string().optional(),
+            stageIndex: z.number().int().nonnegative().optional(),
+            priority: z.number().int().min(1).max(5).optional(),
+            estimatedMinutes: z.number().int().positive().optional(),
+            energyCost: z.number().int().min(1).max(5).optional(),
+            dueAt: z.string().optional(),
+            closureType: z.enum(['check', 'file', 'link', 'note']).optional(),
+            goalNote: z.string().optional(),
+            tags: z.array(z.string()).optional(),
+            dependsOnIndices: z.array(z.number().int().nonnegative()).optional(),
+          })
+        )
+        .optional(),
+      autoSchedule: z.boolean().optional(),
+      lockSchedule: z.boolean().optional(),
+      memoriesToPropose: z
+        .array(
+          z.object({
+            scope: z.string().optional(),
+            type: z.enum(['episodic', 'semantic', 'procedural']).optional(),
+            content: z.string().min(3),
+          })
+        )
+        .optional(),
+      idempotencyKey: z.string().min(1),
+    }),
+    handler: (i) => crystallizeGoalFromExplore(i),
   },
   {
     name: 'workbench.tasks.list',
@@ -382,7 +485,15 @@ const TOOLS: McpToolDef[] = [
         .optional(),
       idempotencyKey: z.string().min(1),
     }),
-    handler: (i) => createGoal(i),
+    handler: (i) => {
+      const created = createGoal(i);
+      try {
+        ensureGoalWorkspace(created.goal.id);
+      } catch {
+        // Non-fatal if directory cannot be scaffolded.
+      }
+      return getGoalWorkspaceInfo(created.goal.id) ?? created;
+    },
   },
   {
     name: 'workbench.goals.link_task',

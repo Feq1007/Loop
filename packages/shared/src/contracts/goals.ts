@@ -86,6 +86,7 @@ export const GoalDetailSchema = z
     tasks: z.array(GoalLinkedTaskSchema),
     materials: z.array(GoalMaterialSchema),
     sourceSessionId: z.string().nullable().optional(),
+    workspacePath: z.string().nullable().optional(),
   })
   .strict();
 
@@ -93,6 +94,7 @@ export const GoalListItemSchema = GoalSchema.extend({
   linkedTaskCount: z.number().int(),
   linkedTaskIds: z.array(z.string()),
   progressPct: z.number().int(),
+  workspacePath: z.string().nullable().optional(),
 }).strict();
 
 export const GoalDetailResponseSchema = ApiDataSchema(GoalDetailSchema);
