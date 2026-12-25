@@ -111,7 +111,7 @@ export function ChiefOfStaffCard() {
         <div className="cos-card__title-wrap">
           <div className="cos-card__eyebrow">
             <Sparkles size={12} aria-hidden="true" />
-            <span>AI 参谋长 · 个人全貌画像已实时同步至副驾驶与外部 CLI</span>
+            <span>AI 参谋长 · 个人画像已同步至 MCP 与目标目录</span>
           </div>
           <h2 id="cos-card-title" className="cos-card__title">
             今日 Top-3 重点与目标纠偏

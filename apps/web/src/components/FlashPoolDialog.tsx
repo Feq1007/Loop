@@ -19,8 +19,6 @@ export function FlashPoolDialog({ open, onClose }: FlashPoolDialogProps) {
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
   const navigateHub = useUiStore((state) => state.navigateHub);
-  const setActiveSessionId = useUiStore((state) => state.setActiveSessionId);
-  const setPendingExploreDraft = useUiStore((state) => state.setPendingExploreDraft);
   const setQuickCaptureOpen = useUiStore((state) => state.setQuickCaptureOpen);
 
   const [keyword, setKeyword] = useState('');
@@ -61,37 +59,21 @@ export function FlashPoolDialog({ open, onClose }: FlashPoolDialogProps) {
     if (busyId) return;
     setBusyId(flash.id);
     try {
-      const existingSessionId = sessionByTaskId.get(flash.id);
-      if (existingSessionId) {
-        setActiveSessionId(existingSessionId);
-        onClose();
-        navigateHub('explore');
-        pushToast({
-          title: '已打开关联探索课题',
-          body: flash.title,
-          tone: 'ok',
-        });
-        return;
-      }
-
-      const created = await api.createSession({
-        taskId: flash.id,
-        title: flash.title,
-        agentProfile: 'explore',
+      const res = await api.prepareExploreWorkspace({
+        ideaTaskId: flash.id,
+        autoLaunch: true,
       });
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['session-history'] }),
-        queryClient.invalidateQueries({ queryKey: ['sessions'] }),
+        queryClient.invalidateQueries({ queryKey: ['explore-workspaces'] }),
+        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
       ]);
-      const draft = [flash.title, flash.goalNote].filter(Boolean).join('\n');
-      setPendingExploreDraft(draft);
-      setActiveSessionId(created.id);
       onClose();
       navigateHub('explore');
       pushToast({
-        title: '已载入探索工作台',
-        body: '内容已预填到输入框，按 Enter 立即开始对话。',
+        title: `已拉起 ${res.launcher}`,
+        body: `临时探索目录：${res.relativePath}`,
         tone: 'ok',
+        durationMs: 6000,
       });
     } catch (cause) {
       pushToast({

@@ -15,7 +15,6 @@ import { parseDateKey } from '../design-system/TimeField';
 import { FlashPoolDialog } from '../components/FlashPoolDialog';
 import { TimeRecordsDialog } from '../components/TimeRecordsDialog';
 import { errorMessage, formatTodayFull } from '../lib/format';
-import { fileToBase64, MAX_ATTACHMENT_BYTES } from '../lib/files';
 import { AuthTokenDialog } from './AuthTokenDialog';
 import { CommandPalette } from './CommandPalette';
 import { CopilotChat } from './CopilotChat';
@@ -265,55 +264,29 @@ export function AppShell() {
 
   const exploreFlashIdea = async (draft: QuickCaptureFlashDraft) => {
     try {
-      const session = await api.createSession({ agentProfile: 'quick_capture' });
-      const attachments: Array<{
-        vaultPath: string;
-        fileName: string;
-        mimeType?: string;
-        sizeBytes?: number;
-      }> = [];
-      for (const file of draft.files) {
-        if (file.size > MAX_ATTACHMENT_BYTES) {
-          throw new Error(`附件过大（上限 20MB）：${file.name}`);
-        }
-        const base64Data = await fileToBase64(file);
-        const uploaded = await api.uploadSessionAttachment(session.id, {
-          fileName: file.name,
-          mimeType: file.type || undefined,
-          base64Data,
-        });
-        attachments.push({
-          vaultPath: uploaded.vaultPath,
-          fileName: uploaded.fileName,
-          mimeType: uploaded.mimeType,
-          sizeBytes: uploaded.sizeBytes,
-        });
-      }
       const tagLine = draft.tags.length > 0 ? draft.tags.map((t) => `#${t}`).join(' ') : '';
-      const content = [draft.title, tagLine, draft.note].filter(Boolean).join('\n');
-      const result = await api.sendMessage(session.id, {
-        content: content || '上传了新的资料，请解析并帮我梳理。',
-        attachments: attachments.length > 0 ? attachments : undefined,
+      const note = [tagLine, draft.note].filter(Boolean).join('\n') || undefined;
+      const result = await api.prepareExploreWorkspace({
+        title: draft.title || '新闪念探索',
+        note,
+        tags: draft.tags.length > 0 ? draft.tags : undefined,
+        autoLaunch: true,
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['tasks'] }),
-        queryClient.invalidateQueries({ queryKey: ['sessions'] }),
-        queryClient.invalidateQueries({ queryKey: ['session-history'] }),
-        queryClient.invalidateQueries({ queryKey: ['parse-jobs'] }),
+        queryClient.invalidateQueries({ queryKey: ['explore-workspaces'] }),
+        queryClient.invalidateQueries({ queryKey: ['user-live-brief'] }),
         queryClient.invalidateQueries({ queryKey: ['global-search'] }),
       ]);
-      useUiStore.getState().setActiveSessionId(session.id);
       useUiStore.getState().navigateHub('explore');
       pushToast({
-        title: '已进入 01 深度探索',
-        body:
-          result.mode === 'parse_task'
-            ? '已创建真实解析任务，解析完成后会在会话里通知你。'
-            : '已创建课题会话，可以继续流式对话或确认立项。',
+        title: `已拉起 ${result.launcher}`,
+        body: `临时探索目录：${result.relativePath}`,
         tone: 'ok',
+        durationMs: 6000,
       });
     } catch (error) {
-      throw new Error(`发起探索失败：${errorMessage(error)}`);
+      throw new Error(`拉起探索失败：${errorMessage(error)}`);
     }
   };
 
@@ -426,7 +399,11 @@ export function AppShell() {
         open={timeRecordsOpen}
         onClose={() => setTimeRecordsOpen(false)}
       />
-      <CopilotPanel open={copilotOpen} onClose={() => setCopilotOpen(false)}>
+      <CopilotPanel
+        open={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        title="审批与工具监控"
+      >
         <CopilotChat />
       </CopilotPanel>
       <ToastRegion toasts={toasts} onDismiss={dismissToast} />

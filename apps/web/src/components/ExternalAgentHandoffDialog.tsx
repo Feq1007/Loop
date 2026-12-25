@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, Play, RefreshCw } from 'lucide-react';
+import { Check, Copy, FolderOpen, Play, RefreshCw } from 'lucide-react';
 import type { TaskHandoff } from '@workplatform/shared';
 import { api } from '../api/client';
 import { Dialog, SelectMenu } from '../design-system';
@@ -49,6 +49,7 @@ export function ExternalAgentHandoffDialog({ task, onClose }: ExternalAgentHando
   const [selectedExecutorId, setSelectedExecutorId] = useState<string>('agy-cli-harness');
   const [loading, setLoading] = useState(false);
   const [dispatching, setDispatching] = useState(false);
+  const [openingDir, setOpeningDir] = useState(false);
   const [dispatchedRunId, setDispatchedRunId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -111,6 +112,29 @@ export function ExternalAgentHandoffDialog({ task, onClose }: ExternalAgentHando
     }
   };
 
+  const handleOpenInApp = async () => {
+    if (!task || openingDir) return;
+    setOpeningDir(true);
+    setError(null);
+    try {
+      const res = await api.launchWorkspace({
+        targetType: 'task',
+        targetId: task.id,
+        newSession: true,
+      });
+      pushToast({
+        title: `已打开 ${res.launcher}`,
+        body: `已聚焦当前任务 · 目录：${res.relativePath}`,
+        tone: 'ok',
+        durationMs: 6000,
+      });
+    } catch (cause) {
+      setError(`打开目录失败：${errorMessage(cause)}`);
+    } finally {
+      setOpeningDir(false);
+    }
+  };
+
   const handleDispatch = async () => {
     if (!task || !handoff || dispatching) return;
     setDispatching(true);
@@ -169,6 +193,18 @@ export function ExternalAgentHandoffDialog({ task, onClose }: ExternalAgentHando
 
         {handoff ? (
           <>
+            <div className="handoff-dispatch-row">
+              <button
+                type="button"
+                className="btn btn-primary sm"
+                disabled={openingDir || loading}
+                onClick={() => void handleOpenInApp()}
+              >
+                <FolderOpen size={13} aria-hidden="true" />
+                {openingDir ? '打开中…' : '在 AI Coding App 中打开目录（含当前任务焦点）'}
+              </button>
+            </div>
+
             <div className="handoff-dispatch-row">
               <SelectMenu
                 ariaLabel="选择执行器 CLI"

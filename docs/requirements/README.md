@@ -95,6 +95,7 @@
 | REQ-20261225-10 | [查看](REQ-20261225-10-live-brief-goal-pinning-and-supervision/README.md) | 优化切片 C：个人全貌画像（Live Brief）、Top-3 置顶与目标跑偏主动监督 | 已完成（Live Brief/Top-3 置顶/目标停滞跑偏哨兵 + 门禁全绿） | 2026-12-25 |
 | REQ-20261225-11 | [查看](REQ-20261225-11-loop-ux-friction-cleanup/README.md) | 优化切片 D：保留 Loop 美感，消除日常高频摩擦与默认视觉噪声 | 已完成（克制动效默认/精简侧栏/内联快添与一键闭环 + 门禁全绿） | 2026-12-25 |
 | REQ-20261225-12 | [查看](REQ-20261225-12-external-skill-launcher-and-goal-workspaces/README.md) | 切片 1：标准探索/目标 Skill、目标专属目录、AI Coding APP 一键启动器与交互式 MCP | 已完成（Skill/目标专属目录/启动器/交互式 MCP 双模式 + 门禁全绿） | 2026-12-25 |
+| REQ-20261225-13 | [查看](REQ-20261225-13-web-launcher-workbench-and-chat-removal/README.md) | 切片 2：Web 去聊天化重构（闪念探索启动台、目标目录直达与审批面板） | 已完成（去聊天化/探索启动台/目标目录直达/双模式设置 + 门禁全绿） | 2026-12-25 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

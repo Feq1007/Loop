@@ -11,6 +11,15 @@ import {
   CoreHealthSchema,
   CorrectMemoryInputSchema,
   CreateGoalInputSchema,
+  CrystallizeGoalFromExploreInputSchema,
+  CrystallizeGoalResponseSchema,
+  DetectedLauncherListResponseSchema,
+  ExploreWorkspaceListResponseSchema,
+  LaunchWorkspaceInputSchema,
+  LaunchWorkspaceResponseSchema,
+  PrepareExploreWorkspaceInputSchema,
+  UpdateWorkspaceLauncherPrefsInputSchema,
+  WorkspaceLauncherPrefsResponseSchema,
   CreateIdeaTaskInputSchema,
   CreateManualMemoryInputSchema,
   CreateParseJobInputSchema,
@@ -135,6 +144,10 @@ import type {
   CreateGoalInput,
   CreateIdeaTaskInput,
   CreateManualMemoryInput,
+  CrystallizeGoalFromExploreInput,
+  LaunchWorkspaceInput,
+  PrepareExploreWorkspaceInput,
+  UpdateWorkspaceLauncherPrefsInput,
   CreateParseJobInput,
   CreateScheduleAllocationInput,
   CreateScheduleProposalInput,
@@ -880,5 +893,40 @@ export const api = {
     requestData('/api/v1/sentinel/sweep', (raw) => SentinelSweepResponseSchema.parse(raw), {
       method: 'POST',
       body: SentinelSweepInputSchema.parse(input),
+    }),
+
+  getLauncherPrefs: () =>
+    requestData('/api/v1/launcher/prefs', (raw) => WorkspaceLauncherPrefsResponseSchema.parse(raw)),
+
+  updateLauncherPrefs: (input: UpdateWorkspaceLauncherPrefsInput) =>
+    requestData('/api/v1/launcher/prefs', (raw) => WorkspaceLauncherPrefsResponseSchema.parse(raw), {
+      method: 'PUT',
+      body: UpdateWorkspaceLauncherPrefsInputSchema.parse(input),
+    }),
+
+  listLauncherApps: () =>
+    requestData('/api/v1/launcher/apps', (raw) => DetectedLauncherListResponseSchema.parse(raw)),
+
+  listExploreWorkspaces: () =>
+    requestData('/api/v1/explore/workspaces', (raw) =>
+      ExploreWorkspaceListResponseSchema.parse(raw)
+    ),
+
+  prepareExploreWorkspace: (input: PrepareExploreWorkspaceInput) =>
+    requestData('/api/v1/explore/prepare', (raw) => LaunchWorkspaceResponseSchema.parse(raw), {
+      method: 'POST',
+      body: PrepareExploreWorkspaceInputSchema.parse(input),
+    }),
+
+  crystallizeGoalFromExplore: (input: CrystallizeGoalFromExploreInput) =>
+    requestData('/api/v1/goals/crystallize', (raw) => CrystallizeGoalResponseSchema.parse(raw), {
+      method: 'POST',
+      body: CrystallizeGoalFromExploreInputSchema.parse(input),
+    }),
+
+  launchWorkspace: (input: LaunchWorkspaceInput) =>
+    requestData('/api/v1/launcher/open', (raw) => LaunchWorkspaceResponseSchema.parse(raw), {
+      method: 'POST',
+      body: LaunchWorkspaceInputSchema.parse(input),
     }),
 };

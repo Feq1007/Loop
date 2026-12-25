@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Activity, RefreshCw } from 'lucide-react';
 import { api } from '../api/client';
 import { PersonalSchedulePrefsCard } from '../components/PersonalSchedulePrefsCard';
+import { WorkspaceLauncherPrefsCard } from '../components/WorkspaceLauncherPrefsCard';
 import { HarnessConsolePanel } from '../components/HarnessConsolePanel';
 import { QueryError } from '../components/QueryError';
 import { SkeletonGroup } from '../design-system';
@@ -39,6 +40,8 @@ export function SystemStatusPage() {
 
       <PersonalSchedulePrefsCard />
 
+      <WorkspaceLauncherPrefsCard />
+
       <HarnessConsolePanel />
 
       {isError ? (
@@ -64,12 +67,12 @@ export function SystemStatusPage() {
             </div>
             <div className="loop-metric">
               <div className="loop-metric__top">
-                <span className="loop-metric__label">AI Worker</span>
+                <span className="loop-metric__label">AI Worker（可选）</span>
               </div>
-              <strong className={`loop-metric__value is-${health.workerOnline ? 'ok' : 'err'}`}>
-                {health.workerOnline ? '就绪' : '离线'}
+              <strong className={`loop-metric__value is-${health.workerOnline ? 'ok' : 'warn'}`}>
+                {health.workerOnline ? '在线' : '未启用'}
               </strong>
-              <span className="loop-metric__detail">FastAPI + LangGraph</span>
+              <span className="loop-metric__detail">可选 · 外部 AI Coding APP 可独立工作</span>
             </div>
             <div className="loop-metric">
               <div className="loop-metric__top">

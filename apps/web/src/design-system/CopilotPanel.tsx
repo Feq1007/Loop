@@ -16,7 +16,7 @@ interface CopilotPanelProps {
 export function CopilotPanel({
   open,
   onClose,
-  title = 'AI 副驾驶',
+  title = '审批与工具监控',
   children,
   footer,
 }: CopilotPanelProps) {
@@ -56,7 +56,7 @@ export function CopilotPanel({
           <div>
             <span className="loop-eyebrow">
               <Sparkles size={13} aria-hidden="true" />
-              Copilot
+              Workbench
             </span>
             <h2 id={titleId} className="loop-dialog__title">
               {title}

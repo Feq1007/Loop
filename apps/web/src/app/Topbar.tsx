@@ -117,10 +117,10 @@ export function Topbar({ routeLabel, subtitle, hue, navOpen, onOpenNav }: Topbar
           type="button"
           className="loop-action loop-action--copilot"
           onClick={() => setCopilotOpen(true)}
-          data-tip="副驾驶（Ctrl+J）"
+          data-tip="审批与监控（Ctrl+J）"
         >
           <Sparkles size={16} aria-hidden="true" />
-          <span className="loop-action__label">副驾驶</span>
+          <span className="loop-action__label">审批与监控</span>
           {proposals.length > 0 ? (
             <span className="loop-action__badge" aria-label={`${proposals.length} 条待决策`}>
               {proposals.length > 9 ? '9+' : proposals.length}

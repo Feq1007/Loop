@@ -598,7 +598,7 @@ function AiDeck({
                   useUiStore.getState().setCopilotOpen(true);
                 }}
               >
-                查看本地摘要
+                查看审批与状态
               </button>
             </div>
           </div>
@@ -1561,7 +1561,7 @@ export function TodayPage() {
           className="loop-more-link"
           onClick={() => setCopilotOpen(true)}
         >
-          打开副驾驶摘要
+          打开审批与状态
           <ArrowUpRight size={13} aria-hidden="true" />
         </button>
       </footer>

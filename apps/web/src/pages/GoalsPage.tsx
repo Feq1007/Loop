@@ -2,18 +2,20 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEve
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
-  ArrowLeft,
   CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
   Compass,
+  ExternalLink,
   FileArchive,
   FileText,
   Flag,
+  FolderOpen,
   Link2,
   Paperclip,
   Pencil,
+  Play,
   Plus,
   Search,
   Sparkles,
@@ -606,7 +608,6 @@ export function GoalsPage() {
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
   const navigateHub = useUiStore((state) => state.navigateHub);
-  const setActiveSessionId = useUiStore((state) => state.setActiveSessionId);
   const setActiveScheduleDate = useUiStore((state) => state.setActiveScheduleDate);
   const activeGoalId = useUiStore((state) => state.activeGoalId);
   const setActiveGoalId = useUiStore((state) => state.setActiveGoalId);
@@ -886,24 +887,33 @@ export function GoalsPage() {
     }
   };
 
-  const continueDiscussion = async () => {
+  const launchGoalSession = async (opts: {
+    launcher?: 'explorer';
+    newSession?: boolean;
+  }) => {
     if (!detail || busy) return;
-    if (detail.sourceSessionId) {
-      setActiveSessionId(detail.sourceSessionId);
-      navigateHub('explore');
-      return;
-    }
     setBusy(true);
     setError(null);
     try {
-      const session = await api.createSession({
-        agentProfile: 'explore',
-        title: `优化目标：${detail.goal.title}`,
+      const res = await api.launchWorkspace({
+        targetType: 'goal',
+        targetId: detail.goal.id,
+        launcher: opts.launcher,
+        newSession: opts.newSession,
       });
-      setActiveSessionId(session.id);
-      navigateHub('explore');
+      await invalidate();
+      pushToast({
+        title:
+          opts.launcher === 'explorer'
+            ? '已打开目标专属目录'
+            : opts.newSession
+              ? '已新开目标会话'
+              : '已继续目标会话',
+        body: res.relativePath,
+        tone: 'ok',
+      });
     } catch (cause) {
-      setError(`创建课题会话失败：${errorMessage(cause)}`);
+      setError(`启动目标目录失败：${errorMessage(cause)}`);
     } finally {
       setBusy(false);
     }
@@ -1107,12 +1117,38 @@ export function GoalsPage() {
                 >
                   <Pencil size={13} aria-hidden="true" /> 编辑目标
                 </button>
-                <button type="button" className="btn btn-ghost sm" onClick={() => void continueDiscussion()} disabled={busy}>
-                  <ArrowLeft size={13} aria-hidden="true" /> 回 01 继续讨论优化
+                <button
+                  type="button"
+                  className="btn btn-primary sm"
+                  onClick={() => void launchGoalSession({ newSession: false })}
+                  disabled={busy}
+                >
+                  <Play size={13} aria-hidden="true" /> 继续会话
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost sm"
+                  onClick={() => void launchGoalSession({ newSession: true })}
+                  disabled={busy}
+                >
+                  <ExternalLink size={13} aria-hidden="true" /> 新开会话
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost sm"
+                  onClick={() => void launchGoalSession({ launcher: 'explorer' })}
+                  disabled={busy}
+                >
+                  <FolderOpen size={13} aria-hidden="true" /> 打开目录
                 </button>
               </div>
               <h2 className="h1">{detail.goal.title}</h2>
               <p className="lede">{detail.goal.description || '这个目标还没有说明。'}</p>
+              {detail.workspacePath ? (
+                <p className="muted" style={{ margin: '4px 0 0', fontSize: 12, fontFamily: 'var(--font-mono)' }}>
+                  专属目录：{detail.workspacePath}
+                </p>
+              ) : null}
             </div>
             <div className="goal-stats">
               <div className="big-ring" style={{ '--p': String(activeGoalItem?.progressPct ?? 0) } as CSSProperties}>

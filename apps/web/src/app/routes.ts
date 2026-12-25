@@ -44,9 +44,9 @@ export const HUB_ROUTE_META: Record<HubRoute, HubRouteMeta> = {
   },
   explore: {
     index: '01',
-    label: '探索与设计',
-    pageTitle: '探索与设计',
-    description: '从闪念、资料解析到立项方向。',
+    label: '探索启动台',
+    pageTitle: '闪念与探索启动台',
+    description: '闪念收集、临时探索目录与一键拉起 AI Coding APP。',
     hue: 'var(--c-explore)',
   },
   goals: {
