@@ -13,6 +13,7 @@ import {
   CreateGoalInputSchema,
   CreateIdeaTaskInputSchema,
   CreateManualMemoryInputSchema,
+  CreateParseJobInputSchema,
   CreateScheduleAllocationInputSchema,
   CreateScheduleAllocationResponseSchema,
   CreateScheduleProposalInputSchema,
@@ -25,6 +26,11 @@ import {
   DeleteParseJobResponseSchema,
   DeleteScheduleAllocationResponseSchema,
   DeleteSessionResponseSchema,
+  DevMergeInputSchema,
+  DevMergeResponseSchema,
+  DevPrepareInputSchema,
+  DevPrepareResponseSchema,
+  DevTestResponseSchema,
   ExploreStateResponseSchema,
   GoalDetailResponseSchema,
   GoalListResponseSchema,
@@ -41,6 +47,7 @@ import {
   PersonalSchedulePrefsSchema,
   PlanVersionListResponseSchema,
   PluginListResponseSchema,
+  PluginRecordListResponseSchema,
   ProposalApproveResponseSchema,
   ProposalDecisionInputSchema,
   ProposalDetailResponseSchema,
@@ -103,6 +110,7 @@ import type {
   CreateGoalInput,
   CreateIdeaTaskInput,
   CreateManualMemoryInput,
+  CreateParseJobInput,
   CreateScheduleAllocationInput,
   CreateScheduleProposalInput,
   CreateSessionInput,
@@ -287,6 +295,42 @@ export const api = {
       (raw) => TriggerSpokeStageAiResponseSchema.parse(raw),
       { method: 'POST', body: TriggerSpokeStageAiInputSchema.parse(input) }
     ),
+
+  listPluginRecords: (pluginId: string, recordType?: string, limit = 100) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (recordType) params.set('recordType', recordType);
+    return requestData(
+      `/api/v1/plugins/${encodeURIComponent(pluginId)}/records?${params.toString()}`,
+      (raw) => PluginRecordListResponseSchema.parse(raw)
+    );
+  },
+
+  prepareDevSandbox: (taskId: string, baseBranch?: string) =>
+    requestData(
+      `/api/v1/dev-sandbox/${encodeURIComponent(taskId)}/prepare`,
+      (raw) => DevPrepareResponseSchema.parse(raw),
+      { method: 'POST', body: DevPrepareInputSchema.parse({ baseBranch }) }
+    ),
+
+  runDevSandboxTests: (taskId: string) =>
+    requestData(
+      `/api/v1/dev-sandbox/${encodeURIComponent(taskId)}/run-tests`,
+      (raw) => DevTestResponseSchema.parse(raw),
+      { method: 'POST' }
+    ),
+
+  executeDevSandboxMerge: (approvalId: string) =>
+    requestData(
+      '/api/v1/dev-sandbox/merge',
+      (raw) => DevMergeResponseSchema.parse(raw),
+      { method: 'POST', body: DevMergeInputSchema.parse({ approvalId }) }
+    ),
+
+  createParseJob: (input: CreateParseJobInput) =>
+    requestData('/api/v1/parse-jobs', (raw) => ParseJobCreateResponseSchema.parse(raw), {
+      method: 'POST',
+      body: CreateParseJobInputSchema.parse(input),
+    }),
 
   listPendingProposals: (limit = 20) => {
     const query = new URLSearchParams({ status: 'pending_approval', limit: String(limit) });

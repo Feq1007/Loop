@@ -44,3 +44,5 @@ export const DevMergeResultSchema = z
 export const DevPrepareResponseSchema = ApiDataSchema(DevPrepareResultSchema);
 export const DevTestResponseSchema = ApiDataSchema(DevTestResultSchema);
 export const DevMergeResponseSchema = ApiDataSchema(DevMergeResultSchema);
+export type DevPrepareInput = z.infer<typeof DevPrepareInputSchema>;
+export type DevMergeInput = z.infer<typeof DevMergeInputSchema>;

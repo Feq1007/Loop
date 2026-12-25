@@ -101,6 +101,7 @@ export const CreateParseJobInputSchema = z
     message: 'sessionId or taskId is required',
     path: ['sessionId'],
   });
+export type CreateParseJobInput = z.infer<typeof CreateParseJobInputSchema>;
 
 export const RetryParseJobInputSchema = z
   .object({

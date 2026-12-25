@@ -11,6 +11,33 @@ import { createPendingApproval, getApprovalById } from './approval-service.js';
 import { patchPluginRecord, getPluginRecord } from './plugin-record-service.js';
 import { broadcastSse } from './events.js';
 
+const ALLOWED_TEST_ENV_KEYS = [
+  'PATH',
+  'Path',
+  'SYSTEMROOT',
+  'COMSPEC',
+  'WINDIR',
+  'TEMP',
+  'TMP',
+  'HOME',
+  'USERPROFILE',
+] as const;
+
+/**
+ * 为沙箱测试子进程构造最小化环境变量白名单，剥离 API Key、内部密钥、
+ * Capability Token 与宿主机数据库/Vault 路径。
+ */
+export function buildSanitizedTestEnv(
+  sourceEnv: NodeJS.ProcessEnv = process.env
+): NodeJS.ProcessEnv {
+  const clean: NodeJS.ProcessEnv = { NODE_ENV: 'test' };
+  for (const key of ALLOWED_TEST_ENV_KEYS) {
+    const val = sourceEnv[key];
+    if (val !== undefined) clean[key] = val;
+  }
+  return clean;
+}
+
 function runGit(args: string[], cwd: string): string {
   return execFileSync('git', args, {
     cwd,
@@ -116,6 +143,7 @@ export function prepareDevSandbox(input: {
       branchName,
       baseBranch,
       sandboxStatus: 'ready',
+      isolationBoundary: 'git_worktree_process_only',
     },
   });
 
@@ -176,6 +204,7 @@ export function runDevSandboxTestsAndSubmitMergeGate(input: {
   try {
     testOutput = execFileSync('node', ['--test'], {
       cwd: worktreeDir,
+      env: buildSanitizedTestEnv(),
       encoding: 'utf-8',
       timeout: 60000,
     });
@@ -325,7 +354,7 @@ export function executeApprovedDevMerge(input: { approvalId: string }) {
   if (apr.capability !== 'git.merge_main' || apr.riskLevel !== 'R3') {
     throw new Error('INVALID_MERGE_APPROVAL: expected R3 git.merge_main approval');
   }
-  if (apr.status !== 'approved') {
+  if (!['approved', 'executed'].includes(apr.status)) {
     throw new Error(`R3_GATE_BLOCKED: approval status is ${apr.status}, must be approved`);
   }
 
@@ -335,9 +364,23 @@ export function executeApprovedDevMerge(input: { approvalId: string }) {
     throw new Error('Sandbox state missing for merge');
   }
 
-  const originRepoDir = path.resolve(config.vaultRoot, String(sb.dataJson.originRepoDir));
   const branchName = assertSafeBranchName(sb.dataJson.branchName, 'BRANCH_NAME');
   const baseBranch = assertSafeBranchName(sb.dataJson.baseBranch || 'main', 'BASE_BRANCH');
+  if (sb.dataJson.sandboxStatus === 'merged') {
+    const existingTask = db.select().from(tasks).where(eq(tasks.id, taskId)).get();
+    if (!existingTask) throw new Error(`Task not found: ${taskId}`);
+    return {
+      merged: true as const,
+      baseBranch,
+      mergeCommit: String(sb.dataJson.mergeCommit || ''),
+      task: existingTask,
+    };
+  }
+
+  const originRepoDir = path.resolve(config.vaultRoot, String(sb.dataJson.originRepoDir));
+  if (!isInsideDir(config.vaultRoot, originRepoDir)) {
+    throw new Error('Security violation: originRepoDir escapes VAULT_ROOT');
+  }
 
   runGit(['checkout', baseBranch], originRepoDir);
   runGit(
