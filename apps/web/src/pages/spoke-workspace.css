@@ -1,0 +1,420 @@
+/* 通用 Spoke 流程工坊工作台（仅引用 tokens.css 变量） */
+.spoke-ws {
+  display: grid;
+  gap: var(--s-5);
+}
+
+.spoke-ws__hero {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-5);
+  padding: var(--s-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+}
+
+.spoke-ws__hero::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  content: "";
+  background: var(--hue, var(--accent));
+}
+
+.spoke-ws__hero-main {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: var(--s-4);
+}
+
+.spoke-ws__icon {
+  display: inline-grid;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--hue, var(--accent)) 72%, var(--ink));
+  background: color-mix(in srgb, var(--hue, var(--accent)) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--hue, var(--accent)) 22%, transparent);
+  border-radius: var(--r-md);
+  place-items: center;
+}
+
+.spoke-ws__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-1) 0 var(--s-2);
+}
+
+.spoke-ws__title-row h1 {
+  margin: 0;
+  font-size: clamp(var(--t-xl), 2.8vw, var(--t-2xl));
+}
+
+.spoke-ws__desc {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+
+.spoke-ws__hero-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+.spoke-ws__entry-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
+}
+
+.spoke-ws__grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.86fr) minmax(0, 1.54fr);
+  align-items: start;
+  gap: var(--s-4);
+}
+
+.spoke-ws__panel {
+  display: grid;
+  min-width: 0;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+
+.spoke-ws__panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.spoke-ws__panel-head h2 {
+  margin: 0;
+  font-size: var(--t-lg);
+}
+
+.spoke-ws__task-list {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.spoke-ws__task-card {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  text-align: left;
+  transition:
+    border-color var(--d-1) var(--ease-out),
+    background-color var(--d-1) var(--ease-out),
+    transform var(--d-1) var(--ease-out);
+}
+
+.spoke-ws__task-card:hover {
+  background: var(--surface);
+  border-color: var(--line-2);
+}
+
+.spoke-ws__task-card.is-active {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--hue, var(--accent)) 56%, var(--line-2));
+  box-shadow: inset 3px 0 0 var(--hue, var(--accent));
+}
+
+.spoke-ws__task-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.spoke-ws__task-code {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+}
+
+.spoke-ws__task-card strong {
+  font-size: var(--t-md);
+  line-height: 1.4;
+}
+
+.spoke-ws__progress-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+}
+
+.spoke-ws__progress-bar {
+  position: relative;
+  flex: 1;
+  height: 5px;
+  background: var(--bg-2);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+
+.spoke-ws__progress-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--hue, var(--accent));
+  border-radius: var(--r-pill);
+  transition: width var(--d-3) var(--ease-out);
+}
+
+.spoke-ws__task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+
+.spoke-ws__detail-head {
+  display: grid;
+  gap: var(--s-2);
+  padding-bottom: var(--s-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.spoke-ws__detail-head h2 {
+  margin: 0;
+  font-size: var(--t-xl);
+}
+
+.spoke-ws__detail-head p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.55;
+}
+
+.spoke-ws__action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.spoke-ws__jump-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.spoke-ws__stage-list {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.spoke-ws__stage {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.spoke-ws__stage.is-done {
+  background: color-mix(in srgb, var(--ok) 6%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--ok) 24%, var(--line));
+}
+
+.spoke-ws__stage.is-current {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--hue, var(--accent)) 45%, var(--line-2));
+}
+
+.spoke-ws__stage-toggle {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  color: var(--ink-3);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  transition:
+    color var(--d-1) var(--ease-out),
+    background-color var(--d-1) var(--ease-out),
+    border-color var(--d-1) var(--ease-out);
+}
+
+.spoke-ws__stage-toggle:hover:not(:disabled) {
+  border-color: var(--hue, var(--accent));
+  color: var(--ink);
+}
+
+.spoke-ws__stage-toggle.is-done {
+  color: var(--on-color);
+  background: var(--ok);
+  border-color: var(--ok);
+}
+
+.spoke-ws__stage-body {
+  display: grid;
+  min-width: 0;
+  gap: var(--s-1);
+}
+
+.spoke-ws__stage-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.spoke-ws__stage-title strong {
+  font-size: var(--t-md);
+}
+
+.spoke-ws__stage-body p {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+}
+
+.spoke-ws__stage-evidence {
+  margin-top: var(--s-1);
+  padding: var(--s-2);
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font-size: var(--t-xs);
+  overflow-wrap: anywhere;
+}
+
+.spoke-ws__stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-1);
+}
+
+.spoke-ws__section {
+  display: grid;
+  gap: var(--s-2);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+
+.spoke-ws__artifact-list {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.spoke-ws__artifact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+.spoke-ws__artifact-row strong {
+  display: block;
+  font-size: var(--t-sm);
+}
+
+.spoke-ws__artifact-row small {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  overflow-wrap: anywhere;
+}
+
+.spoke-ws__time-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+
+.spoke-ws__slot-card {
+  padding: var(--s-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+
+.spoke-ws__meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+
+.loop-nav__item.is-static {
+  cursor: default;
+}
+
+.loop-nav__item.is-static:hover {
+  background: transparent;
+}
+
+@media (max-width: 980px) {
+  .spoke-ws__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 780px) {
+  .spoke-ws__hero {
+    flex-direction: column;
+    padding: var(--s-4);
+  }
+
+  .spoke-ws__hero-actions {
+    justify-content: flex-start;
+  }
+
+  .spoke-ws__stage {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .spoke-ws__stage-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .spoke-ws__time-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

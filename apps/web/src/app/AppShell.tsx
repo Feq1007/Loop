@@ -39,8 +39,9 @@ import { MotionAtlasPage } from '../pages/MotionAtlasPage';
 import { ReviewPage } from '../pages/ReviewPage';
 import { SchedulePage } from '../pages/SchedulePage';
 import { TodayPage } from '../pages/TodayPage';
-import { SpokePlaceholder } from '../pages/SpokePlaceholder';
+import { SpokeWorkspacePage } from '../pages/SpokeWorkspacePage';
 import { SystemStatusPage } from '../pages/SystemStatusPage';
+import { resolvePluginHue } from '../components/spoke-meta';
 import { useUiStore } from '../stores/ui-store';
 import './app-shell.css';
 import '../pages/shell-pages.css';
@@ -60,7 +61,7 @@ const FULL_PAGE_ROUTES = new Set([
 
 function renderPage(location: AppLocation) {
   if (location.kind !== 'hub') {
-    return <SpokePlaceholder pluginId={location.spaceId} />;
+    return <SpokeWorkspacePage pluginId={location.spaceId} />;
   }
   switch (location.route) {
     case 'today':
@@ -125,8 +126,8 @@ export function AppShell() {
       ? null
       : plugins.find((plugin) => plugin.id === location.spaceId);
   const hubMeta = location.kind === 'hub' ? HUB_ROUTE_META[location.route] : null;
-  const routeLabel = hubMeta ? hubMeta.label : '工坊概览';
-  const hue = hubMeta ? hubMeta.hue : 'var(--accent)';
+  const routeLabel = hubMeta ? hubMeta.label : currentPlugin?.name ?? '专业工坊';
+  const hue = hubMeta ? hubMeta.hue : resolvePluginHue(currentPlugin);
   const subtitle =
     location.kind === 'hub'
       ? location.route === 'today'

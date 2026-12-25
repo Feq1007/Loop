@@ -11,8 +11,10 @@ import {
   goals,
   goalTasks,
   memories,
+  pluginRecords,
 } from '../db/schema.js';
 import { config, isInsideDir, nowIso } from '../config.js';
+import { getPluginById } from '../plugins/plugin-registry.js';
 
 function atomicWrite(filePath: string, content: string) {
   const dir = path.dirname(filePath);
@@ -58,6 +60,27 @@ export function projectTaskToVault(taskId: string) {
   }
 
   const artifactList = db.select().from(artifacts).where(eq(artifacts.taskId, taskId)).all();
+
+  const ownerPlugin = task.ownerPluginId ? getPluginById(task.ownerPluginId) : null;
+  const pipelineRecord = ownerPlugin
+    ? db
+        .select()
+        .from(pluginRecords)
+        .where(
+          and(
+            eq(pluginRecords.pluginId, ownerPlugin.id),
+            eq(pluginRecords.recordType, 'pipeline_state'),
+            eq(pluginRecords.taskId, taskId)
+          )
+        )
+        .get()
+    : null;
+  const rawStageMap = (pipelineRecord?.dataJson?.stages ?? {}) as Record<
+    string,
+    { done?: boolean; summary?: string | null; evidenceRef?: string | null }
+  >;
+  const pipelineStages = ownerPlugin?.pipeline?.stages ?? [];
+  const nextPendingStage = pipelineStages.find((s) => !rawStageMap[s.stageId]?.done) ?? null;
 
   const goalLinks = db.select().from(goalTasks).where(eq(goalTasks.taskId, taskId)).all();
   const linkedGoals = goalLinks
@@ -162,6 +185,20 @@ export function projectTaskToVault(taskId: string) {
     ...(artifactList.length
       ? artifactList.map((a) => `- [${a.artifactType}] ${a.title}: ${a.vaultPath}`)
       : ['- None']),
+    ...(pipelineStages.length
+      ? [
+          '',
+          '## Spoke Pipeline',
+          `plugin: ${ownerPlugin!.id} (${ownerPlugin!.name})`,
+          nextPendingStage ? `current_stage: ${nextPendingStage.stageId} (${nextPendingStage.name})` : 'current_stage: all_done',
+          ...pipelineStages.map((s) => {
+            const st = rawStageMap[s.stageId];
+            const mark = st?.done ? 'x' : ' ';
+            const extras = [st?.summary, st?.evidenceRef].filter(Boolean).join(' | ');
+            return `- [${mark}] ${s.stageId} · ${s.name} (closure: ${s.defaultClosureType})${extras ? ` — ${extras}` : ''}`;
+          }),
+        ]
+      : []),
     '',
   ]
     .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))

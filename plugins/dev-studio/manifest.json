@@ -1,10 +1,12 @@
 {
   "id": "dev-studio",
   "name": "自动开发与测试沙箱",
-  "version": "3.5.0-m3",
+  "version": "3.5.0",
   "apiVersion": "3.0",
   "categoryDir": "05_开发计划",
   "description": "在独立 Git Worktree 沙箱中执行规格对齐（R2）、自动单测与 Diff 证据生成，强制经过 R3 审批后合并主干",
+  "icon": "code",
+  "hueToken": "--c-explore",
   "permissions": [
     "tasks:read",
     "tasks:update_progress",
@@ -12,14 +14,95 @@
     "approvals:submit",
     "dev:sandbox"
   ],
+  "pipeline": {
+    "allowAdHocTasks": true,
+    "externalEntries": [
+      {
+        "id": "open-vscode",
+        "label": "在 VS Code 打开",
+        "kind": "vscode",
+        "target": "vscode://file/{vaultPath}",
+        "description": "使用白名单 vscode:// 协议打开任务关联目录"
+      },
+      {
+        "id": "copy-vault-dir",
+        "label": "复制任务目录",
+        "kind": "vault_dir",
+        "target": "{vaultPath}",
+        "description": "复制当前开发任务在 Vault 中的相对路径"
+      },
+      {
+        "id": "copy-verify-cmd",
+        "label": "复制验证命令",
+        "kind": "command_template",
+        "target": "npm run verify",
+        "description": "一键复制全仓验证门禁命令到本地终端执行"
+      },
+      {
+        "id": "mcp-handoff",
+        "label": "交给外部 Agent",
+        "kind": "mcp_handoff",
+        "target": "task",
+        "description": "刷新 CONTEXT.md 并复制标准 MCP 交接指令"
+      }
+    ],
+    "stages": [
+      {
+        "stageId": "spec",
+        "name": "规格对齐",
+        "description": "确认需求边界、接口契约与测试策略",
+        "defaultClosureType": "note",
+        "estimatedMinutes": 30,
+        "agentId": "dev_sandbox_agent",
+        "skillId": "sandbox-tdd"
+      },
+      {
+        "stageId": "implement",
+        "name": "外部工具/沙箱编码",
+        "description": "通过 VS Code、DeepSeek Harness 或隔离 Worktree 完成单切片改动",
+        "defaultClosureType": "file",
+        "estimatedMinutes": 60,
+        "agentId": "dev_sandbox_agent"
+      },
+      {
+        "stageId": "verify",
+        "name": "自动化测试与 Diff 证据",
+        "description": "产出测试报告与可审查 Git Diff",
+        "defaultClosureType": "file",
+        "estimatedMinutes": 30,
+        "artifactType": "test_report"
+      },
+      {
+        "stageId": "merge_gate",
+        "name": "R3 合并审批与闭环",
+        "description": "人工审查通过后批准合入主干并闭环归档",
+        "defaultClosureType": "check",
+        "estimatedMinutes": 15
+      }
+    ]
+  },
   "ui": {
     "web": {
       "hub": "./web/hub.js",
-      "taskWorkspace": "./web/task-workspace.js"
+      "taskWorkspace": "./web/task-workspace.js",
+      "viewMode": "custom_slot",
+      "slotId": "dev-studio"
     },
     "mobile": {
       "schemaVersion": "1.0",
-      "hubCardEndpoint": "/api/v1/plugins/dev-studio/mobile/hub-card"
+      "hubCardEndpoint": "/api/v1/plugins/dev-studio/mobile/hub-card",
+      "sdui": {
+        "summaryMode": "tasks",
+        "activeLabel": "开发中",
+        "doneLabel": "已合入闭环",
+        "listTitle": "近期开发任务",
+        "extraMetric": "sandbox_count",
+        "quickAction": {
+          "id": "new_dev_task",
+          "label": "+ 新建开发任务",
+          "route": "/category/05_开发计划"
+        }
+      }
     }
   },
   "events": {

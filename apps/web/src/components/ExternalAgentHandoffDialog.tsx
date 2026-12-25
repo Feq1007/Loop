@@ -17,7 +17,7 @@ interface ExternalAgentHandoffDialogProps {
   onClose: () => void;
 }
 
-async function copyTextWithFallback(text: string): Promise<void> {
+export async function copyTextWithFallback(text: string): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);

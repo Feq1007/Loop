@@ -104,9 +104,11 @@ export function invalidationKeysForEvent(
     add(['calendar']);
     add(['review-metrics']);
     add(['goals']);
+    add(['spoke-workspace']);
     if (taskId) add(['task', taskId]);
   } else if (eventType === 'artifact.registered' || eventType === 'evidence.added') {
     add(['tasks']);
+    add(['spoke-workspace']);
     if (taskId) add(['task', taskId]);
   } else if (eventType === 'time_entry.created') {
     add(['time-entries']);
@@ -120,6 +122,7 @@ export function invalidationKeysForEvent(
     add(['calendar']);
     add(['tasks']);
     add(['review-metrics']);
+    add(['spoke-workspace']);
   } else if (eventType.startsWith('memory.')) {
     add(['memories']);
     add(['review-metrics']);
@@ -130,9 +133,19 @@ export function invalidationKeysForEvent(
     add(['approvals']);
   } else if (eventType === 'sentinel.alert') {
     add(['sentinel-alerts']);
-  } else if (eventType === 'plugins.refreshed' || eventType === 'plugin.record_created') {
+  } else if (
+    eventType === 'plugins.refreshed' ||
+    eventType === 'plugin.record_created' ||
+    eventType === 'plugin.pipeline_updated'
+  ) {
     add(['plugins']);
     add(['plugin-records']);
+    add(['spoke-workspace']);
+    add(['tasks']);
+    add(['goals']);
+    add(['calendar']);
+    add(['review-metrics']);
+    if (taskId) add(['task', taskId]);
   } else if (eventType === 'runtime.registry_updated' || eventType.startsWith('runtime.')) {
     add(['runtime-overview']);
   } else if (

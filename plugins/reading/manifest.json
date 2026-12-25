@@ -1,22 +1,74 @@
 {
   "id": "reading",
   "name": "阅读与知识库工作台",
-  "version": "3.2.0-m1b",
+  "version": "3.5.0",
   "apiVersion": "3.0",
   "categoryDir": "02_阅读计划",
   "description": "打通 02_阅读计划/_library 与 SQLite FTS5 切片检索，提供高密度导读与原文定位引用问答",
+  "icon": "book",
+  "hueToken": "--c-memory",
   "permissions": [
     "tasks:read",
     "knowledge:read",
     "memory:propose"
   ],
+  "pipeline": {
+    "allowAdHocTasks": true,
+    "stages": [
+      {
+        "stageId": "select",
+        "name": "选书与资料入库",
+        "description": "确定阅读目标、问题清单与核心参考来源",
+        "defaultClosureType": "note",
+        "estimatedMinutes": 20
+      },
+      {
+        "stageId": "index",
+        "name": "文档切片与 FTS5 索引",
+        "description": "将原文或读书摘录导入知识库切片检索",
+        "defaultClosureType": "file",
+        "estimatedMinutes": 30,
+        "artifactType": "knowledge_digest"
+      },
+      {
+        "stageId": "digest",
+        "name": "高密度导读与定位问答",
+        "description": "结合引用位置梳理核心论点与反例边界",
+        "defaultClosureType": "note",
+        "estimatedMinutes": 45,
+        "agentId": "reading_companion",
+        "skillId": "high-density-digest"
+      },
+      {
+        "stageId": "distill",
+        "name": "可复用记忆沉淀",
+        "description": "提炼可执行收获并送入记忆收件箱确认",
+        "defaultClosureType": "note",
+        "estimatedMinutes": 25
+      }
+    ]
+  },
   "ui": {
     "web": {
-      "hub": "./web/hub.js"
+      "hub": "./web/hub.js",
+      "viewMode": "custom_slot",
+      "slotId": "reading"
     },
     "mobile": {
       "schemaVersion": "1.0",
-      "hubCardEndpoint": "/api/v1/plugins/reading/mobile/hub-card"
+      "hubCardEndpoint": "/api/v1/plugins/reading/mobile/hub-card",
+      "sdui": {
+        "summaryMode": "knowledge",
+        "activeLabel": "书库与资料",
+        "doneLabel": "FTS5 知识切片",
+        "listTitle": "最近阅读与笔记",
+        "extraMetric": "none",
+        "quickAction": {
+          "id": "search_knowledge",
+          "label": "检索书摘与笔记",
+          "route": "/knowledge/search"
+        }
+      }
     }
   },
   "ai": {

@@ -13,7 +13,7 @@ import {
   type SynthesizeExploreInput,
 } from '@workplatform/shared';
 import { db } from '../db/index.js';
-import { aiMessages, aiSessions, goals } from '../db/schema.js';
+import { aiMessages, aiSessions, goals, tasks } from '../db/schema.js';
 import { createIdeaTask } from './task-service.js';
 import { config, nowIso } from '../config.js';
 import { broadcastSse } from './events.js';
@@ -777,11 +777,28 @@ export function adoptExploreOption(sessionId: string, input: AdoptExploreOptionI
         const task = index === 0 && !confirmed.alreadyMaterialized
           ? confirmed.task
           : createIdeaTask({ ...actions[index], sourceTaskId: confirmed.task.id });
+        if (input.studioId) {
+          db.update(tasks)
+            .set({ ownerPluginId: input.studioId, updatedAt: nowIso() })
+            .where(eq(tasks.id, task.id))
+            .run();
+        }
         linkTaskToGoal({ goalId: goal.goal.id, taskId: task.id, stageId: stage.id });
       }
     } else if (confirmed.alreadyMaterialized && targetGoalId && targetGoalId !== previousGoal) {
       linkTaskToGoal({ goalId: targetGoalId, taskId: confirmed.task.id });
     }
+
+    if (input.studioId) {
+      db.update(tasks)
+        .set({ ownerPluginId: input.studioId, updatedAt: nowIso() })
+        .where(eq(tasks.id, confirmed.task.id))
+        .run();
+    }
+
+    const updatedTask = input.studioId
+      ? db.select().from(tasks).where(eq(tasks.id, confirmed.task.id)).get() ?? confirmed.task
+      : confirmed.task;
 
     const ts = nowIso();
     const nextState: ExploreWorkspaceState = {
@@ -793,7 +810,7 @@ export function adoptExploreOption(sessionId: string, input: AdoptExploreOptionI
         adoptedTitle: option.title,
         adoptedAt: ts,
         rationale,
-        taskId: confirmed.task.id,
+        taskId: updatedTask.id,
         goalId: targetGoalId || confirmed.goalId || null,
         studioId: input.studioId ?? null,
       },
@@ -802,7 +819,7 @@ export function adoptExploreOption(sessionId: string, input: AdoptExploreOptionI
 
     return {
       exploreState: nextState,
-      task: confirmed.task,
+      task: updatedTask,
       goalId: nextState.archive?.goalId ?? null,
       movedFiles: confirmed.movedFiles,
       warnings: confirmed.warnings,

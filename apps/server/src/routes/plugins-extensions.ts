@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { ulid } from 'ulid';
 import {
+  CreateSpokeTaskInputSchema,
+  CreateSpokeTaskResponseSchema,
   CreateWealthLedgerRecordInputSchema,
   dateKeyInTimeZone,
   DevMergeInputSchema,
@@ -23,8 +25,17 @@ import {
   PushDeviceInputSchema,
   PushDeviceListResponseSchema,
   PushDeviceResponseSchema,
+  PushSpokeTaskScheduleInputSchema,
+  PushSpokeTaskScheduleResponseSchema,
+  RegisterSpokeArtifactInputSchema,
+  RegisterSpokeArtifactResponseSchema,
   ReverseWealthLedgerRecordInputSchema,
   ReverseWealthLedgerRecordResponseSchema,
+  SpokeWorkspaceResponseSchema,
+  TriggerSpokeStageAiInputSchema,
+  TriggerSpokeStageAiResponseSchema,
+  UpdateSpokeStageInputSchema,
+  UpdateSpokeStageResponseSchema,
   UploadMobileAttachmentInputSchema,
   UploadMobileAttachmentResponseSchema,
 } from '@workplatform/shared';
@@ -49,6 +60,14 @@ import {
   reverseWealthLedgerRecord,
 } from '../domain/plugin-record-service.js';
 import { listPushDevices, registerPushDevice } from '../domain/push-service.js';
+import {
+  createSpokeTask,
+  getSpokeWorkspace,
+  pushSpokeTaskToSchedule,
+  registerSpokeArtifact,
+  triggerSpokeStageAi,
+  updateSpokeStage,
+} from '../domain/spoke-pipeline-service.js';
 import {
   buildMobileHubCard,
   discoverPlugins,
@@ -151,6 +170,54 @@ export function registerPluginExtensionRoutes(app: FastifyInstance) {
     const q = req.query as { recordType?: string; limit?: string };
     return PluginRecordListResponseSchema.parse({
       data: listPluginRecords(id, q.recordType, q.limit ? Number(q.limit) : 100),
+    });
+  });
+
+  // --- Phase 4 通用 Spoke 流水线 API ---
+  app.get('/api/v1/plugins/:id/workspace', async (req) => {
+    const { id } = req.params as { id: string };
+    return SpokeWorkspaceResponseSchema.parse({ data: getSpokeWorkspace(id) });
+  });
+
+  app.post('/api/v1/plugins/:id/tasks', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = CreateSpokeTaskInputSchema.parse(req.body ?? {});
+    return CreateSpokeTaskResponseSchema.parse({ data: createSpokeTask(id, body) });
+  });
+
+  app.patch('/api/v1/plugins/:id/tasks/:taskId/stages/:stageId', async (req) => {
+    const { id, taskId, stageId } = req.params as {
+      id: string;
+      taskId: string;
+      stageId: string;
+    };
+    const body = UpdateSpokeStageInputSchema.parse(req.body ?? {});
+    return UpdateSpokeStageResponseSchema.parse({
+      data: updateSpokeStage(id, taskId, stageId, body),
+    });
+  });
+
+  app.post('/api/v1/plugins/:id/tasks/:taskId/push-schedule', async (req) => {
+    const { id, taskId } = req.params as { id: string; taskId: string };
+    const body = PushSpokeTaskScheduleInputSchema.parse(req.body ?? {});
+    return PushSpokeTaskScheduleResponseSchema.parse({
+      data: pushSpokeTaskToSchedule(id, taskId, body),
+    });
+  });
+
+  app.post('/api/v1/plugins/:id/tasks/:taskId/artifacts', async (req) => {
+    const { id, taskId } = req.params as { id: string; taskId: string };
+    const body = RegisterSpokeArtifactInputSchema.parse(req.body ?? {});
+    return RegisterSpokeArtifactResponseSchema.parse({
+      data: registerSpokeArtifact(id, taskId, body),
+    });
+  });
+
+  app.post('/api/v1/plugins/:id/tasks/:taskId/ai-prep', async (req) => {
+    const { id, taskId } = req.params as { id: string; taskId: string };
+    const body = TriggerSpokeStageAiInputSchema.parse(req.body ?? {});
+    return TriggerSpokeStageAiResponseSchema.parse({
+      data: await triggerSpokeStageAi(id, taskId, body),
     });
   });
 

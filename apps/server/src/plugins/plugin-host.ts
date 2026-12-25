@@ -1,164 +1,94 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { PluginManifestSchema, type PluginManifest } from '@workplatform/shared';
-import { config, isInsideDir } from '../config.js';
-import { sqlite } from '../db/index.js';
+import { and, desc, eq } from 'drizzle-orm';
+import { db, sqlite } from '../db/index.js';
+import { pluginRecords } from '../db/schema.js';
 import { listTasks } from '../domain/task-service.js';
 import { listJobs } from '../domain/job-service.js';
 import { getReadingOverview } from '../domain/knowledge-service.js';
+import {
+  discoverPlugins,
+  findPluginByCategory,
+  findPluginByIdOrCategory,
+  getPluginById,
+  listPlugins,
+  type PluginManifestV3,
+} from './plugin-registry.js';
 
-export type PluginManifestV3 = PluginManifest & {
-  pluginDir: string;
+export {
+  discoverPlugins,
+  findPluginByCategory,
+  findPluginByIdOrCategory,
+  getPluginById,
+  listPlugins,
+  type PluginManifestV3,
 };
 
-let registry = new Map<string, PluginManifestV3>();
-
 /**
- * 零侵入插件自动发现与热重载（消除主壳硬编码与遮蔽顺序问题）
- */
-export function discoverPlugins(): PluginManifestV3[] {
-  const next = new Map<string, PluginManifestV3>();
-  if (!fs.existsSync(config.pluginsRoot)) {
-    registry = next;
-    return [];
-  }
-
-  for (const entry of fs.readdirSync(config.pluginsRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_')) continue;
-    const pDir = path.join(config.pluginsRoot, entry.name);
-    if (!isInsideDir(config.pluginsRoot, pDir)) continue;
-    const manifestPath = path.join(pDir, 'manifest.json');
-    if (!fs.existsSync(manifestPath)) continue;
-
-    try {
-      const raw = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
-      const parsed = PluginManifestSchema.parse(raw);
-      next.set(parsed.id, { ...parsed, pluginDir: pDir });
-    } catch (err) {
-      console.error(`[PluginHost] Invalid manifest at ${manifestPath}:`, (err as Error).message);
-    }
-  }
-
-  registry = next;
-  return Array.from(registry.values());
-}
-
-export function listPlugins(): Array<Omit<PluginManifestV3, 'pluginDir'>> {
-  if (registry.size === 0) discoverPlugins();
-  return Array.from(registry.values()).map(({ pluginDir: _d, ...rest }) => rest);
-}
-
-export function findPluginByCategory(categoryDir: string): Omit<PluginManifestV3, 'pluginDir'> | null {
-  if (registry.size === 0) discoverPlugins();
-  for (const p of registry.values()) {
-    if (p.categoryDir === categoryDir) {
-      const { pluginDir: _d, ...rest } = p;
-      return rest;
-    }
-  }
-  return null;
-}
-
-/**
- * Mobile SDUI 声明式卡片契约生成器
- * 插件无需编写原生 App 代码，即可向移动端输出标准化 MetricRow / Checklist / Action 卡片
+ * 声明式 Mobile SDUI 卡片契约生成器：
+ * 完全由 manifest.json 的 ui.mobile.sdui 驱动，严禁按 pluginId 硬编码分支。
  */
 export function buildMobileHubCard(pluginId: string) {
-  if (registry.size === 0) discoverPlugins();
-  const plugin = registry.get(pluginId);
+  const plugin = getPluginById(pluginId);
   if (!plugin) throw new Error(`Plugin not found: ${pluginId}`);
 
-  if (pluginId === 'video-studio') {
-    const vidTasks = listTasks({ categoryDir: '03_视频制作' });
-    const activeCount = vidTasks.filter((t) => t.status === 'doing' || t.status === 'todo').length;
-    const doneCount = vidTasks.filter((t) => t.status === 'done').length;
-    const jobs = listJobs();
-    const runningJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued').length;
+  const sdui = plugin.ui?.mobile?.sdui ?? {
+    summaryMode: 'tasks' as const,
+    extraMetric: 'none' as const,
+  };
+  const quickActions = sdui.quickAction ? [sdui.quickAction] : [];
+
+  if (sdui.summaryMode === 'records') {
+    const whereClause = sdui.recordType
+      ? and(eq(pluginRecords.pluginId, plugin.id), eq(pluginRecords.recordType, sdui.recordType))
+      : eq(pluginRecords.pluginId, plugin.id);
+
+    const rows = db
+      .select({ dataJson: pluginRecords.dataJson })
+      .from(pluginRecords)
+      .where(whereClause)
+      .orderBy(desc(pluginRecords.updatedAt))
+      .all();
 
     return {
-      schemaVersion: '1.0',
-      pluginId,
+      schemaVersion: plugin.ui?.mobile?.schemaVersion ?? '1.0',
+      pluginId: plugin.id,
       title: plugin.name,
       categoryDir: plugin.categoryDir,
       blocks: [
         {
           type: 'MetricRow',
           items: [
-            { label: '制作中', value: String(activeCount) },
-            { label: '已闭环', value: String(doneCount) },
-            { label: '拉片队列', value: String(runningJobs) },
-          ],
-        },
-        {
-          type: 'TaskList',
-          title: '近期视频项目',
-          items: vidTasks.slice(0, 3).map((t) => ({
-            id: t.id,
-            code: t.displayCode,
-            title: t.title,
-            status: t.status,
-          })),
-        },
-      ],
-      quickActions: [
-        { id: 'new_video_idea', label: '+ 语音记视频灵感', route: '/capture?category=03_视频制作' },
-      ],
-    };
-  }
-
-  if (pluginId === 'wealth-ledger') {
-    const row = sqlite
-      .prepare("SELECT COUNT(*) as c FROM plugin_records WHERE plugin_id = 'wealth-ledger'")
-      .get() as { c: number };
-    const recent = sqlite
-      .prepare(
-        "SELECT data_json FROM plugin_records WHERE plugin_id = 'wealth-ledger' ORDER BY updated_at DESC LIMIT 3"
-      )
-      .all() as Array<{ data_json: string }>;
-
-    return {
-      schemaVersion: '1.0',
-      pluginId,
-      title: plugin.name,
-      categoryDir: plugin.categoryDir,
-      blocks: [
-        {
-          type: 'MetricRow',
-          items: [
-            { label: '已入库流水', value: `${row.c} 笔` },
-            { label: 'AI 分类模式', value: '本地规则+小模型' },
+            { label: sdui.activeLabel ?? '已入库记录', value: `${rows.length} 条` },
+            { label: sdui.doneLabel ?? '模式', value: '声明式记录' },
           ],
         },
         {
           type: 'RecordList',
-          title: '最近账单记录',
-          items: recent.map((r) => JSON.parse(r.data_json)),
+          title: sdui.listTitle ?? '最近记录',
+          items: rows.slice(0, 3).map((r) => r.dataJson),
         },
       ],
-      quickActions: [
-        { id: 'quick_expense', label: '+ 语音/文本速记一笔', route: '/plugins/wealth-ledger/quick-add' },
-      ],
+      quickActions,
     };
   }
 
-  if (pluginId === 'reading') {
+  if (sdui.summaryMode === 'knowledge') {
     const overview = getReadingOverview();
     return {
-      schemaVersion: '1.0',
-      pluginId,
+      schemaVersion: plugin.ui?.mobile?.schemaVersion ?? '1.0',
+      pluginId: plugin.id,
       title: plugin.name,
       categoryDir: plugin.categoryDir,
       blocks: [
         {
           type: 'MetricRow',
           items: [
-            { label: '书库与资料', value: `${overview.totalSources} 本/篇` },
-            { label: 'FTS5 知识切片', value: `${overview.totalChunks} 条` },
+            { label: sdui.activeLabel ?? '书库与资料', value: `${overview.totalSources} 本/篇` },
+            { label: sdui.doneLabel ?? 'FTS5 知识切片', value: `${overview.totalChunks} 条` },
           ],
         },
         {
           type: 'SourceList',
-          title: '最近阅读与笔记',
+          title: sdui.listTitle ?? '最近阅读与笔记',
           items: overview.recentSources.slice(0, 3).map((s) => ({
             id: s.id,
             title: s.title,
@@ -166,56 +96,58 @@ export function buildMobileHubCard(pluginId: string) {
           })),
         },
       ],
-      quickActions: [
-        { id: 'search_knowledge', label: '检索书摘与笔记', route: '/knowledge/search' },
-      ],
+      quickActions,
     };
   }
 
-  if (pluginId === 'dev-studio') {
-    const devTasks = listTasks({ categoryDir: '05_开发计划' });
-    const activeCount = devTasks.filter((t) => t.status === 'doing' || t.status === 'todo').length;
-    const doneCount = devTasks.filter((t) => t.status === 'done').length;
-    const sandboxes = sqlite
-      .prepare("SELECT COUNT(*) as c FROM plugin_records WHERE plugin_id = 'dev-studio' AND record_type = 'sandbox_state'")
-      .get() as { c: number };
+  const allTasks = listTasks();
+  const pluginTasks = allTasks.filter(
+    (t) =>
+      t.ownerPluginId === plugin.id ||
+      (!t.ownerPluginId && Boolean(plugin.categoryDir) && t.categoryDir === plugin.categoryDir)
+  );
+  const activeCount = pluginTasks.filter((t) => t.status === 'doing' || t.status === 'todo').length;
+  const doneCount = pluginTasks.filter((t) => t.status === 'done').length;
 
-    return {
-      schemaVersion: '1.0',
-      pluginId,
-      title: plugin.name,
-      categoryDir: plugin.categoryDir,
-      blocks: [
-        {
-          type: 'MetricRow',
-          items: [
-            { label: '开发中', value: String(activeCount) },
-            { label: '已合入闭环', value: String(doneCount) },
-            { label: '隔离沙箱', value: String(sandboxes.c) },
-          ],
-        },
-        {
-          type: 'TaskList',
-          title: '近期开发任务',
-          items: devTasks.slice(0, 3).map((t) => ({
-            id: t.id,
-            code: t.displayCode,
-            title: t.title,
-            status: t.status,
-          })),
-        },
-      ],
-      quickActions: [
-        { id: 'new_dev_task', label: '+ 新建开发任务', route: '/category/05_开发计划' },
-      ],
-    };
+  const metricItems: Array<{ label: string; value: string }> = [
+    { label: sdui.activeLabel ?? '进行中', value: String(activeCount) },
+    { label: sdui.doneLabel ?? '已完成', value: String(doneCount) },
+  ];
+
+  if (sdui.extraMetric === 'running_jobs') {
+    const jobs = listJobs();
+    const runningJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued').length;
+    metricItems.push({ label: '异步队列', value: String(runningJobs) });
+  } else if (sdui.extraMetric === 'sandbox_count') {
+    const row = sqlite
+      .prepare(
+        "SELECT COUNT(*) as c FROM plugin_records WHERE plugin_id = ? AND record_type = 'sandbox_state'"
+      )
+      .get(plugin.id) as { c: number };
+    metricItems.push({ label: '隔离沙箱', value: String(row.c) });
   }
 
   return {
-    schemaVersion: '1.0',
-    pluginId,
+    schemaVersion: plugin.ui?.mobile?.schemaVersion ?? '1.0',
+    pluginId: plugin.id,
     title: plugin.name,
-    blocks: [{ type: 'MarkdownView', content: plugin.description || '标准 v3 插件' }],
-    quickActions: [],
+    categoryDir: plugin.categoryDir,
+    blocks: [
+      {
+        type: 'MetricRow',
+        items: metricItems,
+      },
+      {
+        type: 'TaskList',
+        title: sdui.listTitle ?? '近期任务',
+        items: pluginTasks.slice(0, 3).map((t) => ({
+          id: t.id,
+          code: t.displayCode,
+          title: t.title,
+          status: t.status,
+        })),
+      },
+    ],
+    quickActions,
   };
 }

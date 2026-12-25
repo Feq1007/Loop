@@ -12,6 +12,7 @@ import {
   scheduleAllocations,
 } from '../db/schema.js';
 import { CATEGORY_MAP, config, isInsideDir, nowIso, sanitizeFolderPart } from '../config.js';
+import { findPluginByCategory } from '../plugins/plugin-registry.js';
 import { appendDomainEventTx, broadcastSse } from './events.js';
 import { isClosureType, type ClosureType } from '@workplatform/shared';
 
@@ -180,6 +181,7 @@ export function promoteIdeaTask(input: {
   plannedStartAt?: string;
   customCriteria?: string[];
   closureType?: ClosureType;
+  ownerPluginId?: string;
   expectedVersion?: number;
   actorType?: 'user' | 'agent';
   idempotencyKey?: string;
@@ -232,6 +234,9 @@ export function promoteIdeaTask(input: {
   const resolvedClosureType: ClosureType =
     input.closureType || (isClosureType(idea.closureType) ? idea.closureType : 'check');
 
+  const resolvedOwnerPluginId =
+    input.ownerPluginId ?? findPluginByCategory(input.targetCategoryDir)?.id ?? null;
+
   const out = db.transaction((tx) => {
     tx.insert(tasks)
       .values({
@@ -255,6 +260,7 @@ export function promoteIdeaTask(input: {
         closureStatus: 'pending_evidence',
         closureType: resolvedClosureType,
         sourceTaskId: idea.id,
+        ownerPluginId: resolvedOwnerPluginId,
         startedAt: ts,
         version: 1,
         createdBy: input.actorType || 'user',
@@ -742,6 +748,7 @@ export function createCategoryTask(input: {
   dueAt?: string;
   references?: Array<{ title?: string; url: string; note?: string }>;
   closureType?: ClosureType;
+  ownerPluginId?: string;
   actorType?: 'user' | 'agent' | 'system';
   idempotencyKey?: string;
 }) {
@@ -785,6 +792,9 @@ export function createCategoryTask(input: {
       ? input.customCriteria.map((c) => c.trim()).filter(Boolean)
       : CATEGORY_MAP[input.categoryDir].defaultClosure;
 
+  const resolvedOwnerPluginId =
+    input.ownerPluginId ?? findPluginByCategory(input.categoryDir)?.id ?? null;
+
   const result = db.transaction((tx) => {
     tx.insert(tasks)
       .values({
@@ -806,6 +816,7 @@ export function createCategoryTask(input: {
         estimatedMinutes: input.estimatedMinutes ?? 60,
         energyCost: input.energyCost ?? 2,
         dueAt: input.dueAt || null,
+        ownerPluginId: resolvedOwnerPluginId,
         version: 1,
         createdBy: input.actorType || 'user',
         createdAt: ts,

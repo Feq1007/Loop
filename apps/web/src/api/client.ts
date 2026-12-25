@@ -17,6 +17,8 @@ import {
   CreateScheduleAllocationResponseSchema,
   CreateScheduleProposalInputSchema,
   CreateSessionInputSchema,
+  CreateSpokeTaskInputSchema,
+  CreateSpokeTaskResponseSchema,
   CreateTaskInputSchema,
   CreateTimeEntryInputSchema,
   DeleteMemoryResponseSchema,
@@ -45,6 +47,10 @@ import {
   ProposalListResponseSchema,
   ProposalRejectResponseSchema,
   ProposeCandidateMemoryInputSchema,
+  PushSpokeTaskScheduleInputSchema,
+  PushSpokeTaskScheduleResponseSchema,
+  RegisterSpokeArtifactInputSchema,
+  RegisterSpokeArtifactResponseSchema,
   RetryParseJobInputSchema,
   ProposeCandidateMemoryResponseSchema,
   PromoteSessionInputSchema,
@@ -64,6 +70,7 @@ import {
   SessionPromoteResponseSchema,
   SessionResponseSchema,
   SessionSpaceResponseSchema,
+  SpokeWorkspaceResponseSchema,
   SynthesizeExploreInputSchema,
   TaskDetailResponseSchema,
   TaskDependencyListResponseSchema,
@@ -72,12 +79,16 @@ import {
   TaskResponseSchema,
   TimeEntryListResponseSchema,
   TimeEntryResponseSchema,
+  TriggerSpokeStageAiInputSchema,
+  TriggerSpokeStageAiResponseSchema,
   TypedTaskClosureInputSchema,
   TypedTaskClosureResponseSchema,
   UpdateGoalInputSchema,
   UpdateScheduleAllocationInputSchema,
   UpdateScheduleAllocationResponseSchema,
   UpdateSessionInputSchema,
+  UpdateSpokeStageInputSchema,
+  UpdateSpokeStageResponseSchema,
   UpdateTaskInputSchema,
   UploadSessionAttachmentInputSchema,
 } from '@workplatform/shared';
@@ -95,6 +106,7 @@ import type {
   CreateScheduleAllocationInput,
   CreateScheduleProposalInput,
   CreateSessionInput,
+  CreateSpokeTaskInput,
   CreateTaskInput,
   CreateTimeEntryInput,
   LinkTaskToGoalInput,
@@ -103,13 +115,17 @@ import type {
   PromoteSessionInput,
   ProposalDecisionInput,
   ProposeCandidateMemoryInput,
+  PushSpokeTaskScheduleInput,
+  RegisterSpokeArtifactInput,
   RetryParseJobInput,
   SendMessageInput,
   SynthesizeExploreInput,
+  TriggerSpokeStageAiInput,
   TypedTaskClosureInput,
   UpdateGoalInput,
   UpdateScheduleAllocationInput,
   UpdateSessionInput,
+  UpdateSpokeStageInput,
   UpdateTaskInput,
   UploadSessionAttachmentInput,
 } from '@workplatform/shared';
@@ -214,6 +230,63 @@ export const api = {
 
   listPlugins: () =>
     requestData('/api/v1/plugins', (raw) => PluginListResponseSchema.parse(raw)),
+
+  getSpokeWorkspace: (pluginId: string) =>
+    requestData(`/api/v1/plugins/${encodeURIComponent(pluginId)}/workspace`, (raw) =>
+      SpokeWorkspaceResponseSchema.parse(raw)
+    ),
+
+  createSpokeTask: (pluginId: string, input: CreateSpokeTaskInput) =>
+    requestData(
+      `/api/v1/plugins/${encodeURIComponent(pluginId)}/tasks`,
+      (raw) => CreateSpokeTaskResponseSchema.parse(raw),
+      { method: 'POST', body: CreateSpokeTaskInputSchema.parse(input) }
+    ),
+
+  updateSpokeStage: (
+    pluginId: string,
+    taskId: string,
+    stageId: string,
+    input: UpdateSpokeStageInput
+  ) =>
+    requestData(
+      `/api/v1/plugins/${encodeURIComponent(pluginId)}/tasks/${encodeURIComponent(taskId)}/stages/${encodeURIComponent(stageId)}`,
+      (raw) => UpdateSpokeStageResponseSchema.parse(raw),
+      { method: 'PATCH', body: UpdateSpokeStageInputSchema.parse(input) }
+    ),
+
+  pushSpokeTaskSchedule: (
+    pluginId: string,
+    taskId: string,
+    input: PushSpokeTaskScheduleInput
+  ) =>
+    requestData(
+      `/api/v1/plugins/${encodeURIComponent(pluginId)}/tasks/${encodeURIComponent(taskId)}/push-schedule`,
+      (raw) => PushSpokeTaskScheduleResponseSchema.parse(raw),
+      { method: 'POST', body: PushSpokeTaskScheduleInputSchema.parse(input) }
+    ),
+
+  registerSpokeArtifact: (
+    pluginId: string,
+    taskId: string,
+    input: RegisterSpokeArtifactInput
+  ) =>
+    requestData(
+      `/api/v1/plugins/${encodeURIComponent(pluginId)}/tasks/${encodeURIComponent(taskId)}/artifacts`,
+      (raw) => RegisterSpokeArtifactResponseSchema.parse(raw),
+      { method: 'POST', body: RegisterSpokeArtifactInputSchema.parse(input) }
+    ),
+
+  triggerSpokeStageAi: (
+    pluginId: string,
+    taskId: string,
+    input: TriggerSpokeStageAiInput
+  ) =>
+    requestData(
+      `/api/v1/plugins/${encodeURIComponent(pluginId)}/tasks/${encodeURIComponent(taskId)}/ai-prep`,
+      (raw) => TriggerSpokeStageAiResponseSchema.parse(raw),
+      { method: 'POST', body: TriggerSpokeStageAiInputSchema.parse(input) }
+    ),
 
   listPendingProposals: (limit = 20) => {
     const query = new URLSearchParams({ status: 'pending_approval', limit: String(limit) });
