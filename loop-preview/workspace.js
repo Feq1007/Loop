@@ -6,7 +6,7 @@ function errorBox(e){
   if(!dlg.open)return toast(e.message)
   let box=$('#problem')
   if(!box){box=document.createElement('p');box.id='problem';box.className='warn';dlg.prepend(box)}
-  box.textContent=e.message
+  box.textContent=e.message;box.setAttribute('role','alert');LoopFX.play(box,'error')
   lock(false)
 }
 async function run(action){
@@ -45,7 +45,7 @@ function workspaceNav(){
   drawBadge()
 }
 function workspaceMenu(){
-  modal('工作空间','<div class="bar">'+B('文件动态','showFeed()','outline')+B('导入项目','imports()','outline')+B('暂停与回收站','bin()','outline')+B('设置与备份','settings()','outline')+'</div>')
+  modal('工作空间','<div class="bar">'+B('动效图谱','LoopFX.lab()','outline')+B('工具中心','toolCenter()','outline')+B('任务模板','templateCenter()','outline')+B('文件动态','showFeed()','outline')+B('导入项目','imports()','outline')+B('暂停与回收站','bin()','outline')+B('设置与备份','settings()','outline')+'</div>')
 }
 function drawBadge(){
   if(!$('#badge'))return
@@ -74,8 +74,8 @@ async function refreshActivity(){
       }
     }
     drawBadge()
-    if($('#feed'))feedContent()
-    if($('#snapshot'))$('#snapshot').innerHTML=summary(tasks[+$('#snapshot').dataset.id])
+    if(dlg.open&&$('#feed')&&$('#feed').dataset.content!==JSON.stringify(activity))feedContent()
+    const snap=$('#snapshot');if(dlg.open&&snap){const content=summary(tasks[+snap.dataset.id]);if(content!==snap.dataset.content){snap.dataset.content=content;snap.innerHTML=content}}
   }catch{if($('#badge'))$('#badge').textContent='离线'}
 }
 function summary(x){
@@ -92,6 +92,7 @@ function showFeed(){
 }
 function rescan(){run(async()=>{await api('rescan',{});$('#feed').innerHTML='正在核对文件…';setTimeout(refreshActivity,600)})}
 function feedContent(){
+  $('#feed').dataset.content=JSON.stringify(activity)
   localStorage.setItem('loop-seen',String(Object.values(activity.items).reduce((max,m)=>Math.max(max,m.history?.[0]?.seen||0),0)))
   drawBadge()
   const list=tasks.filter(x=>x.folder&&!x.deleted)
@@ -107,9 +108,9 @@ function feedContent(){
 function taskDetail(x,status=''){
   const id=x.id
   modal(E(x.name),'<div class="flex">'+tag(x)+'<small>'+E(x.description||'')+'</small></div>'+
-    (x.folder?'<pre>'+E(x.folder)+'</pre><div id="snapshot" data-id="'+id+'">'+summary(x)+'</div>':'')+
+    (x.folder?'<div class="projectTools">'+folderButton(x,true)+B('用工具打开','toolCenter('+id+')','outline','boxes')+'</div><details class="projectPath"><summary title="'+E(x.folder)+'">'+E(x.folder)+'</summary><div id="snapshot" data-id="'+id+'">'+summary(x)+'</div></details>':'')+
     (x.idea?'':timerPanel(x)+(Schedule.available(x)?scheduleSummary(x):''))+(x.folder?assetActions(x):'')+'<p id="launchStatus">'+E(status)+'</p>'+bottom(B('编辑','editTask('+id+')','outline','pencil')+
-    (x.idea?B('创建目录','create('+id+')','primary'):folderButton(x,true)+(x.folder?B('用工具打开','toolCenter('+id+')','outline','boxes'):'')+
+    (x.idea?B('创建目录','create('+id+')','primary'):
     (x.done!=null?B('重新打开','changeTask('+id+',0)','outline')+B('复用','create('+id+')','outline'):x.paused?B('恢复任务','changeTask('+id+',0)','outline'):B('暂停','changeTask('+id+',1)','outline')+B('排期','plan('+id+')','outline')+B('完成归档','finish('+id+')','outline')))))
 }
 function changeTask(id,mode){
@@ -177,7 +178,7 @@ function copies(make){run(async()=>{
   $('#copies').innerHTML=backups.map((v,i)=>'<div class="row"><span class="title">'+E(v)+'</span>'+B('恢复','restoreCopy('+i+')','outline')+'</div>').join('')||empty
 })}
 function restoreCopy(i){run(async()=>{
-  if(!confirm('恢复所选备份？当前记录会先另存一份，磁盘文件不受影响。'))return
+  if(!await LoopFX.confirm('恢复所选备份？当前记录会先另存一份，磁盘文件不受影响。'))return
   adopt(await api('restore',{file:backups[i],revision:rev()}))
   go(0);resumeCheck();refreshActivity();toast('已恢复')
 })}

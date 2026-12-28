@@ -1,0 +1,114 @@
+:root{
+  --time-1:120;--time-2:200;--time-3:340;--time-4:520;--time-5:900;
+  --m:1;--d-1:calc(var(--time-1)*1ms*var(--m));--d-2:calc(var(--time-2)*1ms*var(--m));
+  --d-3:calc(var(--time-3)*1ms*var(--m));--d-4:calc(var(--time-4)*1ms*var(--m));--d-5:calc(var(--time-5)*1ms*var(--m));
+  --ease-out:cubic-bezier(.22,1,.36,1);--ease-in:cubic-bezier(.55,0,.75,.2);
+  --ease-io:cubic-bezier(.65,0,.35,1);--ease-spring:cubic-bezier(.34,1.56,.64,1);
+}
+[data-motion=soft]{--m:.5}
+[data-motion=off]{--m:0}
+button,.row,.card,summary,input,select,textarea,.toolRow,.panel{transition:background-color var(--d-1) var(--ease-out),box-shadow var(--d-2) var(--ease-out),border-color var(--d-1),color var(--d-1),transform var(--d-2) var(--ease-out),translate var(--d-2) var(--ease-out)}
+button:not(.slot),.card{position:relative}
+button:disabled{opacity:.55;cursor:wait}
+button.primary,.fxStage button{overflow:hidden;isolation:isolate}
+.fxRipple{display:block;position:absolute;pointer-events:none;background:currentColor;border-radius:50%;opacity:0;z-index:2}
+[data-fxcontrol=ripple] button{overflow:hidden}
+[data-hoverfx=glow]{background-image:radial-gradient(circle 150px at var(--mx) var(--my),#e7723829,transparent)}
+.card:hover{transform:none}
+[data-fxcard=lift] .card:hover{transform:translateY(-3px)}
+[data-motion=full] button:not(.slot):not(.primary):not(.check):hover{border-color:#c8c9c3}
+[data-motion=full] .toolRow:hover{background:#faf9f6}
+[data-motion=off] *,[data-motion=off] *::before,[data-motion=off] *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+:focus-visible,.hero input:focus-visible{outline:2px solid #ae4928;outline-offset:3px}
+.hero input:focus-visible{outline:0;box-shadow:0 2px #bd6038}
+.hero input{min-height:34px}
+.row[onclick]:focus-visible{outline-offset:-2px;border-radius:6px}
+.row:not([onclick]):not(button){cursor:default}
+button.title{text-align:left;display:block}
+.row .title{min-width:0}
+.row .check:before{content:'';position:absolute;inset:-7px}
+.fxTip{position:fixed;inset:auto;margin:0;border:none;pointer-events:none;z-index:10000;max-width:min(320px,90vw);font-size:12px;background:#25372f;color:#fff;border-radius:7px;padding:6px 10px;box-shadow:0 4px 14px #23372c20}
+#toast{inset:auto auto 28px 50%;width:max-content;max-width:90vw;border:none;margin:0;z-index:10000;transition:opacity var(--d-2) var(--ease-out)}
+.confirmBox{width:420px}
+.confirmBox p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+dialog{overscroll-behavior:contain;scrollbar-width:thin}
+dialog:has(.motionLab){max-width:94vw;width:820px}
+dialog h2{line-height:1.4}
+dialog h2 button{min-width:34px}
+dialog .actions{position:sticky;bottom:-26px;padding:14px 0 20px;background:#fff;z-index:4;margin-top:8px;border-top:1px solid var(--line)}
+dialog:has(.motionLab) .actions{position:static}
+dialog::backdrop{animation:veil var(--d-3) var(--ease-out)}
+@keyframes veil{from{opacity:0}}
+.motionBar,.fxChoices{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+.motionBar select{margin-left:auto;width:auto}
+.motionLab{display:grid;grid-template-columns:180px minmax(0,1fr);gap:24px;margin:20px 0}
+.motionLab nav{height:min(420px,47vh);overflow:auto;scrollbar-width:thin;padding-right:8px;border-right:1px solid var(--line)}
+.motionLab nav button{width:100%;justify-content:flex-start;padding:10px 12px}
+.motionLab h3{margin:0 0 14px}
+.fxStage{height:clamp(100px,23vh,230px);border:1px solid var(--line);border-radius:13px;display:grid;place-items:center;background:radial-gradient(#d9dacf 1px,transparent 1px) 0 0/16px 16px,#f8f8f3}
+.fxStage button{padding:13px 24px;box-shadow:0 6px 15px #8c361328}
+.fxChoices{margin:16px 0}
+.daily i{transform-origin:center bottom}
+.track>div{transform-origin:left center}
+.metrics strong,[data-elapsed]{font-variant-numeric:tabular-nums}
+aside{scrollbar-width:thin}
+aside button{min-height:36px}
+aside .brand{flex-shrink:0}
+.toolRow button{flex-shrink:0}
+#toolCount{overflow-wrap:anywhere}
+#openHint{display:block;overflow-wrap:anywhere;margin:8px 0}
+#problem{position:sticky;top:0;z-index:4}
+[aria-busy=true]{cursor:progress}
+[data-fxloading=skeleton] [aria-busy=true]{background-image:linear-gradient(100deg,transparent 20%,#dcded659 45%,transparent 75%);background-size:250% 100%;animation:shimmer var(--d-5) linear infinite}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
+main .panel,.grid>*{min-width:0}
+main .grid{grid-template-columns:minmax(0,1.55fr) minmax(310px,1fr)}
+main .row button{flex-shrink:0}
+main .row{gap:8px}
+main .row .mut{padding:7px}
+main .row.timeRow .title{flex-shrink:1}
+@media(max-width:1160px){main .grid{grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr)}main .grid .row .tag{display:none}}
+@media(max-width:1050px){main .grid{grid-template-columns:1fr}main .grid .row .tag{display:inline-flex}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:850px){#toast{bottom:86px}main .grid{grid-template-columns:minmax(0,1fr)}aside button{min-height:46px}main .cards{grid-template-columns:minmax(0,1fr)}.grid .panel{padding:16px}main .grid .row .tag{display:none}main .row .mut{padding:5px}main .row{gap:5px}dialog .actions{bottom:-18px;padding-bottom:14px}.toolbar button{min-height:40px}.hero select,.hero button{min-height:42px}.motionLab{grid-template-columns:1fr;gap:14px}.motionLab nav{height:auto;display:flex;overflow-x:auto;border:0}.motionLab nav button{flex:none;width:auto}.motionBar small{flex-basis:100%}.motionBar select{margin-left:0}.fxChoices button{font-size:13px;padding:7px}.clockbar button,.grid .row button:not(.check){min-height:34px}.timeRow .title{white-space:normal}.timeRow small{font-size:11px}.metrics{gap:8px}.metrics .panel{padding:13px}.grid .row button.time,.grid .row button.warn{max-width:82px;white-space:normal}}
+
+.projectTools{display:flex;gap:10px;margin:19px 0 9px}
+.projectTools button{flex:1}
+.projectPath{margin-bottom:16px;color:#6c706c;font-size:13px}
+.projectPath summary{padding:7px 2px;cursor:pointer;overflow-wrap:anywhere}
+.projectPath:not([open]) summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.projectPath summary::marker{color:#a65b35}
+#launchStatus:empty{display:none}
+dialog:has(.projectTools) .actions{justify-content:space-between}
+dialog:has(.projectTools) .actions button:last-child{background:#26483e;color:white}
+.fxRolling{position:relative;color:transparent!important}
+.fxDigits{position:absolute;display:flex;align-items:start;top:50%;left:0;transform:translateY(-50%);height:1em;line-height:1;overflow:hidden;color:#253b32;white-space:pre;font-variant-numeric:tabular-nums}
+.fxDigits span{display:block;height:1em}
+.fxDigits span[data-digits]:before{content:attr(data-digits)}
+.fxDigits i:before{content:attr(data-mark);font-style:normal}
+#sampleFX{position:relative;max-width:90%;overflow:hidden;min-height:44px;background:white;border:1px solid #e8e5df;color:#2b3731;box-shadow:0 6px 18px #303a3212;line-height:1.5}
+#sampleFX[data-sample=primary]{background:var(--o);color:white;border:0}
+#sampleFX:is([data-sample=card],[data-sample=shared],[data-sample=panel],[data-sample=page],[data-sample=dialog],[data-sample=loading]){display:grid;justify-content:stretch;text-align:left;width:194px;padding:14px;gap:6px}
+#sampleFX:is([data-sample=nav],[data-sample=tabs]){background:#fbe8de;color:#c74820}
+#sampleFX[data-sample=tag]{background:#dfefe8;color:#276653;border-radius:30px}
+#sampleFX[data-sample=calendar]{background:#e1efe9;color:#1e624b;display:grid;border-left:4px solid #357861;text-align:left}
+#sampleFX[data-sample=number]{font-size:36px;font-weight:700;font-variant-numeric:tabular-nums}
+#sampleFX .fxDigits{left:50%;transform:translate(-50%,-50%)}
+#sampleFX:is([data-sample=toast],[data-sample=clock],[data-sample=tooltip]){background:#243d34;color:white}
+#sampleFX[data-sample=error]{color:#b0401c;background:#ffeee3}
+#sampleFX[data-sample=chart]{padding:0;width:190px;height:115px;transform-origin:bottom;background:transparent;align-items:flex-end;gap:7px;box-shadow:none}#sampleFX[data-sample=chart] span{flex:1;background:#417763;border-radius:5px 5px 0 0}#sampleFX[data-sample=chart] span:nth-child(4){background:var(--o)}
+#sampleFX[data-sample=empty]{box-shadow:none;background:#fff9;color:#76776c}
+#sampleFX[data-sample=field]{width:230px;color:#86867e;justify-content:flex-start}
+.fxLine{height:7px;width:100%;border-radius:4px;background:#e9e9e4}
+.fxLine:last-child{width:65%}
+.fxCover{height:68px;display:block;background:linear-gradient(152deg,#ffe3b9 35%,#e69667 35% 50%,#a5634a 50% 65%,#254737 65%);border-radius:5px}
+@media(max-width:460px){.projectTools button{padding-inline:5px}.fxCover{height:38px}.fxStage{height:150px}.fxChoices{gap:5px}dialog:has(.projectTools) .actions{gap:4px}dialog:has(.projectTools) .actions button{padding-inline:6px}}
+.liveCal .slot{display:block;line-height:1.3;padding:2px 4px;text-align:left;align-content:start}
+.slotClock,.slotName{display:block;overflow:hidden;text-overflow:ellipsis}
+.slotClock{white-space:nowrap;font:600 11px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.slotName{padding-top:3px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.liveCal .dayHead{min-height:46px;box-shadow:0 1px 0 #e8e8e3}
+#toast.show{display:flex;align-items:center;gap:8px}
+#toast svg{flex:none}
+@media(max-width:850px){.hero .flex button{font-size:13px}.liveCal .dayHead small{display:block;padding-left:10px}}
+@media(max-width:850px){body.standalone aside{grid-template-columns:repeat(6,minmax(0,1fr))}body.standalone aside>button[onclick="LoopFX.lab()"]{display:flex!important;white-space:nowrap;font-size:11px}}

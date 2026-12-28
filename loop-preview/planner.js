@@ -99,6 +99,7 @@ function checkPlan(){
     (p.due&&p.lead>=0?'<p><small>提前提醒后，到期再提醒。桌面通知需要本地服务保持运行。</small></p>':'')
   $('#planActions').innerHTML=(p.list.length?B('全部移回待排','clearSlots()','outline'):'')+
     (internal?'':B(warnings.length?'保留冲突并保存':'保存排期','savePlan()','primary'))
+  if(warnings.length)LoopFX.play($('#checks'),'error')
   return !internal
 }
 function clearSlots(){readPlan();draftPlan.list=[];draftPlan.index=0;drawPlan()}
@@ -181,7 +182,8 @@ function planner(){
   }).join('')+'<div>'+arr(hours).map(i=>'<div class="time" style="height:60px">'+clock((firstHour+i)*60)+'</div>').join('')+'</div>'+
     days.map((n,i)=>'<div class="day" style="height:'+hours*60+'px" ondragover="event.preventDefault()" ondrop="dropEvent(event,'+n+','+firstHour+')" onclick="if(event.target===this)pickSchedule('+n+',Math.floor(event.offsetY/15)*15+'+firstHour*60+')">'+daily[i].map(s=>{
       const conflict=clashes(s,all).length>0
-      return '<button '+dragAttrs(s.id,s.index)+'class="slot" style="top:'+(s.t-firstHour*60)+'px;height:'+Math.max(12,s.len)+'px;--c:'+(conflict?'#be4028':colors[s.c])+';left:'+s.lane*100/s.width+'%;width:calc('+100/s.width+'% - 2px)" onclick="plan('+s.id+',null,null,'+s.index+')" title="'+E(s.name)+'">'+clock(s.t)+'–'+clock(s.t+s.len)+(conflict?' 冲突':'')+'<br>'+E(s.name)+'</button>'
+      const range=clock(s.t)+'–'+clock(s.t+s.len),hint=range+' '+s.name+(conflict?' · 冲突':'')
+      return '<button '+dragAttrs(s.id,s.index)+'class="slot" style="top:'+(s.t-firstHour*60)+'px;height:'+Math.max(12,s.len)+'px;--c:'+(conflict?'#be4028':colors[s.c])+';left:'+s.lane*100/s.width+'%;width:calc('+100/s.width+'% - 2px)" onclick="plan('+s.id+',null,null,'+s.index+')" title="'+E(hint)+'"><span class="slotClock">'+(s.width>1&&count>1?clock(s.t):range)+'</span><span class="slotName">'+E(s.name)+'</span></button>'
     }).join('')+'</div>').join('')+'</div>'
 }
 function pickSchedule(n,t=540){

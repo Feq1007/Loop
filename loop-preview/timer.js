@@ -11,10 +11,12 @@ function tickClock(){
   const at=Date.now()
   for(const el of document.querySelectorAll('[data-elapsed]')){
     const x=tasks[+el.dataset.elapsed]
-    if(x)el.textContent=digital(el.hasAttribute('data-session')?Math.max(0,at-x.started):elapsed(x,at))
+    if(x){const value=digital(el.hasAttribute('data-session')?Math.max(0,at-x.started):elapsed(x,at));if(value!==el.textContent){el.textContent=value;if(el.hasAttribute('data-session'))LoopFX.play(el,'clock')}}
   }
   if(page===3&&$('#timeReport')&&(running()||$('#timeReport').dataset.day!==String(dayNumber(at)))){
-    $('#timeReport').outerHTML=reportBody(at)
+    const next=document.createElement('template')
+    next.innerHTML=reportBody(at)
+    syncReport($('#timeReport'),next.content.firstElementChild)
   }
 }
 const counter=(x,session=false)=>'<b data-elapsed="'+x.id+'" '+(session?'data-session':'')+'>'+digital(session?Math.max(0,Date.now()-x.started):elapsed(x))+'</b>'
@@ -32,10 +34,10 @@ function timerPanel(x){
     B('工时记录','timeLog('+x.id+')','push','history')+
     (x.done==null&&!x.paused?B(label,'toggleClock('+x.id+')','primary',x.started!=null?'pause':'play'):'')+'</div>'
 }
-function toggleClock(id){
+async function toggleClock(id){
   const x=tasks[id],old=running()
   if(!x||x.paused||x.deleted||x.idea||x.done!=null||pendingWrite)return
-  if(old&&old!==x&&!confirm('暂停「'+old.name+'」并开始「'+x.name+'」的计时？'))return
+  if(old&&old!==x&&!await LoopFX.confirm('暂停「'+old.name+'」并开始「'+x.name+'」的计时？'))return
   switchClock(tasks,id,Date.now())
   save(x.started!=null?'开始计时 · 关闭页面后仍会累计':'计时已暂停')
 }
@@ -61,7 +63,7 @@ async function writeTime(id,i,remove=false){
   const list=x.logs??=[]
   let item
   if(remove){
-    if(!confirm('删除这条工时记录？'))return
+    if(!await LoopFX.confirm('删除这条工时记录？'))return
   }else if($('#ts')){
     const start=+new Date($('#ts').value),end=+new Date($('#te').value)
     if(!(start<end&&end<=at))return errorBox(Error('时间无效，结束时间须晚于开始且不能在未来'))
@@ -147,3 +149,20 @@ async function reviewClock(id){
   if(await save('计时已暂停'))timeLog(id)
 }
 setInterval(tickClock,1000)
+
+function syncReport(current,next){
+  if(!current.isEqualNode(next)){
+    if(current.nodeType===3){current.data=next.data;return}
+    if(current.nodeName!==next.nodeName||current.getAttribute('onclick')!==next.getAttribute('onclick')){
+      current.replaceWith(next.cloneNode(true));return
+    }
+    for(const a of next.attributes)if(current.getAttribute(a.name)!==a.value)current.setAttribute(a.name,a.value)
+    for(let i=0;i<next.childNodes.length;i++){
+      const child=next.childNodes[i]
+      if(!current.childNodes[i])current.append(child.cloneNode(true))
+      else if(current.childNodes[i].nodeType!==child.nodeType)current.childNodes[i].replaceWith(child.cloneNode(true))
+      else syncReport(current.childNodes[i],child)
+    }
+    while(current.childNodes.length>next.childNodes.length)current.lastChild.remove()
+  }
+}

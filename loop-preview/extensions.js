@@ -40,7 +40,7 @@ function drawTools(){
     '<div class="toolText"><b>'+E(t.name)+'</b> <small>'+E(t.origin)+' · '+E(t.ready?toolModes[t.mode]:'待指定入口')+'</small><div title="'+E(t.description||'')+'">'+E(t.description||t.program||t.folder)+'</div></div>'+
     (t.folder?B('目录','launchTool('+t.i+',true)','mut','folder-open'):'')+B('配置','toolEdit('+t.i+')','outline')+
     (t.ready?B('启动','launchTool('+t.i+')','primary','play'):'')+'</div>').join('')||empty
-  lucide.createIcons()
+  lucide.createIcons();LoopFX.mark($('#toolRows'))
 }
 function pinTool(i){run(async()=>{
   const p=preferences(),id=toolbox.items[i].id
@@ -50,7 +50,7 @@ function pinTool(i){run(async()=>{
 function launchTool(i,showFolder=false){run(async()=>{
   const t=toolbox.items[i]
   const folder=tasks[toolTask]?.folder
-  if(!showFolder&&!confirm('启动 '+t.name+'？\n'+t.program+(folder&&t.mode!=='app'?'\n'+toolModes[t.mode]+' · '+folder:'')))return
+  if(!showFolder&&!await LoopFX.confirm('启动 '+t.name+'？\n'+t.program+(folder&&t.mode!=='app'?'\n'+toolModes[t.mode]+' · '+folder:'')))return
   await api('tool',{id:t.id,folder,showFolder,program:t.program})
   dlg.close();toast(showFolder?'已请求打开目录':'已启动 '+t.name)
 })}
@@ -117,7 +117,7 @@ function saveTemplate(i){run(async()=>{
   await putPreferences(p);templateCenter()
 })}
 function deleteTemplate(i){run(async()=>{
-  if(!confirm('删除此模板？已有任务和文件保持不变。'))return
+  if(!await LoopFX.confirm('删除此模板？已有任务和文件保持不变。'))return
   const p=preferences();p.templates.splice(i-4,1)
   await putPreferences(p);templateCenter()
 })}
@@ -130,7 +130,7 @@ function updateToolChoice(){
     if(action){
       if(!$('#openHint'))$('#dir').insertAdjacentHTML('beforebegin','<small id="openHint"></small>')
       el.onchange=()=>{
-        action.lastChild.textContent=el.value?'创建并启动工具':'创建目录'
+        Array.from(action.childNodes).find(n=>n.nodeType===3).textContent=el.value?'创建并启动工具':'创建目录'
         const tool=toolById(el.value)
         $('#openHint').textContent=tool?toolModes[tool.mode]+' · '+tool.program:''
       }

@@ -1,0 +1,6 @@
+const fs=require('node:fs'),path=require('node:path')
+const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8').replace(/^\uFEFF/,'').replace(/[ \t]+$/gm,'')
+const html=read('index.html').replace('<body>', '<body class="standalone">')
+  .replace(/<link rel="stylesheet" href="([^"]+)">/g,(_,n)=>'<style>'+read(n)+'</style>')
+  .replace(/<script src="([^"]+)"><\/script>/g,(_,n)=>'<script>'+read(n)+'</script>')
+fs.writeFileSync(path.join(__dirname,'..','Loop-Preview.html'),html.trimEnd()+'\n')

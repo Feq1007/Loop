@@ -73,6 +73,7 @@ async function showAsset(el,x,item,thumb=false){
   const token=Symbol()
   el.token=token
   el.textContent='读取中…'
+  const busy=setTimeout(()=>{if(el.token===token)el.setAttribute('aria-busy','true')},300)
   try{
     const {rel,type}=item
     if(type==='other'){el.textContent=rel+' · 请在文件夹中查看';return}
@@ -109,7 +110,7 @@ async function showAsset(el,x,item,thumb=false){
       const title=document.createElement('span')
       title.textContent=labelPath(rel);el.append(title)
     }
-  }catch(e){if(el.token===token)el.textContent=e.message}
+  }catch(e){if(el.token===token)el.textContent=e.message}finally{clearTimeout(busy);if(el.token===token){el.removeAttribute('aria-busy');LoopFX.play(el,'preview')}}
 }
 function tree(files,choose=false){
   const top={dirs:new Map(),items:[]}
@@ -128,7 +129,7 @@ function tree(files,choose=false){
 function browse(id){run(async()=>{
   const x=tasks[id]
   modal(E(x.name),'<div id="browser">正在读取…</div>'+bottom(folderButton(x,true)+B('任务详情','detail('+id+')','outline')+B('复用','create('+id+')','outline')))
-  dlg.classList.add('wide')
+  dlg.classList.add('wide');LoopFX.shared(dlg)
   const view=$('#browser'),files=await api('catalog',{folder:x.folder})
   if(!view.isConnected)return
   currentAsset=id;openedFiles=files
