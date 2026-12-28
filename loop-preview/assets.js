@@ -20,7 +20,7 @@ function redrawGallery(){$('#results').innerHTML=realCards(filtered());lucide.cr
 function realCards(list){
   if(!list.length)return empty
   return '<div class="cards">'+list.map(x=>'<article class="card"><button class="assetCover" data-cover="'+x.id+'" onclick="browse('+x.id+')">正在读取…</button><div class="info">'+
-    '<div class="flex"><button class="title" onclick="detail('+x.id+')">'+E(x.name)+'</button>'+starButton(x)+'</div><div class="flex">'+tag(x)+'<small>'+fmt(x.done)+' · '+dur(x.actual)+'</small>'+folderButton(x)+B('复用','create('+x.id+')','push','copy')+'</div><small>'+E((x.tags||[]).map(t=>'#'+t).join(' '))+'</small></div></article>').join('')+'</div>'
+    '<div class="flex"><button class="title" onclick="detail('+x.id+')">'+E(x.name)+'</button>'+starButton(x)+'</div><div class="flex">'+tag(x)+'<small>'+fmt(x.done)+' · '+(elapsed(x)?duration(elapsed(x)):'未记录')+'</small>'+folderButton(x)+B('复用','create('+x.id+')','push','copy')+'</div><small>'+E((x.tags||[]).map(t=>'#'+t).join(' '))+'</small></div></article>').join('')+'</div>'
 }
 function best(x,files){
   if(x.feature){const chosen=files.find(f=>f.rel===x.feature);if(chosen)return chosen}
@@ -156,4 +156,3 @@ function countFiles(){$('#fileCount').textContent='已选 '+document.querySelect
 function selectedFiles(id){
   return {source:tasks[id]?.folder,files:[...document.querySelectorAll('#reuseList input:checked')].map(el=>el.value)}
 }
-

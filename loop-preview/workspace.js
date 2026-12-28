@@ -16,7 +16,7 @@ function adopt(state){
   localLoop.root=state.root
   localLoop.revision=state.revision
   tasks=state.tasks
-  for(const x of tasks){x.d+=state.epoch-epoch;if(x.done!=null)x.done+=state.epoch-epoch}
+  for(const x of tasks){x.d+=state.epoch-epoch;if(x.done!=null)x.done+=state.epoch-epoch;migrateTime(x,epoch)}
   lastSaved=structuredClone(tasks)
 }
 async function persist(msg){
@@ -24,6 +24,7 @@ async function persist(msg){
   pendingWrite=true
   document.body.inert=true
   try{
+    for(const x of tasks)if(x.done!=null)x.actual=Math.round(elapsed(x)/minuteMs)
     const result=await api('save',{tasks,epoch,revision:rev()})
     localLoop.revision=result.revision
     lastSaved=structuredClone(tasks)
@@ -37,6 +38,7 @@ async function persist(msg){
   }finally{document.body.inert=false;pendingWrite=false}
 }
 function workspaceNav(){
+  mountClock()
   $('aside hr').insertAdjacentHTML('beforebegin',B('文件动态 <b id="badge"></b>','showFeed()','','activity')+B('导入项目','imports()','','folder-input')+B('暂停与回收站','bin()','','archive'))
   $('header').insertAdjacentHTML('afterend','<div id="updates"></div>')
   $('header').insertAdjacentHTML('beforeend',B('更多','workspaceMenu()','compact-menu','menu'))
@@ -96,12 +98,13 @@ function taskDetail(x,status=''){
   const id=x.id
   modal(E(x.name),'<div class="flex">'+tag(x)+'<small>'+E(x.description||'')+'</small></div>'+
     (x.folder?'<pre>'+E(x.folder)+'</pre><div id="snapshot" data-id="'+id+'">'+summary(x)+'</div>':'')+
-    (x.folder?assetActions(x):'')+'<p id="launchStatus">'+E(status)+'</p>'+bottom(B('编辑','editTask('+id+')','outline','pencil')+
+    (x.idea?'':timerPanel(x))+(x.folder?assetActions(x):'')+'<p id="launchStatus">'+E(status)+'</p>'+bottom(B('编辑','editTask('+id+')','outline','pencil')+
     (x.idea?B('创建目录','create('+id+')','primary'):folderButton(x,true)+(x.folder?B('启动 agy','openFolder('+id+')','outline','terminal'):'')+
     (x.done!=null?B('重新打开','changeTask('+id+',0)','outline')+B('复用','create('+id+')','outline'):x.paused?B('恢复任务','changeTask('+id+',0)','outline'):B('暂停','changeTask('+id+',1)','outline')+B('排期','plan('+id+')','outline')+B('完成归档','finish('+id+')','outline')))))
 }
 function changeTask(id,mode){
   const x=tasks[id]
+  if(mode===1||mode===2)stopClock(x,Date.now())
   if(mode===2)x.deleted=true
   if(mode===3)x.deleted=false
   if(mode===1)x.paused=true
@@ -114,16 +117,17 @@ function bin(){
 }
 function editTask(id){
   const x=tasks[id]
-  modal('编辑任务','<label>名称</label>'+input('titleEdit',x.name)+'<label>说明</label>'+input('descEdit',x.description||'')+'<label>标签 · 空格或逗号分隔</label>'+input('tagsEdit',(x.tags||[]).join(' '))+'<label>分类</label><select id="category">'+options(cats,x.c)+'</select>'+
+  modal('编辑任务','<label>名称</label>'+input('titleEdit',x.name)+'<label>说明</label>'+input('descEdit',x.description||'')+'<label>标签 · 空格或逗号分隔</label>'+input('tagsEdit',(x.tags||[]).join(' '))+'<label>预计工时（分钟）</label><input type="number" id="estimate" required min="1" max="525600" value="'+(x.estimate??x.len)+'"><label>分类</label><select id="category">'+options(cats,x.c)+'</select>'+
   (x.folder?'<label>关联路径 · 移动后填写新位置</label>'+input('link',x.folder).replace('maxlength="100"','maxlength="4096"'):'')+
   '<p><small>修改记录不会移动、重命名或重写原文件。</small></p>'+bottom(B('移入回收站','changeTask('+id+',2)','warn','trash-2')+B('保存修改','updateTask('+id+')','primary')))
 }
 function updateTask(id){run(async()=>{
   const x=tasks[id],name=$('#titleEdit').value.trim(),desc=$('#descEdit').value,c=+$('#category').value
   if(!name)throw Error('请输入名称')
+  if(!$('#estimate').reportValidity())return
   const folder=$('#link')?.value.trim()
   if(folder!==undefined&&folder!==x.folder)x.folder=(await api('resolve',{folder})).folder
-  Object.assign(x,{name,description:desc,c,tags:[...new Set($('#tagsEdit').value.split(/[，,\s]+/).filter(Boolean))]})
+  Object.assign(x,{name,description:desc,c,estimate:+$('#estimate').value,tags:[...new Set($('#tagsEdit').value.split(/[，,\s]+/).filter(Boolean))]})
   await save('任务已更新')
 })}
 function imports(found=false){
@@ -165,7 +169,7 @@ function copies(make){run(async()=>{
 function restoreCopy(i){run(async()=>{
   if(!confirm('恢复所选备份？当前记录会先另存一份，磁盘文件不受影响。'))return
   adopt(await api('restore',{file:backups[i],revision:rev()}))
-  go(0);refreshActivity();toast('已恢复')
+  go(0);resumeCheck();refreshActivity();toast('已恢复')
 })}
 async function boot(){
   const state=await api('state',{})
@@ -177,7 +181,7 @@ async function boot(){
     const result=await api('save',{tasks,epoch,revision:0})
     adopt({...state,...result,tasks})
   }else adopt(state)
-  render();await refreshActivity()
+  render();resumeCheck();await refreshActivity()
   setInterval(refreshActivity,4000)
   window.addEventListener('focus',refreshActivity)
 }

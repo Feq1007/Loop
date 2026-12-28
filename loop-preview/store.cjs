@@ -39,8 +39,17 @@ function openStore(initial){
     const {tasks,epoch}=state, root=directory(state.root)
     if(!Array.isArray(tasks)||!Number.isInteger(epoch))throw Error('无效数据')
     const paths=new Set()
+    let running=false
     for(const [i,x] of tasks.entries()){
       if(x.id!==i||typeof x.name!=='string'||!Number.isInteger(x.c)||x.c<0||x.c>3||!Number.isInteger(x.len)||!Number.isInteger(x.d)||[x.done,x.t,x.actual].some(v=>v!=null&&!Number.isSafeInteger(v)))throw Error('任务格式有误')
+      if(x.estimate!=null&&(!Number.isSafeInteger(x.estimate)||x.estimate<=0))throw Error('预估时长无效')
+      if(x.started!=null){
+        if(running||x.paused||x.deleted||x.idea||x.done!=null||!Number.isSafeInteger(x.started)||x.started<=0)throw Error('只允许一个进行中的任务计时')
+        running=true
+      }
+      if(x.logs!=null&&(!Array.isArray(x.logs)||x.logs.some(l=>l.day==null?
+        !Number.isSafeInteger(l.start)||!Number.isSafeInteger(l.end)||l.start>=l.end:
+        !Number.isInteger(l.day)||!Number.isSafeInteger(l.ms)||l.ms<0)))throw Error('工时记录无效')
       if(x.folder){
         x.folder=directory(x.folder)
         const key=x.folder.toLowerCase()
@@ -93,6 +102,12 @@ function openStore(initial){
         if(!list().includes(b.file))throw Error('备份不存在')
         const state=JSON.parse(fs.readFileSync(path.join(backups,b.file),'utf8'))
         backup()
+        for(const x of state.tasks){
+          if(x.started==null)continue
+          const end=fs.statSync(path.join(backups,b.file)).mtime.getTime()
+          if(end>x.started)(x.logs??=[]).push({start:x.started,end})
+          delete x.started
+        }
         write(state,b.revision)
         return read()
       }
