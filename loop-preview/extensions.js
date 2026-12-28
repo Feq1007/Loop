@@ -1,7 +1,27 @@
 let toolbox,toolQuery='',toolGroup='',toolTask=null
 const preferences=()=>structuredClone(toolbox.prefs)
-const presets=()=>[...localLoop.templates.map((t,c)=>({...t,c})),...toolbox.prefs.templates]
-const presetOptions=i=>options(presets().map(t=>E(t.name)),i)
+const sceneList=()=>localLoop.scenes||[]
+function presets(){
+  const basic=localLoop.templates.map((t,c)=>({...t,c}))
+  const builtins=sceneList().map(t=>{
+    const index=cats.indexOf(t.folder||t.name)
+    return {...t,c:index<0?t.fallback:index}
+  })
+  return [...basic,...builtins,...toolbox.prefs.templates]
+}
+const templateKey=t=>t.scene||t.id
+function presetOptions(selected){
+  const items=presets()
+  const groups=['常规模板','创作与探索','自定义模板']
+  return groups.map((title,n)=>{
+    const choices=items.map((t,i)=>{
+      if((t.scene?1:t.id?2:0)!==n)return ''
+      const duplicate=t.scene&&toolbox.prefs.templates.some(x=>x.name===t.name)
+      return '<option value="'+i+'" '+(i===selected?'selected':'')+'>'+E(t.name)+(duplicate?'（内置）':'')+'</option>'
+    }).join('')
+    return choices?'<optgroup label="'+title+'">'+choices+'</optgroup>':''
+  }).join('')
+}
 const toolById=id=>toolbox.items.find(t=>t.id===id)
 const toolModes={folder:'把任务目录作为参数打开',cwd:'在任务目录启动程序',app:'直接启动应用'}
 const availableTools=()=>toolbox.items.filter(t=>t.ready).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||a.name.localeCompare(b.name,'zh-CN'))

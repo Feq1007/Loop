@@ -271,3 +271,14 @@ dialog:has(#projectSetup) .actions{margin-top:20px;bottom:-30px;padding:20px 0 4
 label.autoClock{display:flex;align-items:center;gap:9px;color:#364331;line-height:1.5;font-size:14px;cursor:pointer;padding:7px 0}
 .autoClock input[type=checkbox]{margin:0;width:17px;height:17px;flex:none;accent-color:var(--green)}
 .inlineLaunch .autoClock{font-size:13px;margin:4px 0 0;padding-bottom:0}
+#sceneDeck{margin:16px 0 24px}
+#sceneDeck summary{color:var(--green);font-weight:600;cursor:pointer;padding:10px 0}
+.sceneChoices,.sceneActions,.sceneBrief{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sceneChoices button{font-size:13px;padding:9px 12px}
+#sceneSample{margin-top:15px;border:1px solid #e2e6dd;background:#f6f8f3;border-radius:16px;padding:clamp(14px,2vw,30px)}
+#sceneSample h2{font-size:21px;margin:10px 0;line-height:1.5}
+#sceneSample p{line-height:1.7;margin:6px 0}
+.sceneActions{margin-top:18px;justify-content:flex-end;color:var(--green)}
+.sceneBrief{font-size:13px;color:var(--green);padding:10px 22px;background:#f6f8f3}
+.sceneBrief button{font-size:13px}
+@media(min-width:851px){#templateList{max-height:calc(100vh - 310px);min-height:340px;overflow:auto;scrollbar-width:thin}}

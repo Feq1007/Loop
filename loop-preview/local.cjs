@@ -12,8 +12,9 @@ const templates = [
 ].map(([name,dirs,doc,guide,sections])=>({name,dirs,doc,guide,sections}))
 const LoopPaths=require('./paths.js')
 const {templateDocuments}=require('./template.js')
+const {scenes,sceneById,sceneCategories}=require('./scenes.cjs')
 function create(name,c,base=root,t=templates[c]){
-  const groups=store?.groups()||LoopPaths.categories
+  const groups=store?.groups()||sceneCategories(LoopPaths.categories)
   if(typeof name!=='string'||!name.trim()||name.length>100||!Number.isInteger(c)||!groups[c]||!t)throw Error('目标或模板无效')
   fs.mkdirSync(base,{recursive:true})
   const group=path.join(base,groups[c])
@@ -72,7 +73,7 @@ if(require.main===module){
   }
   const desktopScripts=['time.js','timer.js','assets.js','schedule.js','planner.js','extensions.js','template.js','manage.js','activity.js','workbench.js','workspace.js']
   const desktopStyles=['workbench.css','manage.css']
-  const clientConfig='window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:2,planner:1,extensions:2,motion:1,paths:2,capture:2,desk:1})+';'
+  const clientConfig='window.localLoop='+JSON.stringify({templates,scenes,explorer:true,sqlite:1,assets:1,timer:2,planner:1,extensions:2,motion:1,paths:2,capture:2,desk:1})+';'
   const server=require('node:http').createServer(async(req,res)=>{
     res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'self' blob:; default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
     res.setHeader('Cache-Control','no-store')
@@ -118,7 +119,7 @@ if(require.main===module){
         return res.end(JSON.stringify(await box.startTool(tool,folder,b.showFolder)))
       }
       const make=()=>{
-        const template=b.templateId?settings().templates.find(t=>t.id===b.templateId):templates[b.builtin??c]
+        const template=b.templateId?(sceneById.get(b.templateId)||settings().templates.find(t=>t.id===b.templateId)):templates[b.builtin??c]
         if(!template||(!b.templateId&&!Number.isInteger(b.builtin??c)))throw Error('模板已改变，请刷新')
         return create(name,c,store.config().root,template)
       }

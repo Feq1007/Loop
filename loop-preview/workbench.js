@@ -192,7 +192,7 @@ function homeRows(){
 function workbenchHome(fresh){
   if(fresh)return '<div class="intro"><div class="smallbrand">灵感箱</div><h2>有什么新想法？</h2>'+
     '<p>写完按回车，就存进灵感箱。</p>'+folderArt()+'</div>'+ideaComposer()+recentIdea()+
-    '<div class="under">'+I('folder-closed')+'记录灵感不会创建文件夹</div><div id="homeNotice"></div>'
+    '<div class="under">'+I('folder-closed')+'记录灵感不会创建文件夹'+(sceneList().length?linkBtn('找点灵感','showScenes()','sparkles'):'')+'</div><div id="homeNotice"></div>'
   const latest=resultsList().slice(0,3)
   return ideaComposer()+recentIdea()+'<div class="deskZone deskColumns"><div class="workspaceColumn">'+
     heading('继续工作',iconBtn('plus','新建项目','newTaskFromDraft()','newProject')+linkBtn('全部项目','go(5)'))+

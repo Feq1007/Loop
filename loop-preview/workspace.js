@@ -30,7 +30,7 @@ function adopt(state){
   for(const x of tasks){x.d+=state.epoch-epoch;if(x.done!=null)x.done+=state.epoch-epoch;migrateTime(x,epoch)}
   lastSaved=structuredClone(tasks)
 }
-async function persistIdea(name){
+async function persistIdea(name,scene){
   if(pendingWrite)return false
   const endWrite=beginWrite()
   const locked=document.querySelectorAll('aside,main > :not(.hero)')
@@ -38,7 +38,7 @@ async function persistIdea(name){
   let result
   try{
     if(localLoop.capture!==2)throw Error('请关闭旧服务并重新运行 Start-Loop.cmd')
-    result=await api('capture',{name,epoch,revision:rev()})
+    result=await api('capture',{name,scene,epoch,revision:rev()})
   }catch(e){
     errorBox(Error('未确认保存，输入已保留 · '+e.message))
     return false

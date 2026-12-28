@@ -15,6 +15,7 @@ function existing(p){
   return fs.realpathSync.native(full)
 }
 const {categories}=require('./paths.js')
+const {sceneById,sceneCategories}=require('./scenes.cjs')
 function projects(root,known,groups){
   return children(root).flatMap(p=>{
     if(!groups.includes(path.basename(p))||known.has(p.toLowerCase())||fs.existsSync(path.join(p,'目标.md')))return [p]
@@ -32,7 +33,7 @@ function openStore(initial){
   db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY, body TEXT NOT NULL)')
   db.prepare('INSERT OR IGNORE INTO config VALUES(1,?)').run(JSON.stringify({root:initial,revision:0,epoch:0}))
   const config=()=>JSON.parse(db.prepare('SELECT body FROM config').get().body)
-  const read=()=>({...config(),tasks:db.prepare('SELECT body FROM tasks ORDER BY id').all().map(r=>JSON.parse(r.body))})
+  const read=()=>({...config(),categories:groups(),tasks:db.prepare('SELECT body FROM tasks ORDER BY id').all().map(r=>JSON.parse(r.body))})
   const watch=monitor(db)
   function sync(){
     const state=read()
@@ -41,7 +42,7 @@ function openStore(initial){
   function check(rev){
     if(config().revision!==rev)throw Error('其他页面已更新，请刷新后重试')
   }
-  const groups=()=>config().categories||categories
+  const groups=()=>sceneCategories(config().categories||categories)
   function addCategory(raw,revision,prefs){
     check(revision)
     const name=typeof raw==='string'?raw.trim():''
@@ -75,7 +76,7 @@ function openStore(initial){
     if(previous.backupDay!==day)backup()
     return day
   }
-  function capture({name,epoch,revision}){
+  function capture({name,epoch,revision,scene}){
     if(typeof name!=='string'||!name.trim()||name.trim().length>90||
       !Number.isSafeInteger(epoch)||!Number.isSafeInteger(revision))throw Error('灵感内容或日期无效')
     // Allocate the id against the latest state, including writes from other capture windows.
@@ -87,6 +88,7 @@ function openStore(initial){
       next.revision++
       if(!id)next.epoch=epoch
       const item={id,name:name.trim(),idea:true,c:null,tool:'',t:null,d:epoch-next.epoch,len:60,done:null}
+      if(sceneById.has(scene))item.templateId=scene
       db.prepare('INSERT INTO tasks VALUES(?,?)').run(id,JSON.stringify(item))
       db.prepare('UPDATE config SET body=? WHERE id=1').run(JSON.stringify(next))
       const result=stale?{state:read()}:{item,revision:next.revision}

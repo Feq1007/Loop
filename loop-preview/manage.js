@@ -74,11 +74,13 @@ function backupView(){
 let templateIndex=0,templateDraft=null,templateTab=0,exampleName='',templateQuery=''
 const templateExamples=['个人作品集网站','山野徒步 App 首页','拍一条年末旅行短片','独立开发者访谈']
 function resetTemplateView(){templateDraft=null;templateIndex=0;templateTab=0;exampleName='';templateQuery=''}
-function templateIcon(c){return projectImage({c})}
+function templateIcon(t){
+  return t.icon?'<span class="projectIcon code'+(t.c%5)+'">'+I(t.icon)+'</span>':projectImage({c:t.c})
+}
 function templateList(){
-  return presets().map((t,i)=>({t,i})).filter(({t})=>[t.name,t.doc,cats[t.c],...t.dirs].join(' ').toLowerCase().includes(templateQuery.trim().toLowerCase()))
-    .map(({t,i})=>'<button class="tplChoice '+(i===templateIndex?'selected':'')+'" aria-pressed="'+(i===templateIndex)+'" onclick="selectTemplate('+i+')">'+templateIcon(t.c)+
-      '<span><strong>'+E(t.name)+'</strong><small>'+t.dirs.length+' 个目录 · '+(t.id?'自定义':'内置')+'</small></span>'+I('chevron-right')+'</button>').join('')||softEmpty('search','没有匹配的模板')
+  return presets().map((t,i)=>({t,i})).filter(({t})=>[t.name,t.doc,cats[t.c],...t.dirs,...(t.ideas||[])].join(' ').toLowerCase().includes(templateQuery.trim().toLowerCase()))
+    .map(({t,i})=>'<button class="tplChoice '+(i===templateIndex?'selected':'')+'" aria-pressed="'+(i===templateIndex)+'" onclick="selectTemplate('+i+')">'+templateIcon(t)+
+      '<span><strong>'+E(t.name)+'</strong><small>'+t.dirs.length+' 个目录 · '+(t.id?'自定义':t.scene?'场景':'内置')+'</small></span>'+I('chevron-right')+'</button>').join('')||softEmpty('search','没有匹配的模板')
 }
 function selectTemplate(i){
   templateIndex=i;templateTab=0;templateDraft=null
@@ -244,12 +246,13 @@ function pickTemplateTab(i){
 function drawTemplatePreview(animate=true){
   const t=templateDraft||presets()[templateIndex]
   if(!t||!$('#tplPreview'))return
-  const sample=exampleName.trim()||templateExamples[t.c]||'我的新项目'
+  const sample=exampleName.trim()||t.ideas?.[0]||templateExamples[t.c]||'我的新项目'
   const tool=toolById(t.tool)
   const actions=templateDraft?'<span class="livePreview">'+I('eye')+'实时预览</span>':
     '<div class="tplActions">'+(t.id?B('编辑','templateEdit('+templateIndex+')','outline','pencil'):'')+
     B('复制','templateEdit('+templateIndex+',true)','outline','copy')+B('使用模板','useTemplate('+templateIndex+')','primary','arrow-up-right')+'</div>'
-  const top='<div class="tplPreviewHead">'+templateIcon(t.c)+'<div><h2>'+E(t.name||'未命名模板')+'</h2><small>'+E(cats[t.c])+' · '+t.dirs.length+' 个目录 · 2 份文档</small></div>'+actions+'</div>'
+  const top='<div class="tplPreviewHead">'+templateIcon(t)+'<div><h2>'+E(t.name||'未命名模板')+'</h2><small>'+E(cats[t.c])+' · '+t.dirs.length+' 个目录 · 2 份文档</small></div>'+actions+'</div>'+
+    (t.scene&&!templateDraft?'<div class="sceneBrief">'+I('flag')+E(t.finish)+B('换个选题','nextExample()','push','shuffle')+'</div>':'')
   const path=[localLoop.root,cats[t.c],LoopPaths.folder(sample)].join('\\')
   const shortPath=localLoop.root.length<=32?path:'…\\'+labelPath(localLoop.root)+path.slice(localLoop.root.length)
   const preview='<div class="tplPath">'+I('folder-closed')+'<span title="'+E(path)+'">'+E(shortPath)+'</span></div>'+
@@ -260,14 +263,15 @@ function drawTemplatePreview(animate=true){
       '<input id="exampleGoal" maxlength="100" value="'+E(exampleName)+'" placeholder="'+E(sample)+'"></div><div id="previewBody"></div>'
     $('#exampleGoal').oninput=e=>{exampleName=e.target.value;drawTemplatePreview(false)}
   }
-  $('#exampleGoal').placeholder=templateExamples[t.c]||'我的新项目'
+  $('#exampleGoal').placeholder=t.ideas?.[0]||templateExamples[t.c]||'我的新项目'
   $('#previewHead').innerHTML=top
   $('#previewBody').innerHTML=preview
   lucide.createIcons();LoopFX.mark(box)
   if(animate)LoopFX.play($('#previewBody'),'preview')
 }
 function useTemplate(i){
-  create(null,null,exampleName.trim())
+  const picked=presets()[i]
+  create(null,null,exampleName.trim()||picked.ideas?.[0]||'')
   $('#cc').value=i
   preview();$('#name').focus()
 }
@@ -275,7 +279,7 @@ function templateEdit(i=-1,copy=false){
   const t=presets()[i]||{name:'',c:0,dirs:['参考资料','工作区','成果'],doc:'工作说明.md',guide:'目标：{{目标}}\n创建于 {{日期}}',sections:['完成条件']}
   templateDraft=structuredClone(t)
   templateDraft.base=copy?'':JSON.stringify(t)
-  if(copy||i<4)delete templateDraft.id
+  if(copy||!t.id)delete templateDraft.id
   if(copy)templateDraft.name+=' · 副本'
   templateTab=0;settingsDirty=true
   render();$('#tplName').focus();$('#tplName').select()
@@ -313,7 +317,7 @@ let projectTab=0
 function projectDialog(id,d,n){
   projectTab=0
   const x=tasks[id],reuse=x&&!x.idea
-  const selected=x?Math.max(0,presets().findIndex(v=>x.templateId?v.id===x.templateId:v.c===x.c)):0
+  const selected=x?Math.max(0,presets().findIndex(v=>x.templateId?templateKey(v)===x.templateId:v.c===x.c)):0
   const title=x?.idea?'转为项目':reuse?'基于成果新建':'新建项目'
   const value=x?x.name+(reuse?' · 副本':''):n
   modal(title,'<section id="projectSetup"><label for="name">项目目标</label>'+input('name',value).replace('<input','<input placeholder="给这个项目起个名字"')+
@@ -428,4 +432,58 @@ function editTags(id){
 async function saveTags(id){
   tasks[id].tags=readTags()
   if(await save('已保存标签'))detail(id)
+}
+
+let sceneIndex=0,topicIndex=0,exploring=false
+function showScenes(){
+  exploring=true
+  go(4)
+  $('#sceneDeck')?.scrollIntoView({block:'nearest'})
+}
+function ideaExplorer(){
+  if(!sceneList().length)return ''
+  return '<details id="sceneDeck" '+(exploring?'open':'')+' ontoggle="exploring=this.open"><summary>找点灵感 · '+sceneList().length+' 个场景</summary>'+
+    '<div class="sceneChoices">'+sceneList().map((s,i)=>B(E(s.name),'pickScene('+i+')',i===sceneIndex?'current':'',s.icon)).join('')+'</div>'+
+    '<section id="sceneSample">'+sceneCard()+'</section></details>'
+}
+function sceneCard(){
+  const s=sceneList()[sceneIndex],name=s.ideas[topicIndex]
+  const saved=ideas().some(x=>x.templateId===s.scene&&x.name===name)
+  return '<div class="flex"><small>'+E(s.name)+'　·　'+(s.scene==='scene:experiment'?'每天 ':'')+s.minutes+' 分钟</small>'+
+    B('换个选题','pickScene(sceneIndex,true)','push','shuffle')+'</div><h2>'+E(name)+'</h2><p>'+E(s.first)+'</p><p class="mut">交付　'+E(s.finish)+'</p><div class="sceneActions">'+
+    (saved?'<span>已记下</span>':B('记下灵感','saveTopic(this)','outline','bookmark'))+
+    B('用这个选题','startTopic()','primary','arrow-up-right')+'</div>'
+}
+function pickScene(i,next=false){
+  sceneIndex=i
+  topicIndex=next?(topicIndex+1)%sceneList()[i].ideas.length:0
+  document.querySelectorAll('.sceneChoices button').forEach((b,j)=>b.classList.toggle('current',i===j))
+  const card=$('#sceneSample')
+  card.innerHTML=sceneCard()
+  lucide.createIcons();LoopFX.play(card,'preview')
+}
+async function saveTopic(button){
+  const s=sceneList()[sceneIndex]
+  button.disabled=true
+  try{
+    if(await persistIdea(s.ideas[topicIndex],s.scene)){
+      const card=$('#sceneSample')
+      if(card){card.innerHTML=sceneCard();lucide.createIcons()}
+    }
+  }finally{button.disabled=false}
+}
+function startTopic(){
+  const s=sceneList()[sceneIndex]
+  const saved=ideas().find(x=>x.templateId===s.scene&&x.name===s.ideas[topicIndex])
+  if(saved)return create(saved.id)
+  create(null,null,s.ideas[topicIndex])
+  $('#cc').value=presets().findIndex(t=>t.scene===s.scene)
+  preview()
+  $('#name').select()
+}
+function nextExample(){
+  const t=presets()[templateIndex]
+  exampleName=t.ideas[(t.ideas.indexOf(exampleName.trim()||t.ideas[0])+1)%t.ideas.length]
+  $('#exampleGoal').value=exampleName
+  drawTemplatePreview()
 }
