@@ -89,7 +89,20 @@ const LoopFX=(()=>{
       const a=animate(dot,[{transform:'scale(0)',opacity:.36},{transform:'scale(1)',opacity:0}],4)
       a?.finished.catch(()=>{}).finally(()=>dot.remove());return
     }
-    if(fx==='shared'||fx==='flip'||fx==='slide'&&ctx.from){
+    if(fx==='slide'&&ctx.from&&el.id!=='sampleFX'){
+      const r=el.getBoundingClientRect(),a=ctx.from
+      if(!r.width||!r.height||Math.abs(a.left-r.left)+Math.abs(a.top-r.top)<1)return
+      const bg=getComputedStyle(el).backgroundColor
+      const pill=document.createElement('span')
+      pill.className='fxIndicator'
+      pill.style.background=bg
+      el.prepend(pill)
+      el.classList.add('fxSliding')
+      const slide=animate(pill,[{transform:'translate('+(a.left-r.left)+'px,'+(a.top-r.top)+'px) scaleX('+a.width/r.width+')'},{transform:'none'}],3)
+      slide?.finished.catch(()=>{}).finally(()=>{pill.remove();el.classList.remove('fxSliding')})
+      return
+    }
+    if(fx==='shared'||fx==='flip'){
       const a=ctx.from,b=el.getBoundingClientRect()
       if(a&&b.width&&b.height){
         const dx=a.left-b.left,dy=a.top-b.top
@@ -134,14 +147,14 @@ const LoopFX=(()=>{
     lastHit={x:e.clientX,y:e.clientY,rect:(e.target.closest('.card')||b||e.target).getBoundingClientRect()}
     if(!b||b.id==='sampleFX'||b.disabled||e.button!==0||!b.matches('button'))return
     const k=family(b)
-    if(['primary','control','check'].includes(k))play(b,k,lastHit)
+    if(['primary','control','check'].includes(k)&&effect(k)!=='lift'&&effect(k)!=='magnetic')play(b,k,lastHit)
   },true)
   document.addEventListener('pointerover',e=>{
     if(e.pointerType!=='mouse')return
     const b=first(e.target)
     if(b&&!b.contains(e.relatedTarget)){
       hint(b)
-      if(b.matches('button'))play(b.querySelector('.lucide'),'icons')
+      if(b.matches('button')){play(b.querySelector('.lucide'),'icons');if(family(b)==='control'&&effect('control')==='lift')play(b,'control')}
     }
   })
   document.addEventListener('pointermove',e=>{
@@ -152,8 +165,14 @@ const LoopFX=(()=>{
     if(!['magnetic','tilt','glow'].includes(fx))return
     const r=el.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5
     el.style.setProperty('--mx',100*x+50+'%');el.style.setProperty('--my',100*y+50+'%')
-    if(fx==='magnetic')el.style.translate=x*7+'px '+y*6+'px'
-    if(fx==='tilt')el.style.transform='perspective(880px) rotateX('+(-y*5)+'deg) rotateY('+x*5+'deg)'
+    if(fx==='magnetic'){
+      const clamp=(v,max)=>Math.max(-max,Math.min(max,v))
+      const dx=x*r.width*.35,dy=y*r.height*.35
+      el.style.translate=clamp(dx,16)+'px '+clamp(dy,12)+'px'
+      el.style.setProperty('--inner-x',clamp(dx*.45,7)+'px')
+      el.style.setProperty('--inner-y',clamp(dy*.45,5)+'px')
+    }
+    if(fx==='tilt')el.style.transform='perspective(900px) rotateX('+(-y*16)+'deg) rotateY('+x*16+'deg) translateY(-2px)'
     el.dataset.hoverfx=fx
   })
   document.addEventListener('pointerout',e=>{

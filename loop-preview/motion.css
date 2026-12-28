@@ -112,3 +112,10 @@ dialog:has(.projectTools) .actions button:last-child{background:#26483e;color:wh
 #toast svg{flex:none}
 @media(max-width:850px){.hero .flex button{font-size:13px}.liveCal .dayHead small{display:block;padding-left:10px}}
 @media(max-width:850px){body.standalone aside{grid-template-columns:repeat(6,minmax(0,1fr))}body.standalone aside>button[onclick="LoopFX.lab()"]{display:flex!important;white-space:nowrap;font-size:11px}}
+.fxSliding{isolation:isolate;overflow:visible!important;background:transparent!important;transition:none!important}
+.fxIndicator{position:absolute;inset:0;pointer-events:none;z-index:-1;border-radius:inherit;transform-origin:left center}
+[data-motion=full][data-fxprimary=magnetic] button.primary,#sampleFX[data-sample=primary]{transition:translate 420ms var(--ease-spring),background-color var(--d-1)}
+[data-motion=full] button[data-hoverfx=magnetic]{transition:translate 80ms linear}
+[data-hoverfx=magnetic] svg{translate:var(--inner-x) var(--inner-y)}
+[data-motion=full][data-fxcard=tilt] .card{transition:transform 420ms var(--ease-spring),box-shadow var(--d-2)}
+[data-motion=full][data-fxcard=tilt] .card[data-hoverfx=tilt]{transition:transform 80ms linear}
