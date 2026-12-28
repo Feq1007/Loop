@@ -40,7 +40,14 @@ function launch(folder){
 module.exports={create,launch,templates}
 if(require.main===module){
   const host='127.0.0.1',port=47832,origin='http://'+host+':'+port
-  require('node:http').createServer(async(req,res)=>{
+  function ready(){
+    console.log('Loop '+origin+' · '+root)
+    if(process.argv.includes('--open')){
+      const result=spawnSync('cmd.exe',['/d','/c','start','',origin+'/'],{windowsHide:true})
+      if(result.status!==0){console.error('请手动打开 '+origin);process.exitCode=1}
+    }
+  }
+  const server=require('node:http').createServer(async(req,res)=>{
     res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
     res.setHeader('Cache-Control','no-store')
     if(req.headers.host!==host+':'+port)return res.writeHead(403).end()
@@ -58,5 +65,19 @@ if(require.main===module){
       const {name,c,folder}=JSON.parse(data)
       res.end(JSON.stringify(file==='create'?{folder:create(name,c)}:{pid:launch(folder)}))
     }catch(e){res.writeHead(400).end(JSON.stringify({error:e.message}))}
-  }).listen(port,host,()=>console.log('Loop '+origin+' · '+root))
+  })
+  server.once('error',async err=>{
+    if(err.code!=='EADDRINUSE')throw err
+    try{
+      const response=await fetch(origin+'/',{redirect:'error',signal:AbortSignal.timeout(3000)})
+      const html=await response.text()
+      if(response.ok && html.includes('window.localLoop='+JSON.stringify({root,templates})+';')){
+        console.log('Loop 已在运行，复用本地服务。')
+        return ready()
+      }
+    }catch{}
+    console.error('端口 47832 已被占用，无法确认是当前工作目录的 Loop 服务。请关闭旧服务后重试。')
+    process.exitCode=1
+  })
+  server.listen(port,host,ready)
 }
