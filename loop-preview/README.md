@@ -6,7 +6,15 @@
 
 [产品方案](../docs/Loop-2.0-PRD.md) · [手机预览](phone.png) · [排期](week.png) · [成果库](library.png) · [统计](stats.png)
 
-![首页](home.png)
+![今天页面的快速记录区](../docs/loop-ux/capture.png)
+
+## 记灵感
+
+在「今天」或「灵感箱」直接输入，按 **Enter** 或点 **保存**。保存后光标留在输入框里，可连续记录。两个页面共用一份临时草稿，刷新前请先保存。保存的灵感默认未分类，不建目录、不启动工具。
+
+在「今天」下方的最近灵感或「灵感箱」中点 **转为项目**，确认一级目录、模板和可选的工具。保留的快捷键 **Ctrl + Enter** 可以从草稿直接打开创建窗口，确认后才会创建文件夹。
+
+Windows 本地版将记录写入 SQLite。运行 `node loop-preview/capture.test.cjs` 可在临时工作区验证保存、重试、转项目和独立预览，需要 Chrome 与 Playwright。
 
 ## Windows 本地版
 

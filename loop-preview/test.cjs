@@ -26,6 +26,7 @@ if(process.argv.includes('--agy')){
  await p.goto('http://127.0.0.1:47832')
  await p.fill('#idea','启动验证 中文')
  await p.click('.hero .primary')
+ await p.getByText('转为项目',{exact:true}).click()
  await p.click('dialog .primary')
  await p.getByText('用工具打开',{exact:true}).click()
  await p.fill('#toolQuery','agy CLI')

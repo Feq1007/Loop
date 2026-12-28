@@ -22,6 +22,10 @@ async function run(){
     assert.ok(found.includes(nested)&&!found.includes(path.dirname(nested)))
   }
   const state={tasks:[{id:0,name:'测试',c:0,folder,d:0,len:60}],epoch:20000,revision:0}
+  for(const invalid of [{idea:false,folder:null},{idea:true,folder},{idea:true,folder:null,done:0}]){
+    const task={...state.tasks[0],c:null,...invalid}
+    assert.throws(()=>call('save',{...state,tasks:[task]}),/任务格式有误/)
+  }
   call('save',state)
   assert.throws(()=>call('save',state))
   await until(x=>x.count===1)

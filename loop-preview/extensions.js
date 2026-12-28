@@ -80,7 +80,7 @@ function integrationSettings(){run(async()=>{
   modal('目录与快捷键','<label>WorkPlatform 工具目录</label><input id="toolRoot" value="'+E(toolbox.center)+'"><label>全局记录灵感 · '+E(toolbox.hotkeyStatus)+'</label><div class="flex">'+
     '<select id="mod">'+options(['关闭','Ctrl + Alt','Ctrl + Shift'],!binding?0:binding.includes('Alt')?1:2)+'</select>'+
     '<select id="letter">'+[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'].map(v=>'<option '+(v===(binding?.at(-1)||'L')?'selected':'')+'>'+v+'</option>').join('')+'</select></div>'+
-    '<p><small>本地服务运行时有效。按键后在默认浏览器打开快速记录，Enter 保存灵感，Ctrl + Enter 建目录。若组合键被占用，请更换。</small></p>'+
+    '<p><small>本地服务运行时有效。按键后在默认浏览器打开快速记录，Enter 保存灵感，Ctrl + Enter 预览建目录。若组合键被占用，请更换。</small></p>'+
     bottom(B('工具中心','toolCenter()','outline')+B('保存设置','storeIntegration()','primary')))
 })}
 function storeIntegration(){run(async()=>{
@@ -203,10 +203,6 @@ function newCategory(){
         select.onchange()
       }else if(dlg.open)dlg.close()
       render()
-      if(!dlg.open&&$('#cat')){
-        const i=presets().findIndex(t=>t.c===index)
-        if(i>=0)$('#cat').value=i
-      }
       toast('已创建一级目录 · '+cats[index])
     }catch(e){error.textContent=e.message;error.hidden=false;submit.disabled=false;LoopFX.play(error,'error')}
   }

@@ -76,7 +76,9 @@ function openStore(initial){
     const paths=new Set(),names=groups()
     let running=false
     for(const [i,x] of tasks.entries()){
-      if(x.id!==i||typeof x.name!=='string'||!Number.isInteger(x.c)||x.c<0||x.c>=names.length||!Number.isInteger(x.len)||!Number.isInteger(x.d)||[x.done,x.t,x.actual].some(v=>v!=null&&!Number.isSafeInteger(v)))throw Error('任务格式有误')
+      const uncategorized=x.idea===true&&x.c===null&&!x.folder&&x.done==null
+      const hasCategory=Number.isInteger(x.c)&&x.c>=0&&x.c<names.length
+      if(x.id!==i||typeof x.name!=='string'||(!uncategorized&&!hasCategory)||!Number.isInteger(x.len)||!Number.isInteger(x.d)||[x.done,x.t,x.actual].some(v=>v!=null&&!Number.isSafeInteger(v)))throw Error('任务格式有误')
       if(x.due!=null&&(!Number.isSafeInteger(x.due)||Math.abs(x.due)>8640000000000000))throw Error('截止时间无效')
       if(x.lead!=null&&![0,5,15,30,60,1440].includes(x.lead))throw Error('提醒时间无效')
       if(x.slots!=null&&(!Array.isArray(x.slots)||x.slots.some((s,i)=>!Number.isSafeInteger(s.a)||!Number.isSafeInteger(s.b)||s.a>=s.b||s.b-s.a>44640||(i&&s.a<x.slots[i-1].b))))throw Error('无效或重叠的任务时段')

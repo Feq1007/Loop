@@ -20,7 +20,7 @@ function adopt(state){
   for(const x of tasks){x.d+=state.epoch-epoch;if(x.done!=null)x.done+=state.epoch-epoch;migrateTime(x,epoch)}
   lastSaved=structuredClone(tasks)
 }
-async function persist(msg){
+async function persist(msg,redraw){
   if(pendingWrite)return false
   pendingWrite=true
   document.body.inert=true
@@ -29,12 +29,13 @@ async function persist(msg){
     const result=await api('save',{tasks,epoch,revision:rev()})
     localLoop.revision=result.revision
     lastSaved=structuredClone(tasks)
-    dlg.close();render();toast(msg)
+    dlg.close();redraw();toast(msg)
     refreshActivity()
     return true
   }catch(e){
     tasks=structuredClone(lastSaved)
-    errorBox(Error('未保存 · '+e.message+'。如已建目录，可在文件动态中导入。'))
+    errorBox(Error(savingIdea?'灵感未保存，输入已保留 · '+e.message:
+      '未保存 · '+e.message+'。如已建目录，可在文件动态中导入。'))
     return false
   }finally{document.body.inert=false;pendingWrite=false}
 }
@@ -141,7 +142,7 @@ function taskDetail(x,status=''){
   modal(E(x.name),'<div class="flex">'+tag(x)+deleteButton(x)+'</div>'+(x.description?'<small>'+E(x.description)+'</small>':'')+
     (x.folder?'<div class="projectTools">'+folderButton(x,true)+B('用工具打开','toolCenter('+id+')','outline','boxes')+'</div><details class="projectPath"><summary title="'+E(x.folder)+'">'+E(x.folder)+'</summary><div id="snapshot" data-id="'+id+'">'+summary(x)+'</div></details>':'')+
     (x.idea?'':timerPanel(x)+(Schedule.available(x)?scheduleSummary(x):''))+(x.folder?assetActions(x):'')+'<p id="launchStatus">'+E(status)+'</p>'+bottom(B('编辑','editTask('+id+')','outline','pencil')+
-    (x.idea?B('创建目录','create('+id+')','primary'):
+    (x.idea?B('转为项目','create('+id+')','primary'):
     (x.done!=null?B('重新打开','changeTask('+id+',0)','outline')+B('复用','create('+id+')','outline'):x.paused?B('恢复任务','changeTask('+id+',0)','outline'):B('暂停','changeTask('+id+',1)','outline')+B('排期','plan('+id+')','outline')+B('完成归档','finish('+id+')','outline')))))
 }
 function changeTask(id,mode){
@@ -159,18 +160,18 @@ function bin(){
 }
 function editTask(id){
   const x=tasks[id]
-  modal('编辑任务','<label>名称</label>'+input('titleEdit',x.name)+'<label>说明</label>'+input('descEdit',x.description||'')+'<label>标签 · 空格或逗号分隔</label>'+input('tagsEdit',(x.tags||[]).join(' '))+'<label>预计工时（分钟）</label><input type="number" id="estimate" required min="1" max="525600" value="'+(x.estimate??x.len)+'"><label>分类</label><select id="category">'+options(cats,x.c)+'</select>'+
+  modal(x.idea?'编辑灵感':'编辑任务','<label>名称</label>'+input('titleEdit',x.name)+'<label>说明</label>'+input('descEdit',x.description||'')+'<label>标签 · 空格或逗号分隔</label>'+input('tagsEdit',(x.tags||[]).join(' '))+'<label>预计工时（分钟）</label><input type="number" id="estimate" required min="1" max="525600" value="'+(x.estimate??x.len)+'"><label>分类</label><select id="category">'+(x.idea?'<option value="">未分类</option>':'')+options(cats,x.c)+'</select>'+
   (x.folder?'<label>关联路径 · 移动后填写新位置</label>'+input('link',x.folder).replace('maxlength="100"','maxlength="4096"'):'')+
   '<p><small>修改记录不会移动、重命名或重写原文件。</small></p>'+bottom(B('移入回收站','trashProject('+id+')','warn','trash-2')+B('保存修改','updateTask('+id+')','primary')))
 }
 function updateTask(id){run(async()=>{
-  const x=tasks[id],name=$('#titleEdit').value.trim(),desc=$('#descEdit').value,c=+$('#category').value
+  const x=tasks[id],name=$('#titleEdit').value.trim(),desc=$('#descEdit').value,c=x.idea&&!$('#category').value?null:+$('#category').value
   if(!name)throw Error('请输入名称')
   if(!$('#estimate').reportValidity())return
   const folder=$('#link')?.value.trim()
   if(folder!==undefined&&folder!==x.folder)x.folder=(await api('resolve',{folder})).folder
   Object.assign(x,{name,description:desc,c,estimate:+$('#estimate').value,tags:[...new Set($('#tagsEdit').value.split(/[，,\s]+/).filter(Boolean))]})
-  await save('任务已更新')
+  await save(x.idea?'灵感已更新':'任务已更新')
 })}
 function imports(found=false){
   modal('导入历史项目','<small>输入现有项目或其父目录。仅索引，不写入源目录。</small><label>目录绝对路径</label>'+input('base',localLoop.root).replace('maxlength="100"','maxlength="4096"')+

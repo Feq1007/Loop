@@ -15,6 +15,7 @@ s.stdout.once('data',async()=>{
     await p.goto(url)
     await p.fill('#idea','测试开发')
     await p.click('.hero .primary')
+    await click('转为项目')
     await click('创建目录')
     await click('编辑')
     await p.fill('#titleEdit','新名称')

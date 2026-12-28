@@ -20,9 +20,7 @@ button.primary,.fxStage button{overflow:hidden;isolation:isolate}
 [data-motion=full] .toolRow:hover{background:#faf9f6}
 [data-motion=off] *,[data-motion=off] *::before,[data-motion=off] *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
-:focus-visible,.hero input:focus-visible{outline:2px solid #ae4928;outline-offset:3px}
-.hero input:focus-visible{outline:0;box-shadow:0 2px #bd6038}
-.hero input{min-height:34px}
+:focus-visible{outline:2px solid #ae4928;outline-offset:3px}
 .row[onclick]:focus-visible{outline-offset:-2px;border-radius:6px}
 .row:not([onclick]):not(button){cursor:default}
 button.title{text-align:left;display:block}
@@ -70,7 +68,7 @@ main .row .mut{padding:7px}
 main .row.timeRow .title{flex-shrink:1}
 @media(max-width:1160px){main .grid{grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr)}main .grid .row .tag{display:none}}
 @media(max-width:1050px){main .grid{grid-template-columns:1fr}main .grid .row .tag{display:inline-flex}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:850px){#toast{bottom:86px}main .grid{grid-template-columns:minmax(0,1fr)}aside button{min-height:46px}main .cards{grid-template-columns:minmax(0,1fr)}.grid .panel{padding:16px}main .grid .row .tag{display:none}main .row .mut{padding:5px}main .row{gap:5px}dialog .actions{bottom:-18px;padding-bottom:14px}.toolbar button{min-height:40px}.hero select,.hero button{min-height:42px}.motionLab{grid-template-columns:1fr;gap:14px}.motionLab nav{height:auto;display:flex;overflow-x:auto;border:0}.motionLab nav button{flex:none;width:auto}.motionBar small{flex-basis:100%}.motionBar select{margin-left:0}.fxChoices button{font-size:13px;padding:7px}.clockbar button,.grid .row button:not(.check){min-height:34px}.timeRow .title{white-space:normal}.timeRow small{font-size:11px}.metrics{gap:8px}.metrics .panel{padding:13px}.grid .row button.time,.grid .row button.warn{max-width:82px;white-space:normal}}
+@media(max-width:850px){#toast{bottom:86px}main .grid{grid-template-columns:minmax(0,1fr)}aside button{min-height:46px}main .cards{grid-template-columns:minmax(0,1fr)}.grid .panel{padding:16px}main .grid .row .tag{display:none}main .row .mut{padding:5px}main .row{gap:5px}dialog .actions{bottom:-18px;padding-bottom:14px}.toolbar button{min-height:40px}.motionLab{grid-template-columns:1fr;gap:14px}.motionLab nav{height:auto;display:flex;overflow-x:auto;border:0}.motionLab nav button{flex:none;width:auto}.motionBar small{flex-basis:100%}.motionBar select{margin-left:0}.fxChoices button{font-size:13px;padding:7px}.clockbar button,.grid .row button:not(.check){min-height:34px}.timeRow .title{white-space:normal}.timeRow small{font-size:11px}.metrics{gap:8px}.metrics .panel{padding:13px}.grid .row button.time,.grid .row button.warn{max-width:82px;white-space:normal}}
 
 .projectTools{display:flex;gap:10px;margin:19px 0 9px}
 .projectTools button{flex:1}
@@ -110,7 +108,7 @@ dialog:has(.projectTools) .actions button:last-child{background:#26483e;color:wh
 .liveCal .dayHead{min-height:46px;box-shadow:0 1px 0 #e8e8e3}
 #toast.show{display:flex;align-items:center;gap:8px}
 #toast svg{flex:none}
-@media(max-width:850px){.hero .flex button{font-size:13px}.liveCal .dayHead small{display:block;padding-left:10px}}
+@media(max-width:850px){.liveCal .dayHead small{display:block;padding-left:10px}}
 @media(max-width:850px){body.standalone aside{grid-template-columns:repeat(6,minmax(0,1fr))}body.standalone aside>button[onclick="LoopFX.lab()"]{display:flex!important;white-space:nowrap;font-size:11px}}
 .fxSliding{isolation:isolate;overflow:visible!important;background:transparent!important;transition:none!important}
 .fxIndicator{position:absolute;inset:0;pointer-events:none;z-index:-1;border-radius:inherit;transform-origin:left center}

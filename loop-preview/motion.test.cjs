@@ -25,6 +25,7 @@ server.stdout.once('data',async()=>{
     await p.click('[data-group=primary]')
     await p.click('[data-pick=magnetic]')
     await p.keyboard.press('Escape')
+    await p.fill('#idea','按钮反馈测试')
     const button=p.locator('.hero button.primary').first()
     const rect=await button.boundingBox()
     await p.mouse.move(rect.x+rect.width-5,rect.y+rect.height/2)
