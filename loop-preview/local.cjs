@@ -1,3 +1,4 @@
+const assets=require('./assets.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const {spawnSync} = require('node:child_process')
@@ -62,14 +63,14 @@ if(require.main===module){
     }
   }
   const server=require('node:http').createServer(async(req,res)=>{
-    res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
+    res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'self' blob:; default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
     res.setHeader('Cache-Control','no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
     if(req.headers.host!==host+':'+port)return res.writeHead(403).end()
     const file=req.url==='/'?'index.html':req.url.slice(1)
-    if(req.method==='GET'&&['index.html','app.js','icons.js','style.css','workspace.js'].includes(file)){
+    if(req.method==='GET'&&['index.html','app.js','icons.js','style.css','workspace.js','assets.js'].includes(file)){
       let body=fs.readFileSync(path.join(__dirname,file),'utf8')
-      if(file==='index.html')body=body.replace('</body>','<script src="workspace.js"></script></body>').replace('<script','<script>window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1})+';'+slug.toString()+'</script><script')
+      if(file==='index.html')body=body.replace('</body>','<script src="assets.js"></script><script src="workspace.js"></script></body>').replace('<script','<script>window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1})+';'+slug.toString()+'</script><script')
       return res.writeHead(200,{'Content-Type':({'html':'text/html','js':'text/javascript','css':'text/css'})[file.split('.').pop()]+'; charset=utf-8'}).end(body)
     }
     if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return res.writeHead(403).end()
@@ -79,6 +80,17 @@ if(require.main===module){
       for await(const chunk of req){data+=chunk;if(data.length>8388608)throw Error('请求过长')}
       const b=JSON.parse(data),{name,c,folder}=b
       res.setHeader('Content-Type','application/json')
+      if(file==='catalog'||file==='preview'){
+        store.linked(folder)
+        if(file==='preview')return assets.preview(folder,b.rel,res)
+        return res.end(JSON.stringify(await assets.catalog(folder)))
+      }
+      if(file==='create'&&b.files?.length){
+        store.check(b.revision)
+        store.linked(b.source)
+        const dest=assets.copySelected(b.source,b.files,()=>create(name,c,store.config().root))
+        return res.end(JSON.stringify({folder:dest}))
+      }
       if(!['explore','create','open'].includes(file))return res.end(JSON.stringify(store.handle(file,b)))
       if(file==='create')store.check(b.revision)
       res.end(JSON.stringify(file==='explore'?await explore(folder):file==='create'?{folder:create(name,c,store.config().root)}:{pid:launch(folder)}))
@@ -89,7 +101,7 @@ if(require.main===module){
     try{
       const response=await fetch(origin+'/',{redirect:'error',signal:AbortSignal.timeout(3000)})
       const html=await response.text()
-      if(response.ok && html.includes('window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1})+';')){
+      if(response.ok && html.includes('window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1})+';')){
         console.log('Loop 已在运行，复用本地服务。')
         return ready()
       }

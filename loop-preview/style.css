@@ -13,3 +13,23 @@ dialog{max-height:88vh}dialog .event{font-size:13px}dialog .event small{font-siz
 @media(max-width:850px){body aside>button:nth-of-type(n+6){display:none!important}}
 .compact-menu{display:none}
 @media(max-width:850px){.compact-menu{display:inline-flex}}
+.assetCover{width:100%;height:170px;border-radius:0;background:#f4f2ed;position:relative;overflow:hidden;padding:0;text-align:left}
+.assetCover>*{pointer-events:none}
+.assetCover>span{position:absolute;bottom:9px;left:12px;max-width:88%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#20291ee0;color:white;font-size:12px;padding:4px 9px;border-radius:5px}
+.assetCover img,.assetCover video,.assetCover iframe{width:100%;height:100%;object-fit:cover;border:0}
+.assetCover iframe{position:absolute;inset:0;width:200%;height:200%;transform:scale(.5);transform-origin:0 0;background:white}
+.card .info button.title{display:block;text-align:left;padding-left:0;font-weight:600}
+dialog.wide{width:1040px}
+#browser{display:grid;grid-template-columns:minmax(190px,26%) minmax(0,1fr);gap:16px}
+.fileTree{overflow:auto;max-height:54vh;background:#f7f7f4;padding:10px;border-radius:10px;overflow-wrap:anywhere}
+.fileTree summary{cursor:pointer;padding:8px 0;font-weight:600}
+.fileTree details{padding-left:10px}
+.fileTree label{margin:8px 0;cursor:pointer;color:#333}
+.fileTree input{width:auto}
+.fileTree button{justify-content:start;display:flex;text-align:left;width:100%;font-size:13px}
+#reuseList{max-height:22vh}
+#assetView{margin-top:8px;overflow:auto;height:48vh;border:1px solid #eee;border-radius:10px}
+#assetView img,#assetView video,#assetView iframe{object-fit:contain;width:100%;height:100%;border:0}
+.documentPreview{padding:18px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;width:100%;height:100%}
+.documentPreview h3{margin:0 0 10px}
+@media(max-width:720px){#browser{grid-template-columns:100%}.fileTree{max-height:22vh}#assetView{height:34vh}}

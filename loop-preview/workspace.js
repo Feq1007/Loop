@@ -57,7 +57,9 @@ function drawBadge(){
 }
 async function refreshActivity(){
   try{
-    activity=await api('activity',{})
+    const next=await api('activity',{})
+    updateThumbnails(activity,next)
+    activity=next
     if(!pendingWrite&&activity.revision!==rev())activity.warning='其他窗口更新了数据，请刷新'
     drawBadge()
     if($('#feed'))feedContent()
@@ -94,7 +96,7 @@ function taskDetail(x,status=''){
   const id=x.id
   modal(E(x.name),'<div class="flex">'+tag(x)+'<small>'+E(x.description||'')+'</small></div>'+
     (x.folder?'<pre>'+E(x.folder)+'</pre><div id="snapshot" data-id="'+id+'">'+summary(x)+'</div>':'')+
-    '<p id="launchStatus">'+E(status)+'</p>'+bottom(B('编辑','editTask('+id+')','outline','pencil')+
+    (x.folder?assetActions(x):'')+'<p id="launchStatus">'+E(status)+'</p>'+bottom(B('编辑','editTask('+id+')','outline','pencil')+
     (x.idea?B('创建目录','create('+id+')','primary'):folderButton(x,true)+(x.folder?B('启动 agy','openFolder('+id+')','outline','terminal'):'')+
     (x.done!=null?B('重新打开','changeTask('+id+',0)','outline')+B('复用','create('+id+')','outline'):x.paused?B('恢复任务','changeTask('+id+',0)','outline'):B('暂停','changeTask('+id+',1)','outline')+B('排期','plan('+id+')','outline')+B('完成归档','finish('+id+')','outline')))))
 }
@@ -112,7 +114,7 @@ function bin(){
 }
 function editTask(id){
   const x=tasks[id]
-  modal('编辑任务','<label>名称</label>'+input('titleEdit',x.name)+'<label>说明</label>'+input('descEdit',x.description||'')+'<label>分类</label><select id="category">'+options(cats,x.c)+'</select>'+
+  modal('编辑任务','<label>名称</label>'+input('titleEdit',x.name)+'<label>说明</label>'+input('descEdit',x.description||'')+'<label>标签 · 空格或逗号分隔</label>'+input('tagsEdit',(x.tags||[]).join(' '))+'<label>分类</label><select id="category">'+options(cats,x.c)+'</select>'+
   (x.folder?'<label>关联路径 · 移动后填写新位置</label>'+input('link',x.folder).replace('maxlength="100"','maxlength="4096"'):'')+
   '<p><small>修改记录不会移动、重命名或重写原文件。</small></p>'+bottom(B('移入回收站','changeTask('+id+',2)','warn','trash-2')+B('保存修改','updateTask('+id+')','primary')))
 }
@@ -121,7 +123,7 @@ function updateTask(id){run(async()=>{
   if(!name)throw Error('请输入名称')
   const folder=$('#link')?.value.trim()
   if(folder!==undefined&&folder!==x.folder)x.folder=(await api('resolve',{folder})).folder
-  Object.assign(x,{name,description:desc,c})
+  Object.assign(x,{name,description:desc,c,tags:[...new Set($('#tagsEdit').value.split(/[，,\s]+/).filter(Boolean))]})
   await save('任务已更新')
 })}
 function imports(found=false){
