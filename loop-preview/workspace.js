@@ -105,9 +105,20 @@ function feedContent(){
     }).join('')||empty)
   lucide.createIcons()
 }
+function deleteButton(x){
+  return B(x.idea?'删除灵感':'删除项目','trashProject('+x.id+')','mut push','trash-2')
+}
+async function trashProject(id){
+  const x=tasks[id]
+  if(!x||x.deleted)return
+  if(await LoopFX.confirm('将「'+x.name+'」移入 Loop 回收站？可在「暂停与回收站」恢复。'+(x.folder?'磁盘上的文件夹和文件会保留。':''))){
+    if(tasks[id]===x)changeTask(id,2)
+    else toast('项目已更新，请重新打开后再试')
+  }
+}
 function taskDetail(x,status=''){
   const id=x.id
-  modal(E(x.name),'<div class="flex">'+tag(x)+'<small>'+E(x.description||'')+'</small></div>'+
+  modal(E(x.name),'<div class="flex">'+tag(x)+deleteButton(x)+'</div>'+(x.description?'<small>'+E(x.description)+'</small>':'')+
     (x.folder?'<div class="projectTools">'+folderButton(x,true)+B('用工具打开','toolCenter('+id+')','outline','boxes')+'</div><details class="projectPath"><summary title="'+E(x.folder)+'">'+E(x.folder)+'</summary><div id="snapshot" data-id="'+id+'">'+summary(x)+'</div></details>':'')+
     (x.idea?'':timerPanel(x)+(Schedule.available(x)?scheduleSummary(x):''))+(x.folder?assetActions(x):'')+'<p id="launchStatus">'+E(status)+'</p>'+bottom(B('编辑','editTask('+id+')','outline','pencil')+
     (x.idea?B('创建目录','create('+id+')','primary'):
@@ -124,13 +135,13 @@ function changeTask(id,mode){
 }
 function bin(){
   const list=tasks.filter(x=>x.deleted||x.paused)
-  modal('暂停与回收站','<small>只管理任务记录，磁盘上的文件始终保留。</small>'+(list.map(x=>'<div class="row"><span class="title">'+E(x.name)+'</span><small>'+(x.deleted?'已删除':'暂停中')+'</small>'+B('恢复','changeTask('+x.id+','+(x.deleted?3:0)+')','outline')+'</div>').join('')||empty))
+  modal('暂停与回收站','<small>只管理任务记录，磁盘上的文件始终保留。</small>'+(list.map(x=>'<div class="row"><span class="title">'+E(x.name)+'</span><small>'+(x.deleted?'已删除':'暂停中')+'</small>'+(x.deleted?'':deleteButton(x))+B('恢复','changeTask('+x.id+','+(x.deleted?3:0)+')','outline')+'</div>').join('')||empty))
 }
 function editTask(id){
   const x=tasks[id]
   modal('编辑任务','<label>名称</label>'+input('titleEdit',x.name)+'<label>说明</label>'+input('descEdit',x.description||'')+'<label>标签 · 空格或逗号分隔</label>'+input('tagsEdit',(x.tags||[]).join(' '))+'<label>预计工时（分钟）</label><input type="number" id="estimate" required min="1" max="525600" value="'+(x.estimate??x.len)+'"><label>分类</label><select id="category">'+options(cats,x.c)+'</select>'+
   (x.folder?'<label>关联路径 · 移动后填写新位置</label>'+input('link',x.folder).replace('maxlength="100"','maxlength="4096"'):'')+
-  '<p><small>修改记录不会移动、重命名或重写原文件。</small></p>'+bottom(B('移入回收站','changeTask('+id+',2)','warn','trash-2')+B('保存修改','updateTask('+id+')','primary')))
+  '<p><small>修改记录不会移动、重命名或重写原文件。</small></p>'+bottom(B('移入回收站','trashProject('+id+')','warn','trash-2')+B('保存修改','updateTask('+id+')','primary')))
 }
 function updateTask(id){run(async()=>{
   const x=tasks[id],name=$('#titleEdit').value.trim(),desc=$('#descEdit').value,c=+$('#category').value
