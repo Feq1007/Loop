@@ -1,0 +1,46 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
+const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'loop-regression-'))
+process.env.LOOP_DATA=path.join(temp,'data')
+const root=path.join(temp,'projects'),folder=path.join(root,'已有项目')
+const {openStore}=require('./store.cjs')
+const wait=ms=>new Promise(r=>setTimeout(r,ms))
+let db
+const call=(a,b={})=>db.handle(a,b)
+async function until(fn){
+  for(let i=0;i<60;i++){if(fn(call('activity').items[folder]))return;await wait(100)}
+  throw Error(JSON.stringify(call('activity')))
+}
+async function run(){
+  fs.mkdirSync(folder,{recursive:true})
+  const file=path.join(folder,'笔记.md')
+  fs.writeFileSync(file,'a')
+  db=openStore(root)
+  assert.deepEqual(call('activity').found,[folder])
+  const state={tasks:[{id:0,name:'测试',c:0,folder,d:0,len:60}],epoch:20000,revision:0}
+  call('save',state)
+  assert.throws(()=>call('save',state))
+  await until(x=>x.count===1)
+  fs.appendFileSync(file,'b')
+  await until(x=>x.history[0]?.type==='修改')
+  const extra=path.join(folder,'新增.txt')
+  fs.writeFileSync(extra,'c')
+  await until(x=>x.count===2)
+  db.close()
+  fs.unlinkSync(extra)
+  db=openStore(root)
+  await until(x=>x.count===1&&x.history[0]?.type==='移除')
+  const fileName=call('backup').files[0]
+  assert.ok(fileName)
+  call('save',{...state,revision:1,tasks:[]})
+  assert.equal(call('restore',{revision:2,file:fileName}).tasks.length,1)
+  assert.ok(call('backups').files.length>=2)
+  assert.equal(fs.readFileSync(file,'utf8'),'ab')
+  await until(x=>x.count===1)
+  fs.renameSync(folder,folder+'2')
+  call('rescan')
+  await until(x=>x.error)
+  assert.deepEqual(call('activity').found,[folder+'2'])
+  assert.equal(call('state').tasks.length,1)
+  console.log('PASS SQLite, revisions, backup/restore, live and offline changes, missing folder')
+}
+run().finally(()=>db?.close())

@@ -12,13 +12,13 @@ function slug(s){
   let name = Array.from(s.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'_')).slice(0,60).join('').replace(/[. ]+$/,'') || '新任务'
   return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)?'_'+name:name
 }
-function create(name,c){
+function create(name,c,base=root){
   const t=templates[c]
   if(typeof name!=='string'||!name.trim()||name.length>100||!Number.isInteger(c)||!t)throw Error('目标或模板无效')
-  fs.mkdirSync(root,{recursive:true})
+  fs.mkdirSync(base,{recursive:true})
   let folder
   for(let n=1;n<=1000;n++){
-    folder=path.join(root,slug(name)+(n===1?'':' ('+n+')'))
+    folder=path.join(base,slug(name)+(n===1?'':' ('+n+')'))
     try {fs.mkdirSync(folder);break} catch(e){if(e.code!=='EEXIST'||n===1000)throw e}
   }
   try {
@@ -29,7 +29,9 @@ function create(name,c){
     return folder
   }catch(e){throw Error('初始化未完成，请检查 '+folder+' '+e.message)}
 }
+let store
 function validate(folder){
+  if(store)return store.linked(folder)
   if(typeof folder!=='string'||path.resolve(folder)!==folder||path.dirname(folder)!==root||!fs.existsSync(folder)||fs.lstatSync(folder).isSymbolicLink()||!fs.statSync(folder).isDirectory()||!fs.existsSync(path.join(folder,'目标.md')))throw Error('找不到 Loop 任务目录')
 }
 
@@ -51,7 +53,7 @@ function launch(folder){
 }
 module.exports={create,launch,templates}
 if(require.main===module){
-  const host='127.0.0.1',port=47832,origin='http://'+host+':'+port
+  const host='127.0.0.1',port=Number(process.env.LOOP_PORT||47832),origin='http://'+host+':'+port
   function ready(){
     console.log('Loop '+origin+' · '+root)
     if(process.argv.includes('--open')){
@@ -62,20 +64,24 @@ if(require.main===module){
   const server=require('node:http').createServer(async(req,res)=>{
     res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
     res.setHeader('Cache-Control','no-store')
+    res.setHeader('X-Content-Type-Options','nosniff')
     if(req.headers.host!==host+':'+port)return res.writeHead(403).end()
     const file=req.url==='/'?'index.html':req.url.slice(1)
-    if(req.method==='GET'&&['index.html','app.js','icons.js','style.css'].includes(file)){
+    if(req.method==='GET'&&['index.html','app.js','icons.js','style.css','workspace.js'].includes(file)){
       let body=fs.readFileSync(path.join(__dirname,file),'utf8')
-      if(file==='index.html')body=body.replace('<script','<script>window.localLoop='+JSON.stringify({root,templates,explorer:true})+';'+slug.toString()+'</script><script')
+      if(file==='index.html')body=body.replace('</body>','<script src="workspace.js"></script></body>').replace('<script','<script>window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1})+';'+slug.toString()+'</script><script')
       return res.writeHead(200,{'Content-Type':({'html':'text/html','js':'text/javascript','css':'text/css'})[file.split('.').pop()]+'; charset=utf-8'}).end(body)
     }
-    if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json'||!['/create','/open','/explore'].includes(req.url))return res.writeHead(403).end()
+    if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return res.writeHead(403).end()
     try{
       let data=''
       req.setEncoding('utf8')
-      for await(const chunk of req){data+=chunk;if(data.length>4096)throw Error('请求过长')}
-      const {name,c,folder}=JSON.parse(data)
-      res.end(JSON.stringify(file==='explore'?await explore(folder):file==='create'?{folder:create(name,c)}:{pid:launch(folder)}))
+      for await(const chunk of req){data+=chunk;if(data.length>8388608)throw Error('请求过长')}
+      const b=JSON.parse(data),{name,c,folder}=b
+      res.setHeader('Content-Type','application/json')
+      if(!['explore','create','open'].includes(file))return res.end(JSON.stringify(store.handle(file,b)))
+      if(file==='create')store.check(b.revision)
+      res.end(JSON.stringify(file==='explore'?await explore(folder):file==='create'?{folder:create(name,c,store.config().root)}:{pid:launch(folder)}))
     }catch(e){res.writeHead(400).end(JSON.stringify({error:e.message}))}
   })
   server.once('error',async err=>{
@@ -83,7 +89,7 @@ if(require.main===module){
     try{
       const response=await fetch(origin+'/',{redirect:'error',signal:AbortSignal.timeout(3000)})
       const html=await response.text()
-      if(response.ok && html.includes('window.localLoop='+JSON.stringify({root,templates,explorer:true})+';')){
+      if(response.ok && html.includes('window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1})+';')){
         console.log('Loop 已在运行，复用本地服务。')
         return ready()
       }
@@ -91,5 +97,5 @@ if(require.main===module){
     console.error('端口 47832 已被占用，无法确认是当前工作目录的 Loop 服务。请关闭旧服务后重试。')
     process.exitCode=1
   })
-  server.listen(port,host,ready)
+  server.listen(port,host,()=>{store=require('./store.cjs').openStore(root);ready()})
 }

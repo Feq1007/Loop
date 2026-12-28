@@ -1,0 +1,113 @@
+const fs=require('node:fs')
+const path=require('node:path')
+const {DatabaseSync}=require('node:sqlite')
+const {randomUUID}=require('node:crypto')
+const {homedir}=require('node:os')
+const {monitor}=require('./watch.cjs')
+
+function directory(p){
+  if(typeof p!=='string'||!path.isAbsolute(p)||p.startsWith('\\\\')||p.includes('\0'))throw Error('请输入本机绝对路径')
+  return path.resolve(p)
+}
+function existing(p){
+  const full=directory(p)
+  if(!fs.lstatSync(full).isDirectory())throw Error('请选择真实目录，不能使用链接')
+  return fs.realpathSync.native(full)
+}
+function children(p){
+  return fs.readdirSync(existing(p),{withFileTypes:true}).filter(d=>d.isDirectory()&&!d.name.startsWith('.')&&d.name!=='node_modules').map(d=>path.join(p,d.name))
+}
+function openStore(initial){
+  const home=process.env.LOOP_DATA|| (process.env.LOOP_ROOT?initial+'.loop-data':path.join(homedir(),'.loop-workspace'))
+  const backups=path.join(home,'backups')
+  fs.mkdirSync(backups,{recursive:true})
+  const db=new DatabaseSync(path.join(home,'loop.sqlite'))
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY, body TEXT NOT NULL)')
+  db.prepare('INSERT OR IGNORE INTO config VALUES(1,?)').run(JSON.stringify({root:initial,revision:0,epoch:0}))
+  const config=()=>JSON.parse(db.prepare('SELECT body FROM config').get().body)
+  const read=()=>({...config(),tasks:db.prepare('SELECT body FROM tasks ORDER BY id').all().map(r=>JSON.parse(r.body))})
+  const watch=monitor(db)
+  function sync(){
+    const state=read()
+    watch.follow(state.tasks.filter(x=>x.folder&&!x.deleted).map(x=>x.folder))
+  }
+  function check(rev){
+    if(config().revision!==rev)throw Error('其他页面已更新，请刷新后重试')
+  }
+  function write(state,rev){
+    check(rev)
+    const {tasks,epoch}=state, root=directory(state.root)
+    if(!Array.isArray(tasks)||!Number.isInteger(epoch))throw Error('无效数据')
+    const paths=new Set()
+    for(const [i,x] of tasks.entries()){
+      if(x.id!==i||typeof x.name!=='string'||!Number.isInteger(x.c)||x.c<0||x.c>3||!Number.isInteger(x.len)||!Number.isInteger(x.d)||[x.done,x.t,x.actual].some(v=>v!=null&&!Number.isSafeInteger(v)))throw Error('任务格式有误')
+      if(x.folder){
+        x.folder=directory(x.folder)
+        const key=x.folder.toLowerCase()
+        if(paths.has(key))throw Error('已有任务关联该目录，请检查回收站')
+        paths.add(key)
+      }
+    }
+    const day=new Date().toISOString().slice(0,10)
+    const previous=config()
+    if(rev>0&&previous.backupDay!==day)backup()
+    const next={root,revision:rev+1,epoch,backupDay:rev>0?day:null}
+    db.exec('BEGIN IMMEDIATE')
+    try{
+      check(rev)
+      db.exec('DELETE FROM tasks')
+      const put=db.prepare('INSERT INTO tasks VALUES(?,?)')
+      for(const x of tasks)put.run(x.id,JSON.stringify(x))
+      db.prepare('UPDATE config SET body=? WHERE id=1').run(JSON.stringify(next))
+      db.exec('COMMIT')
+    }catch(e){db.exec('ROLLBACK');throw e}
+    sync()
+    return next
+  }
+  function backup(){
+    const filename=new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomUUID().slice(0,8)+'.json'
+    fs.writeFileSync(path.join(backups,filename),JSON.stringify(read(),null,2),{flag:'wx'})
+    return filename
+  }
+  function list(){return fs.readdirSync(backups).filter(x=>/^[\dTZ-]+-[a-f0-9]{8}\.json$/.test(x)).sort().reverse()}
+  function linked(p){
+    if(!read().tasks.some(x=>!x.deleted&&x.folder===p))throw Error('目录未关联到有效任务')
+    existing(p)
+  }
+  function handle(action,b){
+    switch(action){
+      case 'state':return read()
+      case 'save':return write({...b,root:config().root},b.revision)
+      case 'root':{
+        check(b.revision)
+        const root=directory(b.root)
+        fs.mkdirSync(root,{recursive:true})
+        return write({...read(),root:existing(root)},b.revision)
+      }
+      case 'list':return {folders:children(b.folder)}
+      case 'resolve':return {folder:existing(b.folder)}
+      case 'backup':backup();return {files:list(),backups}
+      case 'backups':return {files:list(),backups}
+      case 'restore':{
+        check(b.revision)
+        if(!list().includes(b.file))throw Error('备份不存在')
+        const state=JSON.parse(fs.readFileSync(path.join(backups,b.file),'utf8'))
+        backup()
+        write(state,b.revision)
+        return read()
+      }
+      case 'activity':{
+        const {root,tasks}=read()
+        const known=new Set(tasks.map(x=>x.folder?.toLowerCase()))
+        let found=[],warning=''
+        try{found=children(root).filter(x=>!known.has(x.toLowerCase()))}catch{if(fs.existsSync(root)||tasks.some(x=>x.folder))warning='工作根目录不可访问'}
+        return {found,warning,items:watch.status(),revision:config().revision}
+      }
+      case 'rescan':watch.refresh();return {}
+      default:throw Error('未知操作')
+    }
+  }
+  sync()
+  return {handle,check,linked,config,close(){watch.close();db.close()}}
+}
+module.exports={openStore}
