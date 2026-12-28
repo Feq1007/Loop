@@ -48,3 +48,24 @@ dialog.wide{width:1040px}
 @media(max-width:760px){.clockbar{flex-wrap:wrap;gap:4px}.clockbar .title{min-width:100%}.clockbar button{font-size:12px}.daily small{font-size:9px}}
 
 .reviewNote{background:#eef4ee;color:#245342;padding:14px 18px;border-radius:10px;line-height:1.7}
+#dueBar:not(:empty){margin-bottom:12px}
+#bell{color:var(--o)}
+.monthGrid{display:grid;grid-template-columns:repeat(7,minmax(105px,1fr));border:1px solid var(--line);border-radius:14px;overflow:auto}
+.monthCell{min-height:116px;background:white;border:1px solid #efefeb;padding:5px}
+.monthCell.outside{background:#f4f4f1}
+.monthCell button,.dayHead button.warn{max-width:100%;text-align:left;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 6px;font-size:12px}
+.liveCal{grid-template-columns:52px repeat(var(--days),minmax(106px,1fr));max-height:74vh;padding-top:0;position:relative}
+.liveCal .dayHead{position:sticky;top:0;background:white;z-index:2;padding:6px 0}
+.dayHead small{font-size:11px;padding:3px}
+.liveCal .day{cursor:crosshair}
+.liveCal .slot{padding:1px 3px;line-height:14px;border-radius:4px}
+.datePair>div{flex:1;min-width:0}
+.datePair input{font-size:13px;padding:9px 4px}
+.quickLength{gap:2px}
+.quickLength button{font-size:12px}
+.desktopOpt{min-width:155px;margin:0}
+.desktopOpt input{width:auto}
+#lead{width:48%;margin:12px 0}
+#checks button,.agenda button{font-size:12px;margin-bottom:6px}
+.pending,.parts{max-height:115px;overflow:auto}
+@media(max-width:620px){.datePair{display:grid;grid-template-columns:100%}.quickLength{flex-wrap:wrap}.liveCal{grid-template-columns:42px repeat(var(--days),minmax(104px,1fr))}}

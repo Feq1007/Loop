@@ -42,6 +42,9 @@ function openStore(initial){
     let running=false
     for(const [i,x] of tasks.entries()){
       if(x.id!==i||typeof x.name!=='string'||!Number.isInteger(x.c)||x.c<0||x.c>3||!Number.isInteger(x.len)||!Number.isInteger(x.d)||[x.done,x.t,x.actual].some(v=>v!=null&&!Number.isSafeInteger(v)))throw Error('任务格式有误')
+      if(x.due!=null&&(!Number.isSafeInteger(x.due)||Math.abs(x.due)>8640000000000000))throw Error('截止时间无效')
+      if(x.lead!=null&&![0,5,15,30,60,1440].includes(x.lead))throw Error('提醒时间无效')
+      if(x.slots!=null&&(!Array.isArray(x.slots)||x.slots.some((s,i)=>!Number.isSafeInteger(s.a)||!Number.isSafeInteger(s.b)||s.a>=s.b||s.b-s.a>44640||(i&&s.a<x.slots[i-1].b))))throw Error('无效或重叠的任务时段')
       if(x.estimate!=null&&(!Number.isSafeInteger(x.estimate)||x.estimate<=0))throw Error('预估时长无效')
       if(x.started!=null){
         if(running||x.paused||x.deleted||x.idea||x.done!=null||!Number.isSafeInteger(x.started)||x.started<=0)throw Error('只允许一个进行中的任务计时')
@@ -123,6 +126,7 @@ function openStore(initial){
     }
   }
   sync()
-  return {handle,check,linked,config,close(){watch.close();db.close()}}
+  const notify=require('./reminders.cjs').notifier(db)
+  return {handle,check,linked,config,notify:()=>notify(read().tasks),close(){watch.close();db.close()}}
 }
 module.exports={openStore}

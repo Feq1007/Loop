@@ -1,0 +1,42 @@
+const {spawn}=require('node:child_process')
+const {alarm}=require('./schedule.js')
+function desktop(message){
+  const command=`
+    $ErrorActionPreference='Stop'
+    Add-Type -AssemblyName System.Windows.Forms
+    $icon=New-Object System.Windows.Forms.NotifyIcon
+    try {
+      $icon.Icon=[System.Drawing.SystemIcons]::Information
+      $icon.Visible=$true
+      $icon.ShowBalloonTip(8000,'Loop',$env:LOOP_REMINDER,[System.Windows.Forms.ToolTipIcon]::Info)
+      Start-Sleep -Seconds 10
+    } finally { $icon.Dispose() }`
+  return new Promise((resolve,reject)=>{
+    const proc=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',command],{env:{...process.env,LOOP_REMINDER:message},windowsHide:true,stdio:'ignore',timeout:20000})
+    proc.once('error',reject)
+    proc.once('exit',code=>code===0?resolve():reject(Error('Windows 提醒未能启动')))
+  })
+}
+function notifier(db,send=desktop){
+  db.exec('CREATE TABLE IF NOT EXISTS notifications(task INTEGER, due INTEGER, fire INTEGER, PRIMARY KEY(task,due,fire))')
+  const seen=db.prepare('SELECT 1 FROM notifications WHERE task=? AND due=? AND fire=?')
+  const mark=db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?)')
+  let busy=false
+  return async function notify(tasks,now=Date.now()){
+    if(busy)return
+    const due=[]
+    for(const x of tasks){
+      if(!x.desktop)continue
+      const event=alarm(x,now)
+      if(event&&!seen.get(x.id,x.due,event.at))due.push({x,event})
+    }
+    if(!due.length)return
+    busy=true
+    try{
+      const text=due.slice(0,3).map(({x,event})=>(event.late?'已到期':'即将到期')+' · '+x.name.slice(0,35)+' '+new Date(x.due).toLocaleString('zh-CN')).join('\n')
+      await send(text+(due.length>3?'\n共 '+due.length+' 项，请打开 Loop 查看':''))
+      for(const {x,event} of due)mark.run(x.id,x.due,event.at)
+    }finally{busy=false}
+  }
+}
+module.exports={notifier}

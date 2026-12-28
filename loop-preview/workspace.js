@@ -38,7 +38,7 @@ async function persist(msg){
   }finally{document.body.inert=false;pendingWrite=false}
 }
 function workspaceNav(){
-  mountClock()
+  mountClock();mountReminders()
   $('aside hr').insertAdjacentHTML('beforebegin',B('文件动态 <b id="badge"></b>','showFeed()','','activity')+B('导入项目','imports()','','folder-input')+B('暂停与回收站','bin()','','archive'))
   $('header').insertAdjacentHTML('afterend','<div id="updates"></div>')
   $('header').insertAdjacentHTML('beforeend',B('更多','workspaceMenu()','compact-menu','menu'))
@@ -98,7 +98,7 @@ function taskDetail(x,status=''){
   const id=x.id
   modal(E(x.name),'<div class="flex">'+tag(x)+'<small>'+E(x.description||'')+'</small></div>'+
     (x.folder?'<pre>'+E(x.folder)+'</pre><div id="snapshot" data-id="'+id+'">'+summary(x)+'</div>':'')+
-    (x.idea?'':timerPanel(x))+(x.folder?assetActions(x):'')+'<p id="launchStatus">'+E(status)+'</p>'+bottom(B('编辑','editTask('+id+')','outline','pencil')+
+    (x.idea?'':timerPanel(x)+(Schedule.available(x)?scheduleSummary(x):''))+(x.folder?assetActions(x):'')+'<p id="launchStatus">'+E(status)+'</p>'+bottom(B('编辑','editTask('+id+')','outline','pencil')+
     (x.idea?B('创建目录','create('+id+')','primary'):folderButton(x,true)+(x.folder?B('启动 agy','openFolder('+id+')','outline','terminal'):'')+
     (x.done!=null?B('重新打开','changeTask('+id+',0)','outline')+B('复用','create('+id+')','outline'):x.paused?B('恢复任务','changeTask('+id+',0)','outline'):B('暂停','changeTask('+id+',1)','outline')+B('排期','plan('+id+')','outline')+B('完成归档','finish('+id+')','outline')))))
 }
@@ -108,7 +108,7 @@ function changeTask(id,mode){
   if(mode===2)x.deleted=true
   if(mode===3)x.deleted=false
   if(mode===1)x.paused=true
-  if(mode===0){x.paused=false;if(x.done!=null){x.done=null;x.t=null;x.d=0}}
+  if(mode===0){x.paused=false;if(x.done!=null){x.done=null;x.t=null;x.d=0;x.slots=[];x.due=null;x.lead=null;delete x.ack}}
   save(['已重新激活','已暂停','已移入回收站，原文件未改动','已恢复记录'][mode])
 }
 function bin(){
