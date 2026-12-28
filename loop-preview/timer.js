@@ -1,5 +1,5 @@
 let period='本周',periodOffset=0,categoryFilter=-1
-const running=()=>tasks.find(x=>x.started!=null)
+const running=()=>tasks.filter(x=>x.started!=null)
 function duration(ms){
   const sec=Math.floor(ms/1000),m=Math.floor(sec/60)
   return m>=60?Math.floor(m/60)+'h '+m%60+'m':m?m+'m '+sec%60+'s':sec+'s'
@@ -13,16 +13,39 @@ function tickClock(){
     const x=tasks[+el.dataset.elapsed]
     if(x){const value=digital(el.hasAttribute('data-session')?Math.max(0,at-x.started):elapsed(x,at));if(value!==el.textContent){el.textContent=value;if(el.hasAttribute('data-session'))LoopFX.play(el,'clock')}}
   }
-  if(page===3&&$('#timeReport')&&(running()||$('#timeReport').dataset.day!==String(dayNumber(at)))){
+  if(page===3&&$('#timeReport')&&(running().length||$('#timeReport').dataset.day!==String(dayNumber(at)))){
     const next=document.createElement('template')
     next.innerHTML=reportBody(at)
     syncReport($('#timeReport'),next.content.firstElementChild)
   }
 }
 const counter=(x,session=false)=>'<b data-elapsed="'+x.id+'" '+(session?'data-session':'')+'>'+digital(session?Math.max(0,Date.now()-x.started):elapsed(x))+'</b>'
+let clocksFolded=null
+function toggleClocks(button){
+  const list=$('#clockList')
+  list.hidden=clocksFolded=!list.hidden
+  button.setAttribute('aria-expanded',String(!clocksFolded))
+  if(!clocksFolded)LoopFX.play(list,'panel')
+}
 function mountClock(){
-  const x=running()
-  if(x)$('header').insertAdjacentHTML('afterend','<div class="clockbar flex"><span class="dot" style="--c:#ffb476"></span><button class="title" onclick="detail('+x.id+')">'+E(x.name)+'</button>'+counter(x,true)+B('暂停计时','toggleClock('+x.id+')','','pause')+B('完成','finish('+x.id+')','','check')+'</div>')
+  const list=running()
+  if(!list.length){clocksFolded=null;return}
+  const folded=clocksFolded??(list.length>6||list.length>2&&matchMedia('(max-width: 640px)').matches)
+  $('header').insertAdjacentHTML('afterend','<section class="clockbar" aria-label="正在计时">'+
+    '<div class="clockHead"><button class="clockToggle" aria-expanded="'+!folded+'" aria-controls="clockList" onclick="toggleClocks(this)">'+
+    I('timer')+'<strong>'+list.length+' 项计时中</strong>'+I('chevron-down')+'</button>'+
+    (list.length>1?B('全部暂停','pauseAllClocks()','push','pause'):'')+'</div>'+
+    '<div id="clockList" class="clockList" '+(folded?'hidden':'')+'>'+list.map(x=>'<div class="clockItem" data-clock="'+x.id+'">'+
+      B(E(x.name),'detail('+x.id+')','title')+counter(x,true)+
+      B('','toggleClock('+x.id+')','','pause').replace('<button','<button aria-label="暂停计时" title="暂停计时"')+
+      B('','finish('+x.id+')','','check').replace('<button','<button aria-label="完成并归档" title="完成并归档"')+
+      '</div>').join('')+'</div></section>')
+}
+function pauseAllClocks(){
+  if(pendingWrite)return
+  const at=Date.now()
+  for(const x of running())stopClock(x,at)
+  save('全部计时已暂停')
 }
 function timeButton(x){
   const on=x.started!=null
@@ -34,12 +57,11 @@ function timerPanel(x){
     B('工时记录','timeLog('+x.id+')','push','history')+
     (x.done==null&&!x.paused?B(label,'toggleClock('+x.id+')','primary',x.started!=null?'pause':'play'):'')+'</div>'
 }
-async function toggleClock(id){
-  const x=tasks[id],old=running()
-  if(!x||x.paused||x.deleted||x.idea||x.done!=null||pendingWrite)return
-  if(old&&old!==x&&!await LoopFX.confirm('暂停「'+old.name+'」并开始「'+x.name+'」的计时？'))return
+function toggleClock(id){
+  const x=tasks[id]
+  if(!x||x.paused||x.deleted||x.idea||x.busy||x.done!=null||pendingWrite)return
   switchClock(tasks,id,Date.now())
-  save(x.started!=null?'开始计时 · 关闭页面后仍会累计':'计时已暂停')
+  save(x.started!=null?(running().length>1?'已开始并行计时':'开始计时 · 关闭页面后仍会累计'):'计时已暂停')
 }
 function timeLog(id){
   const x=tasks[id]
@@ -67,7 +89,7 @@ async function writeTime(id,i,remove=false){
   }else if($('#ts')){
     const start=+new Date($('#ts').value),end=+new Date($('#te').value)
     if(!(start<end&&end<=at))return errorBox(Error('时间无效，结束时间须晚于开始且不能在未来'))
-    if(tasks.some(y=>!y.deleted&&intervals(y,at).some((l,j)=>l.start!=null&&!(x===y&&j===i)&&start<l.end&&end>l.start)))return errorBox(Error('与其他计时记录重叠'))
+    if(intervals(x,at).some((l,j)=>l.start!=null&&j!==i&&start<l.end&&end>l.start))return errorBox(Error('与本项目的另一条计时记录重叠'))
     item={start,end}
   }else{
     const day=Date.parse($('#workDate').value)/dayMs
@@ -111,8 +133,9 @@ function reportBody(at){
   const [from,to]=reportBounds(at),daily=arr(to-from).map(()=>0),byCat=cats.map(()=>0)
   let total=0,finished=0,tracked=0,estimate=0,recorded=0
   const details=[]
-  for(const x of tasks){
-    if(x.idea||x.deleted||categoryFilter>=0&&x.c!==categoryFilter)continue
+  const included=tasks.filter(x=>!x.idea&&!x.deleted&&!x.busy&&(categoryFilter<0||x.c===categoryFilter))
+  const {manual,unique,overlap}=clockTotals(included,from,to,at)
+  for(const x of included){
     const days=splitTime(x,from,to,at),ms=days.reduce((a,b)=>a+b,0)
     const closed=x.done!=null&&x.done+epoch>=from&&x.done+epoch<to
     if(!ms&&!closed&&x.started==null)continue
@@ -129,24 +152,21 @@ function reportBody(at){
   const variance=n=>n===0?'持平':(n>0?'超出 ':'节省 ')+duration(Math.abs(n))
   const max=Math.max(...daily,1)
   const peak=byCat.indexOf(Math.max(...byCat))
-  const review=(total?'主要投入在'+cats[peak]+'，占 '+Math.round(100*byCat[peak]/total)+'%。':'')+
+  const review='同一时段内，项目工时分别累加，去重时长只算一次。'+
+    (manual?'补录和历史总量 '+duration(manual)+' 只计入项目工时。':'')+
+    (total?'主要投入在'+E(cats[peak])+'，占 '+Math.round(100*byCat[peak]/total)+'%。':'')+
     (tracked?'本期完成且有记录的 '+tracked+' 项任务，合计预计 '+duration(estimate)+'，实际 '+duration(recorded)+'。':'')+
     (finished>tracked?'另有 '+(finished-tracked)+' 项已完成但未记录工时。':'')
   return '<div id="timeReport" data-day="'+dayNumber(at)+'"><p class="mut">'+dateKey(from)+(to-from>1?' — '+dateKey(to-1):'')+' · 按本地日期拆分跨天工时</p><div class="metrics">'+
-    [['实际投入',duration(total)],['完成任务',finished+' 项'],['完成且有记录',tracked+' 项'],['完成任务偏差',tracked?variance(recorded-estimate):'暂无数据']].map(([s,v])=>'<section class="panel"><small>'+s+'</small><strong>'+v+'</strong></section>').join('')+
+    [['项目工时',duration(total)],['去重时长',duration(unique)],['重叠工时',duration(overlap)],['完成任务',finished+' 项']].map(([s,v])=>'<section class="panel"><small>'+s+'</small><strong>'+v+'</strong></section>').join('')+
     '</div>'+(review?'<p class="reviewNote">'+review+'</p>':'')+'<div class="grid"><section class="panel"><h2>每日投入</h2><div class="daily">'+daily.map((v,i)=>'<div title="'+dateKey(from+i)+' · '+duration(v)+'"><small>'+(daily.length<=7&&v?duration(v):'')+'</small><i style="height:'+Math.max(2,v/max*125)+'px;opacity:'+(v?1:0.18)+'"></i><small>'+(daily.length<=7||i%5===0?dateKey(from+i).slice(-2):'')+'</small></div>').join('')+'</div></section>'+
     '<section class="panel"><h2>分类工时</h2>'+cats.map((s,i)=>'<div class="flex">'+s+'<small class="push">'+duration(byCat[i])+'</small></div><div class="track"><div style="--c:'+colors[i]+';width:'+byCat[i]/(total||1)*100+'%"></div></div>').join('')+'</section></div>'+
-    '<section class="panel"><h2>任务明细 <small>点击查看或修正工时</small></h2><small>偏差只比较本期完成且有工时记录的任务，使用完整任务周期。未记录的任务不计入偏差。</small>'+
+    '<section class="panel"><h2>任务明细 <small>点击查看或修正工时</small></h2><small>'+(tracked?'完成任务偏差 · '+variance(recorded-estimate)+'。':'')+'偏差按本期完成且有记录的任务计算，包含完整任务周期。</small>'+
     (details.sort((a,b)=>b.ms-a.ms).map(({x,ms,lifetime,diff})=>'<button class="row timeRow" onclick="timeLog('+x.id+')"><span class="title">'+E(x.name)+'<br><small>预估 '+dur((x.estimate??x.len))+' · 累计 '+duration(lifetime)+(x.done!=null&&lifetime?' · '+variance(diff):'')+'</small></span>'+tag(x)+'<b>'+(lifetime?duration(ms):'未记录')+'</b></button>').join('')||empty)+'</section></div>'
 }
 function resumeCheck(){
-  const x=running()
-  if(!x)return
-  modal('检测到未结束的计时','<p>'+E(x.name)+'</p><p>'+stamp(x.started)+' 开始 · '+counter(x,true)+'</p><small>关闭页面和休眠期间也会计入。暂停后可在工时记录中修正结束时间。</small>'+bottom(B('暂停并核对','reviewClock('+x.id+')','outline')+B('继续计时','dlg.close()','primary')))
-}
-async function reviewClock(id){
-  stopClock(tasks[id],Date.now())
-  if(await save('计时已暂停'))timeLog(id)
+  const count=running().length
+  if(count)toast(count+' 项仍在计时，包含关闭页面期间的时长')
 }
 setInterval(tickClock,1000)
 

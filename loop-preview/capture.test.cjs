@@ -24,7 +24,7 @@ async function run(){
     p.on('pageerror',e=>errors.push(e.message))
     p.on('request',r=>{if(['/save','/capture','/create','/tool'].includes(new URL(r.url()).pathname))writes.push(new URL(r.url()).pathname)})
     const input=p.locator('#idea'),save=p.locator('.hero button'),latest=p.locator('.latestIdea')
-    const nav=i=>p.locator('aside button').nth(i).click()
+    const nav=i=>p.locator('aside button[onclick="go('+i+')"]').click()
     const state=()=>p.evaluate(async()=>(await api('state',{})).tasks)
     const enter=async text=>{
       await input.fill(text)
@@ -45,6 +45,7 @@ async function run(){
     await input.fill('pin')
     await input.evaluate(el=>{
       el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}))
+      el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))
       el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,isComposing:true,keyCode:229}))
       el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))
     })

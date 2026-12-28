@@ -17,7 +17,7 @@ const LoopFX=(()=>{
     card:['成果卡片','.card','tilt','lift','glow'],
     panel:['面板与快速创建','.panel,.hero,.reviewNote','rise','fade','glow'],
     list:['任务列表与工具行','.row,.toolRow,.event,.timeRow','flip','rise','fade'],
-    tag:['标签与状态','.tag,.dot,#badge,#bell','bounce','fade','expand'],
+    tag:['标签与状态','.tag,.dot,#badge,#bell,.tagPill','bounce','fade','expand'],
     tree:['目录展开','details,summary','fold','fade','rise'],
     preview:['文件与媒体预览','#assetView,.assetCover,.documentPreview','fade','expand','rise'],
     shared:['成果详情','#browser','shared','expand','fade'],
@@ -76,6 +76,7 @@ const LoopFX=(()=>{
   }
   function play(el,k,ctx={}){
     let fx=effect(k)
+    if(ctx.drawer&&fx==='expand')fx='drawer'
     if(!el||fx==='off'||!el.isConnected)return
     const delay=ctx.delay||0
     if(mode()==='soft')return animate(el,frames.fade,2)
@@ -224,7 +225,7 @@ const LoopFX=(()=>{
     mark(document)
     const change=prevPage!==page
     if(change){
-      let sections=[...document.querySelectorAll('main>header,main>.hero,main>.grid,main>.panel,main>#results,main>.bar,main>.cards,main>#timeReport,main>.monthGrid')]
+      let sections=[...document.querySelectorAll('main>header,main>.hero,main>.grid,main>.panel,main>#results,main>.bar,main>.cards,main>#timeReport,main>.monthGrid,main>.deskZone,main>.intro')]
       sections.forEach((el,i)=>play(el,'page',{delay:Math.min(i,5)*45}))
     }
     const nav=document.querySelector('aside button.current'),tab=document.querySelector('main .bar button.current,.week .sel')
@@ -247,7 +248,7 @@ const LoopFX=(()=>{
     clearHint()
     d.scrollTop=0
     mark(d)
-    if(!wasOpen)play(d,'dialog')
+    if(!wasOpen)play(d,'dialog',{drawer:!!d.querySelector('.projectSheet')})
     else play(d.querySelector('h2'),'dialog')
     requestAnimationFrame(()=>{if(d.open)mark(d)})
   }

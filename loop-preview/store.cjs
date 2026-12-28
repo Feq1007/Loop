@@ -99,7 +99,6 @@ function openStore(initial){
     const {tasks,epoch}=state, root=directory(state.root)
     if(!Array.isArray(tasks)||!Number.isInteger(epoch))throw Error('无效数据')
     const paths=new Set(),names=groups()
-    let running=false
     for(const [i,x] of tasks.entries()){
       const uncategorized=x.idea===true&&x.c===null&&!x.folder&&x.done==null
       const hasCategory=Number.isInteger(x.c)&&x.c>=0&&x.c<names.length
@@ -109,8 +108,7 @@ function openStore(initial){
       if(x.slots!=null&&(!Array.isArray(x.slots)||x.slots.some((s,i)=>!Number.isSafeInteger(s.a)||!Number.isSafeInteger(s.b)||s.a>=s.b||s.b-s.a>44640||(i&&s.a<x.slots[i-1].b))))throw Error('无效或重叠的任务时段')
       if(x.estimate!=null&&(!Number.isSafeInteger(x.estimate)||x.estimate<=0))throw Error('预估时长无效')
       if(x.started!=null){
-        if(running||x.paused||x.deleted||x.idea||x.done!=null||!Number.isSafeInteger(x.started)||x.started<=0)throw Error('只允许一个进行中的任务计时')
-        running=true
+        if(x.paused||x.deleted||x.idea||x.busy||x.done!=null||!Number.isSafeInteger(x.started)||x.started<=0)throw Error('只有进行中的项目可以计时')
       }
       if(x.logs!=null&&(!Array.isArray(x.logs)||x.logs.some(l=>l.day==null?
         !Number.isSafeInteger(l.start)||!Number.isSafeInteger(l.end)||l.start>=l.end:

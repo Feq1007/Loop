@@ -1,5 +1,7 @@
 const fs=require('node:fs')
 const path=require('node:path')
+const {excluded}=require('./assets.cjs')
+const visible=rel=>!rel.split(/[\\/]/).some(part=>excluded.test(part))
 const ignore=new Set(['node_modules','.git','.venv','__pycache__','.cache'])
 async function scan(root){
   if(!(await fs.promises.lstat(root)).isDirectory())throw Error('目录已移动或不可访问')
@@ -8,7 +10,7 @@ async function scan(root){
   while(pending.length){
     const dir=pending.pop()
     for(const entry of await fs.promises.readdir(path.join(root,dir),{withFileTypes:true})){
-      if(entry.isSymbolicLink()||ignore.has(entry.name))continue
+      if(entry.isSymbolicLink()||ignore.has(entry.name)||excluded.test(entry.name))continue
       const rel=path.join(dir,entry.name)
       if(entry.isDirectory()){pending.push(rel);continue}
       if(!entry.isFile())continue
@@ -53,13 +55,15 @@ function monitor(db){
       if(old){
         for(const [file,[size,time]] of files){
           const before=old.get(file)
-          if(!before||before[0]!==size||before[1]!==time)changes.push({file,type:before?'修改':'新增',time})
+          if(!before||before[0]!==size||before[1]!==time)changes.push({file,type:before?'修改':'新增',time,size})
         }
         for(const file of old.keys())if(!files.has(file))changes.push({file,type:'移除',time:Date.now()})
       }
       if(!old||changes.length||job.info.error){
-        const history=[...changes.sort((a,b)=>b.time-a.time).slice(0,8).map(x=>({...x,seen:Date.now()})),...job.info.history||[]].slice(0,8)
-        const info={bytes,count:files.size,history,recent:[...files].sort((a,b)=>b[1][1]-a[1][1]).slice(0,3).map(([file,[,time]])=>({file,time}))}
+        const seen=Date.now()
+        const added=changes.filter(x=>visible(x.file)).sort((a,b)=>b.time-a.time).slice(0,100).map(x=>({...x,seen}))
+        const history=[...added,...(job.info.history||[]).filter(x=>visible(x.file))].slice(0,100)
+        const info={bytes,count:files.size,history,recent:[...files].sort((a,b)=>b[1][1]-a[1][1]).slice(0,10).map(([file,[size,time]])=>({file,time,size}))}
         db.prepare('INSERT OR REPLACE INTO snapshots VALUES(?,?)').run(job.dir,JSON.stringify({info,files:[...files]}))
         job.files=files;job.info=info
       }
@@ -76,6 +80,9 @@ function monitor(db){
     for(const dir of wanted)if(!jobs.has(dir)){
       const row=db.prepare('SELECT body FROM snapshots WHERE path=?').get(dir)
       const prior=row&&JSON.parse(row.body)
+      if(prior){
+        for(const key of ['history','recent'])prior.info[key]=(prior.info[key]||[]).filter(x=>visible(x.file))
+      }
       const job={dir,files:prior?new Map(prior.files):null,info:prior?.info||{pending:true}}
       jobs.set(dir,job);schedule(job)
     }

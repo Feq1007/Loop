@@ -59,5 +59,5 @@ function copySelected(source,rels,make){
     return folder
   }catch(e){throw Error('复制未完成，请检查 '+folder+'。'+e.message)}
 }
-module.exports={catalog,preview,copySelected}
+module.exports={catalog,preview,copySelected,locate,excluded}
 

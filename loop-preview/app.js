@@ -25,7 +25,7 @@ function resultsList(){
   return tasks.filter(x=>!x.deleted&&!x.busy&&!x.idea&&(x.feature||x.done!=null))
     .sort((a,b)=>(b.featureAt||0)-(a.featureAt||0)||(b.done??-Infinity)-(a.done??-Infinity)||b.id-a.id)
 }
-function go(i,f=-1){if(i===2&&window.localLoop?.assets)starred=false;page=i;filter=f;q='';offset=0;day=0;dlg.close();render();scrollTo(0,0);$('#idea')?.focus({preventScroll:true})}
+function go(i,f=-1){if(window.localLoop?.desk)return navigate(i,f);if(i===2&&window.localLoop?.assets)starred=false;page=i;filter=f;q='';offset=0;day=0;dlg.close();render();scrollTo(0,0);$('#idea')?.focus({preventScroll:true})}
 function cover(x){let n=(x.art>=0?x.art:x.c)%6
 return '<div class="cover"><svg viewBox="0 0 360 145" preserveAspectRatio="xMidYMid slice">'+[
 '<rect width="360" height="145" fill="#dbe4cd"/><circle cx="275" cy="48" r="32" fill="#fbf5d7"/>'+['#9cae85','#627e69','#2c5748','#183c34'].map((c,i)=>'<path fill="'+c+'" d="M0 '+(45+i*24)+' Q65 '+(i*23)+' 126 '+(60+i*22)+'T240 '+(60+i*13)+'T360 '+(33+i*24)+' V150H0Z"/>').join('')+'<text x="23" y="69" font-size="43" font-family="Georgia" font-style="italic" fill="white">Ridgeline</text>',
@@ -41,7 +41,8 @@ LoopFX.before()
 const previous=$('#idea')
 const focusIdea=!previous||document.activeElement===previous
 if(previous)homeDraft=previous.value
-$('aside').innerHTML='<div class="brand"><svg viewBox="0 0 36 36"><path d="M18 18C6 -4 -4 27 10 26C18 26 20 9 27 10C40 11 31 40 18 18Z" stroke="#df582c" stroke-width="5" fill="none" transform="rotate(-24 18 18)"/></svg>Loop</div>'+names.map((n,i)=>B(n+(i===4?'<b id="ideaCount">'+ideas().length+'</b>':''),'go('+i+')',page===i?'current':'',icons[i])).join('')+'<hr><small>成果分类</small>'+cats.map((s,i)=>B('<span class="dot" style="--c:'+colors[i]+'"></span>'+s+'<b>'+resultsList().filter(x=>x.c===i).length+'</b>','go(2,'+i+')',page===2&&filter===i?'current':'')).join('')+B('动效图谱','LoopFX.lab()','','wand-sparkles')+'<div style="flex:1"></div>'+B(window.localLoop?'设置与备份':'原型说明','about()','','circle-help')+'<div class="profile"><span class="avatar">F</span><div>Feq<br><small>' + (window.localLoop?'本地工作台':'本地体验版')+'</small></div></div>'
+if(window.localLoop?.desk)return renderWorkbench(focusIdea)
+$('aside').innerHTML='<div class="brand"><svg viewBox="0 0 36 36"><path d="M18 18C6 -4 -4 27 10 26C18 26 20 9 27 10C40 11 31 40 18 18Z" stroke="#df582c" stroke-width="5" fill="none" transform="rotate(-24 18 18)"/></svg>Loop</div>'+names.map((n,i)=>B(n+(i===4?'<b id="ideaCount">'+ideas().length+'</b>':''),'go('+i+')',page===i?'current':'',icons[i])).join('')+'<hr><small>成果分类</small>'+cats.map((s,i)=>B('<span class="dot" style="--c:'+colors[i]+'"></span>'+s+'<b>'+resultsList().filter(x=>x.c===i).length+'</b>','go(2,'+i+')',page===2&&filter===i?'current':'')).join('')+'<div style="flex:1"></div>'+B(window.localLoop?'设置与备份':'原型说明','about()','','circle-help')+'<div class="profile"><span class="avatar">F</span><div>Feq<br><small>' + (window.localLoop?'本地工作台':'本地体验版')+'</small></div></div>'
 $('main').innerHTML='<header><h1>'+names[page]+'</h1><span class="mut">'+(page===0?fmt(0)+' · 星期'+week[-start]:['',window.localLoop?.planner?'任务日历':'周视图',resultsList().length+' 份成果',window.localLoop?.timer?'工时与复盘':'近 7 天','随手记录，随时开工'][page])+'</span>'+B('搜索 <kbd>Ctrl K</kbd>','search()','push mut','search')+(page!==0&&page!==4?B('新建任务','create()','primary','plus'):'')+'</header>'+[today,calendar,library,stats,inbox][page]()
 mountCapture(focusIdea)
 if(window.localLoop?.sqlite)workspaceNav();lucide.createIcons();LoopFX.painted()}
@@ -85,8 +86,8 @@ function mountCapture(focus){
   field.value=homeDraft
   const update=()=>{button.disabled=!field.value.trim()}
   field.oninput=update
-  field.oncompositionstart=()=>{composing=true}
-  field.oncompositionend=()=>{composing=false;update()}
+  field.addEventListener('compositionstart',()=>{composing=true})
+  field.addEventListener('compositionend',()=>{composing=false;update()})
   field.onkeydown=e=>{
     if(e.key!=='Enter'||e.isComposing||e.keyCode===229||composing)return
     e.preventDefault()
@@ -177,7 +178,7 @@ async function addProject(name,c,t,source,d,folder=null,templateId=null,toolId=n
   name=name.trim()
   if(!name)return toast('请输入任务名称')
   const old=tasks[source]
-  const x={id:old?.idea?source:tasks.length,folder,templateId,toolId,name,c,
+  const x={id:old?.idea?source:tasks.length,folder,templateId,toolId,name,c,createdAt:Date.now(),
     tool:toolId?toolById(toolId)?.name:tools[t],idea:false,t:null,d:d??0,
     len:old?.len||60,estimate:old?.estimate??old?.len??60,source:old?.name,
     sourceId:old?.folder?old.id:null,art:old?.art??-1,done:null}
@@ -185,6 +186,7 @@ async function addProject(name,c,t,source,d,folder=null,templateId=null,toolId=n
     x.description=old.description
     x.tags=old.tags
   }
+  if($('#tagsEdit'))x.tags=readTags()
   tasks[x.id]=x
   if(!await save(folder?'目录已创建':'已保存原型任务')){
     if(tasks[x.id]===x){
@@ -198,14 +200,16 @@ async function addProject(name,c,t,source,d,folder=null,templateId=null,toolId=n
     $('#idea').value=''
     $('#idea').dispatchEvent(new Event('input'))
   }
+  const launchStatus=toolId?await launchAfterCreate(x):''
+  if(toolId&&tasks[x.id]!==x){toast(launchStatus);return}
   if(d!=null)plan(x.id,d,arr(52).map(i=>540+i*15).find(t=>t+x.len<=1320&&!conf(x,t,d).length)??540)
-  else if(folder)localDetail(x,'目录已创建')
+  else if(folder)localDetail(x,'目录已创建'+(launchStatus?' · '+launchStatus:''))
   else detail(x.id,true)
-  if(toolId)await launchAfterCreate(x)
+  if(launchStatus?.startsWith('启动失败'))toast(launchStatus)
 }
 const files=['src /　assets /','设计稿 /　导出 /','脚本 /　素材 /','资料 /　报告 /']
-function create(id=null,d=null,n=''){let x=tasks[id];modal(x?.idea?'转为项目':x?'基于成果新建':'新建任务','<label>任务目标</label>'+input('name',x?x.name+(x.idea?'':' · 副本'):n)+'<label>' + (window.localLoop?'文件夹模板':'文件夹模板与打开工具')+'</label><div class="flex"><select id="cc" onchange="preview()">'+(window.localLoop?.extensions?presetOptions(x?Math.max(0,presets().findIndex(v=>x.templateId?v.id===x.templateId:v.c===x.c)):0):options(cats,x?.c??0))+'</select><select id="tt" aria-label="创建后打开工具">'+options(tools,x?Math.max(0,tools.indexOf(x.tool)):0)+'</select></div><pre id="dir"></pre><small>' + (window.localLoop?'同名自动编号，创建时写入本机。':'原型仅模拟建目录与打开工具，不写入磁盘。')+''+(x&&!x.idea?' 继承分类、预估和目录结构，保留来源。':'')+'</small>'+bottom(B('创建并排期','submitTask(' +id+','+(d??0)+')','outline','calendar')+B(window.localLoop?'创建目录':'模拟创建并打开','submitTask('+id+',null)','primary','folder-open')));if(window.localLoop?.sqlite)mountCategory(x);$('#name').oninput=()=>{$('#name').setCustomValidity('');preview()};preview();$('#name').focus();if(window.localLoop?.assets&&x?.folder)reuseOptions(x)}
-function preview(){if(window.localLoop){const t=presets()[+$("#cc").value];updateToolChoice();$("#dir").textContent=[[localLoop.root,cats[taskCategory(t)],LoopPaths.folder($("#name").value)].join("/").replaceAll("/",String.fromCharCode(92)),...t.dirs.map(d=>"  📁 "+d),"  目标.md","  "+t.doc].join("\n");return}$('#dir').textContent=['D:/Loop/'+cats[+$('#cc').value]+'/'+LoopPaths.folder($('#name').value)+'/','  ├─ 目标.md','  ├─ '+files[$('#cc').value],'  └─ 成果 /'].join('\n')}
+function create(id=null,d=null,n=''){if(window.localLoop?.desk)return projectDialog(id,d,n);let x=tasks[id];modal(x?.idea?'转为项目':x?'基于成果新建':'新建任务','<label>任务目标</label>'+input('name',x?x.name+(x.idea?'':' · 副本'):n)+'<label>' + (window.localLoop?'文件夹模板':'文件夹模板与打开工具')+'</label><div class="flex"><select id="cc" onchange="preview()">'+(window.localLoop?.extensions?presetOptions(x?Math.max(0,presets().findIndex(v=>x.templateId?v.id===x.templateId:v.c===x.c)):0):options(cats,x?.c??0))+'</select><select id="tt" aria-label="创建后打开工具">'+options(tools,x?Math.max(0,tools.indexOf(x.tool)):0)+'</select></div><pre id="dir"></pre><small>' + (window.localLoop?'同名自动编号，创建时写入本机。':'原型仅模拟建目录与打开工具，不写入磁盘。')+''+(x&&!x.idea?' 继承分类、预估和目录结构，保留来源。':'')+'</small>'+bottom(B('创建并排期','submitTask(' +id+','+(d??0)+')','outline','calendar')+B(window.localLoop?'创建目录':'模拟创建并打开','submitTask('+id+',null)','primary','folder-open')));if(window.localLoop?.sqlite)mountCategory(x);$('#name').oninput=()=>{$('#name').setCustomValidity('');preview()};preview();$('#name').focus();if(window.localLoop?.assets&&x?.folder)reuseOptions(x)}
+function preview(){if(window.localLoop?.desk)return previewProject();if(window.localLoop){const t=presets()[+$("#cc").value];updateToolChoice();$("#dir").textContent=[[localLoop.root,cats[taskCategory(t)],LoopPaths.folder($("#name").value)].join("/").replaceAll("/",String.fromCharCode(92)),...t.dirs.map(d=>"  📁 "+d),"  目标.md","  "+t.doc].join("\n");return}$('#dir').textContent=['D:/Loop/'+cats[+$('#cc').value]+'/'+LoopPaths.folder($('#name').value)+'/','  ├─ 目标.md','  ├─ '+files[$('#cc').value],'  └─ 成果 /'].join('\n')}
 async function submitTask(id,d){const field=$('#name'),n=field.value.trim();if(!n){field.setCustomValidity('请填写任务目标');field.reportValidity();return}if(window.localLoop){const template=presets()[+$('#cc').value],c=taskCategory(template),toolId=$('#tt').value;lock(true);notice('正在创建目录…');try{let r=await api("create",{name:n,c,builtin:template.c,templateId:template.id,revision:localLoop.revision,...(window.localLoop.assets?selectedFiles(id):{})});await addProject(n,c,0,id,d,r.folder,template.id,toolId)}catch(e){lock(false);notice(e.message)}return}return addProject($('#name').value,+$('#cc').value,+$('#tt').value,id,d)}
 function detail(id,open=false){let x=tasks[id];if(window.localLoop?.sqlite)return taskDetail(x);if(x.idea)return create(id);if(x.folder)return localDetail(x);modal(open?'模拟打开 · '+x.tool:E(x.name),(x.done!=null?cover(x):'')+'<p class="flex">'+tag(x)+E(x.tool)+' · '+(x.done!=null?'已归档 · '+dur(x.actual):x.t==null?'待排期':fmt(x.d)+' '+clock(x.t)+' — '+clock(x.t+x.len))+'</p><pre>D:/Loop/'+cats[x.c]+'/'+E(LoopPaths.folder(x.name))+'/\n  ├─ 目标.md\n  ├─ '+files[x.c]+'\n  └─ 成果 /</pre>'+(x.source?'<p>来源 · '+E(x.source)+'</p>':'')+'<small>目录与工具为模拟预览，未启动本机程序。</small>'+bottom(B('模拟打开','detail('+id+',true)','outline','folder-open')+(x.done!=null?B('基于它新建','create('+id+')','primary','copy'):B('排期','plan('+id+')','outline','calendar')+B('完成并归档','finish('+id+')','primary','check'))))}
 function finish(id){if(window.localLoop?.timer)return completeDialog(id);let x=tasks[id];modal('完成并归档','<p>'+E(x.name)+'</p><label>实记工时（分钟，可修改预估值）</label><input type="number" min="0" id="minutes" required value="'+x.len+'">'+bottom(B('归档到成果库','archive('+id+')','primary','archive')))}
@@ -235,7 +239,7 @@ async function api(action,data){
 }
 dlg.addEventListener('cancel',e=>{if(dlg.getAttribute('aria-busy')==='true')e.preventDefault()})
 function lock(on){dlg.setAttribute('aria-busy',String(on));dlg.querySelectorAll('button,input,select').forEach(el=>el.disabled=on)}
-function notice(msg){if($('#dir')){$('#dir').textContent=msg;if(!msg.startsWith('正在'))LoopFX.play($('#dir'),'error')}else toast(msg)}
+function notice(msg){if($('#projectSetup')){const line=$('#openHint');line.textContent=msg;if(!msg.startsWith('正在'))LoopFX.play(line,'error');return}if($('#dir')){$('#dir').textContent=msg;if(!msg.startsWith('正在'))LoopFX.play($('#dir'),'error')}else toast(msg)}
 function localDetail(x,status=''){
   if(window.localLoop?.sqlite)return taskDetail(x,status)
   modal(E(x.name),'<pre id="dir">'+E(x.folder)+'</pre><p id="launchStatus">'+E(status)+'</p>'+bottom(

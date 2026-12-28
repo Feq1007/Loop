@@ -11,6 +11,7 @@ const templates = [
   ['调研',['来源','原始数据','分析','成果'],'调研计划.md','在来源中记录链接、作者和访问日期。保留原始数据，分析时区分事实和推断，在成果报告中注明证据与局限。',['关键问题','样本与方法','证据与反例','结论和不确定性']]
 ].map(([name,dirs,doc,guide,sections])=>({name,dirs,doc,guide,sections}))
 const LoopPaths=require('./paths.js')
+const {templateDocuments}=require('./template.js')
 function create(name,c,base=root,t=templates[c]){
   const groups=store?.groups()||LoopPaths.categories
   if(typeof name!=='string'||!name.trim()||name.length>100||!Number.isInteger(c)||!groups[c]||!t)throw Error('目标或模板无效')
@@ -26,9 +27,7 @@ function create(name,c,base=root,t=templates[c]){
   }
   try {
     for(const d of t.dirs)fs.mkdirSync(path.join(folder,d),{recursive:true})
-    const write=(file,lines)=>fs.writeFileSync(path.join(folder,file),lines.join('\n\n')+'\n',{flag:'wx'})
-    write('目标.md',['# '+name,'类型：'+t.name+' · '+new Date().toLocaleDateString('zh-CN'),'## 工作说明','请先阅读 [任务指南]('+t.doc+')。','## 完成条件','- [ ] 核对目标与交付要求\n- [ ] 最终文件已整理到成果目录'])
-    write(t.doc,['# '+name+' · '+t.name,t.guide.replaceAll('{{目标}}',()=>name).replaceAll('{{日期}}',new Date().toLocaleDateString('zh-CN')),...t.sections.map(s=>'## '+s+'\n\n- 待补充')])
+    for(const {file,text} of templateDocuments(t,name))fs.writeFileSync(path.join(folder,file),text,{flag:'wx'})
     return folder
   }catch(e){throw Error('初始化未完成，请检查 '+folder+' '+e.message)}
 }
@@ -38,10 +37,12 @@ function validate(folder){
   if(typeof folder!=='string'||path.resolve(folder)!==folder||(path.dirname(folder)!==root&&!(path.dirname(path.dirname(folder))===root&&LoopPaths.categories.includes(path.basename(path.dirname(folder)))))||!fs.existsSync(folder)||fs.lstatSync(folder).isSymbolicLink()||!fs.statSync(folder).isDirectory()||!fs.existsSync(path.join(folder,'目标.md')))throw Error('找不到 Loop 任务目录')
 }
 
-function explore(folder){
-  validate(folder)
+function explore(folder,workspace=false,rel=null){
+  if(!workspace)validate(folder)
+  else if(!fs.existsSync(folder)||!fs.statSync(folder).isDirectory())throw Error('工作根目录还不存在，可在设置中更改或创建项目后再打开')
+  const args=rel==null?[folder]:['/select,',assets.locate(folder,rel)]
   return new Promise((resolve,reject)=>{
-    const child=require('node:child_process').spawn(path.join(process.env.SystemRoot,'explorer.exe'),[folder],{stdio:'ignore'})
+    const child=require('node:child_process').spawn(path.join(process.env.SystemRoot,'explorer.exe'),args,{stdio:'ignore'})
     child.once('error',()=>reject(Error('无法启动文件资源管理器')))
     child.once('spawn',()=>{ child.unref(); resolve({opened:true}) })
   })
@@ -69,15 +70,22 @@ if(require.main===module){
       if(result.status!==0){console.error('请手动打开 '+origin);process.exitCode=1}
     }
   }
+  const desktopScripts=['time.js','timer.js','assets.js','schedule.js','planner.js','extensions.js','template.js','manage.js','activity.js','workbench.js','workspace.js']
+  const desktopStyles=['workbench.css','manage.css']
+  const clientConfig='window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:2,planner:1,extensions:2,motion:1,paths:2,capture:2,desk:1})+';'
   const server=require('node:http').createServer(async(req,res)=>{
     res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'self' blob:; default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
     res.setHeader('Cache-Control','no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
     if(req.headers.host!==host+':'+port)return res.writeHead(403).end()
     const file=req.url==='/'?'index.html':req.url.slice(1)
-    if(req.method==='GET'&&['index.html','paths.js','motion.css','motion.js','app.js','icons.js','style.css','workspace.js','assets.js','time.js','timer.js','schedule.js','planner.js','extensions.js'].includes(file)){
+    if(req.method==='GET'&&file==='favicon.ico')return res.writeHead(204).end()
+    if(req.method==='GET'&&['index.html','paths.js','motion.css','motion.js','app.js','icons.js','style.css',...desktopScripts,...desktopStyles].includes(file)){
       let body=fs.readFileSync(path.join(__dirname,file),'utf8')
-      if(file==='index.html')body=body.replace('</body>','<script src="time.js"></script><script src="timer.js"></script><script src="assets.js"></script><script src="schedule.js"></script><script src="planner.js"></script><script src="extensions.js"></script><script src="workspace.js"></script></body>').replace('<script','<script>window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1,extensions:1,motion:1,paths:2,capture:2})+';</script><script')
+      if(file==='index.html')body=body
+        .replace('<body>',desktopStyles.map(src=>'<link rel="stylesheet" href="'+src+'">').join('')+'<body class="workbench">')
+        .replace('</body>',desktopScripts.map(src=>'<script src="'+src+'"></script>').join('')+'</body>')
+        .replace('<script','<script>'+clientConfig+'</script><script')
       return res.writeHead(200,{'Content-Type':({'html':'text/html','js':'text/javascript','css':'text/css'})[file.split('.').pop()]+'; charset=utf-8'}).end(body)
     }
     if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return res.writeHead(403).end()
@@ -87,6 +95,8 @@ if(require.main===module){
       for await(const chunk of req){data+=chunk;if(data.length>8388608)throw Error('请求过长')}
       const b=JSON.parse(data),{name,c,folder}=b
       res.setHeader('Content-Type','application/json')
+      if(file==='reveal')return res.end(JSON.stringify(await explore(folder,false,b.rel)))
+      if(file==='explore-root')return res.end(JSON.stringify(await explore(store.config().root,true)))
       if(file==='tools')return res.end(JSON.stringify(toolsState()))
       if(file==='category'){
         const {categories,revision}=store.addCategory(name,b.revision,settings())
@@ -133,7 +143,7 @@ if(require.main===module){
     try{
       const response=await fetch(origin+'/',{redirect:'error',signal:AbortSignal.timeout(3000)})
       const html=await response.text()
-      if(response.ok && html.includes('window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1,extensions:1,motion:1,paths:2,capture:2})+';')){
+      if(response.ok && html.includes(clientConfig)){
         console.log('Loop 已在运行，复用本地服务。')
         return ready()
       }

@@ -27,9 +27,30 @@ function stopClock(x,at){
   delete x.started
 }
 function switchClock(all,id,at){
-  const target=all[id],wasRunning=target.started!=null
-  for(const x of all)stopClock(x,at)
-  if(!wasRunning)target.started=at
+  const target=all[id]
+  if(target.started!=null)stopClock(target,at)
+  else target.started=at
+}
+// Only precisely timed intervals have a place on the timeline. Keep day-only entries separate.
+function clockTotals(list,from,to,at){
+  const begin=midnight(from),end=midnight(to),spans=[]
+  let manual=0,timed=0,unique=0
+  for(const x of list){
+    for(const l of intervals(x,at)){
+      if(l.day!=null){
+        if(l.day>=from&&l.day<to)manual+=l.ms
+        continue
+      }
+      const a=Math.max(begin,l.start),b=Math.min(end,l.end)
+      if(a<b){spans.push([a,b]);timed+=b-a}
+    }
+  }
+  let cursor=begin
+  for(const [a,b] of spans.sort((a,b)=>a[0]-b[0])){
+    unique+=Math.max(0,b-Math.max(cursor,a))
+    cursor=Math.max(cursor,b)
+  }
+  return {manual,timed,unique,overlap:timed-unique}
 }
 function splitTime(x,from,to,at){
   const days=Array(to-from).fill(0)
@@ -44,4 +65,4 @@ function splitTime(x,from,to,at){
   }
   return days
 }
-if(typeof module!=='undefined')module.exports={dayNumber,midnight,elapsed,splitTime,switchClock,stopClock,migrateTime}
+if(typeof module!=='undefined')module.exports={dayNumber,midnight,elapsed,splitTime,switchClock,stopClock,migrateTime,clockTotals}

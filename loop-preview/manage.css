@@ -1,0 +1,273 @@
+/* Settings, template studio, tools and recent files share the workbench type and color tokens. */
+.settingsTabs{gap:10px;border-bottom:1px solid var(--line);padding-bottom:15px;margin-bottom:24px}
+.settingsTabs button{padding:8px 14px}
+.configBlock{display:grid;grid-template-columns:minmax(208px,30%) minmax(0,1fr);gap:clamp(24px,4vw,88px);padding:20px 0 32px;margin-bottom:18px;border-bottom:1px solid var(--line);align-items:start}
+.configBlock:last-of-type{border-bottom:0}
+.configIntro{display:grid;grid-template-columns:32px minmax(0,1fr);gap:7px;align-items:center}
+.configIntro>span{display:grid;place-items:center;border-radius:9px;background:#f9e8da;color:#a93b17;width:32px;height:32px}
+.configIntro h2{margin:0;font-size:17px}
+.configIntro p{grid-column:1/-1;color:var(--mut);line-height:1.8;margin:4px 0 0;font-size:14px}
+.configFields{min-width:0}
+.configFields>label:first-child,#tplForm label:first-child{margin-top:0}
+.configFields input:not([type=checkbox]),.configFields select,#tplForm input,#tplForm select,#tplForm textarea{width:100%;min-height:41px}
+.configFields pre{margin:0}
+.configFields .actions{margin-top:14px}
+.configFields .row{cursor:auto}
+.configFields .row .title{overflow-wrap:anywhere;white-space:normal}
+.examplePath,.tplPath,.tplFoot{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere;color:var(--mut);font-size:13px;margin-top:12px}
+.examplePath svg,.tplPath svg{color:#956222}
+.folderChips,.settingLinks{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.folderChips button{min-height:40px;overflow-wrap:anywhere;max-width:100%}
+.folderChips svg{color:#97743c}
+.settingLinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.settingLinks button{justify-content:flex-start;background:#f7f7f4;padding:14px}
+.settingLinks button:hover{background:#f1f1eb}
+.settingLinks button svg:last-child{margin-left:auto}
+#paths label{margin:0;padding:10px;border-radius:8px;display:flex;align-items:center;gap:8px;cursor:pointer;color:#40463c;overflow-wrap:anywhere}
+#paths label:hover{background:#f6f6f3}
+#paths input{accent-color:var(--o);width:16px!important;height:16px}
+#paths:not(:empty){margin-top:18px;padding:10px;border:1px solid var(--line);border-radius:12px}
+#formError{position:sticky;bottom:22px;display:flex;align-items:center;min-height:41px;z-index:3;border-radius:8px;margin:15px 0;padding:10px 14px;font-size:14px;overflow-wrap:anywhere}
+.templateBar,.tplPreviewHead,.tplActions,.exampleField,.folderRoot,.previewTree div,.docTitle,.pairFields,.projectFields,.targetPath,.toolTarget,.inlineLaunch,.fileIssue,.fileMeta,.fileActions{display:flex;align-items:center;gap:10px}
+.templateBar{justify-content:space-between;margin-bottom:20px}
+.templateBar .sectionHead{margin:0}
+.templateLayout{display:grid;grid-template-columns:clamp(242px,24%,365px) minmax(0,1fr);align-items:start;gap:clamp(22px,2.4vw,48px)}
+.templateLayout.editing{grid-template-columns:minmax(290px,40%) minmax(0,1fr)}
+.tplPicker,#tplForm,.tplPreview{min-width:0}
+.tplPicker .filterLine{margin-bottom:12px;padding-block:5px}
+.tplChoice{gap:12px;display:flex;width:100%;justify-content:flex-start;text-align:left;min-height:70px;padding:12px 14px;margin-bottom:6px;border:1px solid transparent;border-radius:12px}
+.tplChoice .projectIcon{width:40px;height:40px}
+.tplChoice .projectIcon svg{width:22px;height:22px}
+.tplChoice span:nth-child(2){min-width:0}
+.tplChoice strong,.tplChoice small,.toolHead h3,.toolHead small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tplChoice strong{font-size:15px}
+.tplChoice small,.toolHead small{margin-top:4px}
+.tplChoice.selected{border-color:#f0c1a6;background:#fff6ef}
+.tplChoice>svg{margin-left:auto;color:transparent}
+.tplChoice.selected>svg{color:#ad3912}
+.tplPreview{border:1px solid #e0e2db;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 3px 12px #23251704}
+.editing .tplPreview{position:sticky;top:22px}
+.tplPreviewHead{padding:22px 24px;gap:14px;flex-wrap:wrap}
+.tplPreviewHead h2{font-size:20px;margin-bottom:3px;overflow-wrap:anywhere}
+.tplPreviewHead>div{min-width:0}
+.tplActions,.livePreview{margin-left:auto;gap:7px;flex-wrap:wrap}
+.tplActions button{font-size:13px;padding:9px 12px}
+.livePreview{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--green)}
+.exampleField{padding:16px 24px 0;border-top:1px solid var(--line);gap:14px}
+.exampleField label{margin:0;font-size:14px}
+.exampleField input{background:#fafaf8;flex:1;padding-block:8px}
+.tplPath{margin:10px 24px 0;overflow-wrap:anywhere;font:13px/1.6 "Cascadia Mono",Consolas,"Microsoft YaHei",monospace}
+.docTabs{gap:5px;margin:16px 24px 0;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.docTabs button{font-size:13px;overflow-wrap:anywhere;max-width:100%;padding:8px 12px;color:#555c52}
+.docTabs button.current{background:#f1f1ed!important;color:#20251e}
+.docTabs button.current svg{color:var(--o)}
+.folderRoot{font-weight:620;padding:16px 24px 5px;overflow-wrap:anywhere;word-break:break-word}
+.folderRoot svg,.previewTree div svg{color:#b9833e;fill:#fff2d9}
+.previewTree,.previewTree ul{list-style:none;margin:0;padding:0 0 0 20px}
+.previewTree{margin:0 24px 14px 32px;max-height:400px;overflow:auto}
+.previewTree li{position:relative}
+.previewTree li::before{content:"";position:absolute;top:0;left:-19px;height:100%;border-left:1px solid #dfdfd8}
+.previewTree li:last-child::before{height:17px}
+.previewTree li::after{content:"";position:absolute;top:17px;left:-19px;width:17px;border-bottom:1px solid #dfdfd8}
+.previewTree div,.previewTree button{min-height:34px;padding:6px 9px;gap:9px;justify-content:flex-start;text-align:left;overflow-wrap:anywhere;max-width:100%;word-break:break-word}
+.previewTree button{color:#375a77}
+.previewDoc{padding:20px;background:#f8f8f5;max-height:440px;overflow:auto}
+.docPaper{background:white;border:1px solid var(--line);border-radius:10px;padding:19px 24px;box-shadow:0 2px 5px #00000003}
+.docTitle{color:#7a4f2c;font-weight:600;overflow-wrap:anywhere}
+.mdSource{background:none;padding:0;margin:14px 0 0;color:#343a33;font:14px/1.8 "Cascadia Mono",Consolas,"Microsoft YaHei",monospace}
+.tplFoot{background:#f9f9f6;margin:0;padding:12px 24px;border-top:1px solid var(--line)}
+.pairFields,.projectFields{align-items:flex-start;gap:14px}
+.pairFields>div,.projectFields>div{flex:1;min-width:0}
+#tplForm label{font-size:14px;color:#343932;display:flex;align-items:center;gap:8px;margin:13px 0 6px;flex-wrap:wrap}
+#tplForm label small{font-size:12px}
+#tplForm textarea{display:block}
+.varBtns{margin-left:auto;display:flex;gap:6px}
+.varBtns button{font-size:12px;padding:4px 8px;border-radius:6px;background:#f3f4ef;color:#426759}
+dialog:has(#projectSetup){width:800px;padding:30px}
+#projectSetup #name{font-size:18px;font-weight:580}
+#projectSetup label{font-size:14px}
+#projectSetup input,#projectSetup select{min-height:43px}
+#projectSetup .iconBtn{height:43px;width:39px}
+#projectSetup .flex{gap:6px}
+#projectSetup #dir{margin-top:20px;background:#f7f7f4;border-radius:10px;padding:0}
+#dir details>summary{display:flex;align-items:center;justify-content:space-between;gap:13px;list-style:none;cursor:pointer;padding:14px 16px}
+#dir summary::after{content:"";width:6px;height:6px;border:solid #73776f;border-width:0 1px 1px 0;transform:rotate(45deg);flex:none}
+#dir details[open]>summary::after{transform:rotate(225deg)}
+.targetPath{flex:1;min-width:0;overflow-wrap:anywhere}
+#projectFiles{display:block;margin-top:4px}
+.moreStructure{font-size:13px;flex:none}
+#projectPreview{border:1px solid var(--line);background:white;border-radius:0 0 10px 10px}
+#projectPreview .previewDoc,#projectPreview .previewTree{max-height:285px}
+#openHint:not(:empty){margin-top:14px;display:block;overflow-wrap:anywhere}
+#projectSetup .tagField label{display:none}
+#projectSetup .newTags[open] summary{color:var(--ink)}
+dialog:has(#projectSetup) .actions{margin-top:20px;bottom:-30px;padding:20px 0 4px}
+
+/* Tools and file activity */
+#toolCount{flex-wrap:wrap}
+#toolRows{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(306px,100%),1fr));gap:16px;max-height:none;overflow:visible;margin:10px 0}
+.toolRow{display:flex;flex-direction:column;align-items:stretch;gap:14px;padding:19px 18px 10px;border:1px solid var(--line);border-radius:14px;min-width:0;background:#fff}
+.toolRow:hover{border-color:#d5d8cf;box-shadow:0 5px 16px #29270a06}
+.toolHead{gap:12px}
+.toolHead>div,.toolTarget>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.toolGlyph{height:44px;width:44px}
+.toolGlyph svg.lucide{height:22px;width:22px}
+.toolRow p{font-size:13px;color:var(--mut);margin:0;line-height:1.65;overflow-wrap:anywhere;min-height:43px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pinTool{color:#83897d;align-self:flex-start}
+.pinTool.pinned{color:#ae5d1c}
+.pinTool.pinned svg{fill:#ffe1a6}
+.toolFoot{border-top:1px solid #efefea;padding-top:10px;gap:5px}
+.toolFoot small{margin-right:auto;color:#8b5a1a;font-size:12px}
+.toolFoot .isReady{color:#34684f;display:flex;align-items:center;gap:6px}
+.toolFoot .isReady:before{content:"";width:6px;height:6px;border-radius:50%;flex:none;background:#528c72}
+.toolFoot .outline{font-size:13px;font-weight:550;padding:7px 10px}
+.toolError{flex-basis:100%;color:#a33d1b}
+.toolTarget,.inlineLaunch{padding:11px 15px;background:#fff5ec;border:1px solid #f4d6bb;border-radius:11px;color:#853d1a;margin-bottom:18px}
+.inlineLaunch{flex-wrap:wrap}
+.inlineLaunch>div{flex:1 1 180px;min-width:0}
+.inlineLaunch small{display:block;overflow-wrap:anywhere;margin-top:4px}
+.backLink{margin-bottom:13px;color:var(--mut)}
+#launchConfirm{scroll-margin-top:16px}
+.fileIssue{margin:8px 0;padding:10px 16px;background:#fff5eb;color:#883b1f;border-radius:10px;font-size:14px;overflow-wrap:anywhere}
+.fileIssue button{flex:none}
+.feedDay{font-size:16px;margin:26px 0 6px}
+.feedFile{background:none;border-bottom:1px solid var(--line);padding:14px 0;gap:14px;margin:0;border-radius:0;display:flex}
+.feedFile:hover{background:#fbfbf8}
+.fileSymbol{display:inline-grid;place-items:center;background:#f5f5f0;width:42px;height:44px;flex:none;border-radius:10px;color:#626957}
+.fileSymbol svg.lucide{width:22px;height:22px}
+.feedName{min-width:0;flex:1}
+.feedName b,.fileMeta>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.feedName b{font-size:15px;line-height:1.6}
+.fileMeta{font-size:12px;color:var(--mut);gap:14px;margin-top:3px}
+.fileMeta .projectName{padding:0;font-size:13px;font-weight:450;color:#555c52;min-height:20px;display:block}
+.projectName:hover{color:var(--o);text-decoration:underline}
+.fileMeta time{flex:none}
+.fileMeta span:empty{display:none}
+.changeType{flex:none;font-size:12px;padding:2px 7px;border-radius:5px;font-weight:500;background:#f3f4ef;color:#565d55}
+.type0{background:#e2f2e8;color:#31694c}
+.type1{background:#e8effb;color:#335489}
+.type2{background:#fdeae4;color:#9b381c}
+.fileActions{gap:6px;flex-wrap:wrap}
+.fileActions button{font-size:13px;color:#444b40;min-height:35px}
+.fileActions button svg{width:16px}
+.moreFiles{margin:14px auto;display:flex}
+@media(min-width:1700px){
+  #toolRows{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))}
+  .tplChoice{min-height:78px}
+  .tplPreviewHead{padding:26px 32px}
+  .previewTree{max-height:620px}
+  .configBlock{grid-template-columns:minmax(320px,30%) minmax(0,1fr)}
+  .folderChips button{padding-inline:16px}
+}
+@media(max-width:1160px){
+  .templateLayout{grid-template-columns:211px minmax(0,1fr);gap:16px}
+  .templateLayout.editing{grid-template-columns:minmax(274px,42%) minmax(0,1fr)}
+  .tplPreviewHead{gap:8px;padding:16px}
+  .tplActions{margin-left:0}
+  .exampleField,.tplFoot{padding-inline:16px}
+  .tplPath,.docTabs{margin-inline:16px}
+  .settingsTabs{gap:5px}
+  .settingsTabs button{padding-inline:9px}
+  .configBlock{gap:20px}
+  .fileActions{gap:2px}
+  .feedFile{gap:9px}
+  .fileMeta{gap:8px}
+}
+@media(max-width:850px){
+  .toolRow{flex-wrap:nowrap;padding:14px 14px 9px;gap:9px}
+  .toolRow button,.inlineLaunch button,.fileActions button,.treeFile,.varBtns button,.configBlock button{min-height:42px}
+  .toolFoot .iconBtn,.fileActions .iconBtn{min-width:40px}
+  .toolHead h3{font-size:15px}
+  .toolRow p{min-height:0}
+  .toolFoot small{font-size:12px}
+  .feedFile{display:grid;grid-template-columns:42px minmax(0,1fr);gap:6px 12px}
+  .feedFile .fileActions{grid-column:1/-1;justify-content:flex-start}
+  .settingsTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:16px;padding-bottom:10px}
+  .configBlock{padding:8px 0 22px;gap:16px;grid-template-columns:minmax(0,1fr)}
+  .configIntro{gap:5px 10px}
+  .configIntro p{font-size:13px}
+  .configFields input,.configFields select,#tplForm input,#tplForm textarea,#tplForm select{font-size:16px}
+  .templateLayout.editing{grid-template-columns:minmax(0,1fr)}
+  .editing .tplPreview{position:static}
+  .exampleField{gap:9px}
+  .exampleField input{font-size:16px}
+  .templateBar{margin:0 0 14px}
+  dialog:has(#projectSetup){padding:20px}
+  dialog:has(#projectSetup) .actions{bottom:-20px}
+  .folderRoot{padding-inline:17px}
+  .previewTree{margin-inline:21px 10px}
+  .docPaper{padding:14px}
+  .previewDoc{padding:12px}
+}
+@media(max-width:650px){
+  .templateLayout{grid-template-columns:minmax(0,1fr)}
+  .tplPicker #templateList{display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:7px}
+  .tplChoice{flex:none;max-width:85%;gap:8px;scroll-snap-align:start;padding:8px 12px;min-height:58px;border-color:var(--line);margin:0 0 6px}
+  .tplChoice>svg{display:none}
+  .tplChoice .projectIcon{width:33px;height:34px}
+  .tplChoice strong{font-size:14px}
+  .tplChoice small{font-size:12px}
+  .tplPreviewHead{gap:11px}
+  .tplPreviewHead h2{font-size:17px}
+  .tplActions{width:100%;justify-content:flex-end}
+  .tplActions button,.templateBar button{font-size:13px;padding:8px 10px;min-height:42px}
+  .tplPath{font-size:12px}
+  .workbench .bar.docTabs{gap:4px;margin-inline:10px;flex-wrap:wrap}
+  .workbench .bar.docTabs>button{font-size:13px;padding:6px}
+  .docTabs button .lucide{display:none}
+  .settingsTabs button{white-space:nowrap}
+  .settingLinks{grid-template-columns:1fr}
+  .projectFields{display:block}
+  .moreStructure{display:none}
+  #projectSetup label{margin-top:10px}
+  .projectFields .flex select{flex:1}
+  .fileActions button{font-size:12px;padding:6px}
+  .fileActions button:not(.iconBtn) svg{display:none}
+  .fileMeta{flex-wrap:wrap;gap:4px 11px}
+  .fileMeta span{max-width:100%}
+  .toolFilters,.feedTabs{display:flex;flex-wrap:wrap;gap:6px}
+  #toolRows{gap:12px}
+  .toolTarget{font-size:13px}
+  .toolTarget button{flex:none}
+}
+@media(max-width:380px){
+  .workbench .bar.settingsTabs>button,.tplActions button{font-size:12px;padding-inline:5px}
+  .templateBar button{padding:7px}
+  .templateBar .sectionHead{font-size:16px}
+  .tplActions svg{display:none}
+  .configFields .binRow{gap:4px}
+  .configFields .binRow button{padding:6px}
+  .fileActions .iconBtn{min-width:32px}
+}
+
+#projectSetup #tt{max-width:100%}
+.dirBar,.dirLine{display:flex;gap:8px;align-items:center}
+.dirBar{margin:12px 0 4px}
+.dirBar b{font-size:14px;font-weight:540}
+.dirBar small,.dirBar button{font-size:12px}
+.dirBar button{color:#476055;min-height:30px;padding:4px}
+.dirLine{border-bottom:1px solid var(--line);padding-inline:9px}
+.dirLine:focus-within{background:#fff8f3}
+.dirLine>svg{color:#b1762c;fill:#fff4db}
+#dirEditor{border:1px solid #dedfd9;border-radius:9px;overflow:hidden}
+#tplForm .dirLine input{padding:5px 3px;flex:1;min-height:34px;background:none;border:0;outline:none;box-shadow:none}
+#tplForm .dirLine input:focus{color:#803914}
+.dirLine .iconBtn{min-height:32px}
+.dirLine .iconBtn svg{width:14px}
+.addLine{font-size:13px;width:100%;justify-content:flex-start;color:#536156;padding:8px 10px}
+@media(max-width:850px){.dirLine button,.dirBar button,.addLine{min-height:44px}.dirBar{flex-wrap:wrap}#tplForm .dirLine input{min-height:44px}}
+
+
+.docTitle .mut{font-size:12px;padding:6px 8px;flex-shrink:0}
+.mdFormatted{overflow-wrap:anywhere;line-height:1.75;color:#383e36;padding:10px 0 4px}
+.mdFormatted h3{font-size:19px;color:var(--ink);line-height:1.5;border-bottom:1px solid var(--line);padding-bottom:12px;margin:0 0 12px}
+.mdFormatted h4{font-size:15px;font-weight:640;margin:18px 0 5px;color:var(--ink)}
+.mdFormatted p{margin:8px 0;white-space:pre-wrap}
+.mdCheck{display:flex;align-items:center;gap:7px}
+.mdCheck svg{width:15px;color:var(--mut)}
+.mdSource{overflow-wrap:anywhere;white-space:pre-wrap}
+
+
+label.autoClock{display:flex;align-items:center;gap:9px;color:#364331;line-height:1.5;font-size:14px;cursor:pointer;padding:7px 0}
+.autoClock input[type=checkbox]{margin:0;width:17px;height:17px;flex:none;accent-color:var(--green)}
+.inlineLaunch .autoClock{font-size:13px;margin:4px 0 0;padding-bottom:0}

@@ -2,7 +2,7 @@ let starred=false,openedFiles=[],currentAsset=-1
 const starButton=x=>B(x.favorite?'已收藏':'收藏','event.stopPropagation();favorite('+x.id+')',x.favorite?'current':'mut','star')
 function assetActions(x){
   return '<div class="flex">'+B('浏览文件','browse('+x.id+')','outline','files')+starButton(x)+
-    B('编辑标签','editTask('+x.id+')','mut','tag')+'</div><small>'+E((x.tags||[]).map(t=>'#'+t).join(' '))+'</small>'+
+    B(x.tags?.length?'编辑标签':'添加标签','editTags('+x.id+')','mut','tag')+'</div><div class="tagLine">'+tagBadges(x.tags)+'</div>'+
     (x.feature?'<div class="flex"><small class="title featuredFile" title="'+E(x.feature)+'">代表作 · '+E(labelPath(x.feature))+'</small>'+B('取消代表作','setFeature(tasks['+x.id+'],null)','mut','pin-off')+'</div>':'')+
     (x.sourceId!=null?'<p>来自 '+E(x.source)+'</p>':'')
 }
@@ -21,7 +21,7 @@ function redrawGallery(){$('#results').innerHTML=realCards(filtered());lucide.cr
 function realCards(list){
   if(!list.length)return empty
   return '<div class="cards">'+list.map(x=>'<article class="card"><button class="assetCover" data-cover="'+x.id+'" onclick="browse('+x.id+')">正在读取…</button><div class="info">'+
-    '<div class="flex"><button class="title" onclick="detail('+x.id+')">'+E(x.name)+'</button>'+starButton(x)+'</div><div class="flex">'+tag(x)+'<small>'+(x.done!=null?fmt(x.done):x.paused?'已暂停':'进行中')+' · '+(elapsed(x)?duration(elapsed(x)):'未记录')+'</small>'+folderButton(x)+B('复用','create('+x.id+')','push','copy')+'</div>'+(x.feature?'<small class="featuredFile" title="'+E(x.feature)+'">代表作 · '+E(labelPath(x.feature))+'</small>':'')+'<small>'+E((x.tags||[]).map(t=>'#'+t).join(' '))+'</small></div></article>').join('')+'</div>'
+    '<div class="flex"><button class="title" onclick="detail('+x.id+')">'+E(x.name)+'</button>'+starButton(x)+'</div><div class="flex">'+tag(x)+'<small>'+(x.done!=null?fmt(x.done):x.paused?'已暂停':'进行中')+' · '+(elapsed(x)?duration(elapsed(x)):'未记录')+'</small>'+folderButton(x)+B('复用','create('+x.id+')','push','copy')+'</div>'+(x.feature?'<small class="featuredFile" title="'+E(x.feature)+'">代表作 · '+E(labelPath(x.feature))+'</small>':'')+'<div class="tagLine">'+tagBadges(x.tags,3)+'</div></div></article>').join('')+'</div>'
 }
 function best(x,files){
   if(x.feature){const chosen=files.find(f=>f.rel===x.feature);if(chosen)return chosen}
@@ -99,18 +99,19 @@ async function showAsset(el,x,item,thumb=false){
       frame.setAttribute('sandbox','')
       frame.title=rel;frame.tabIndex=thumb?-1:0
       // Only render inert markup. Strip navigation elements before attaching the document.
-      const template=document.createElement('template')
-      template.innerHTML=data
-      template.content.querySelectorAll('script,meta,link,base,iframe,object,embed,form,template,svg,math').forEach(n=>n.remove())
-      template.content.querySelectorAll('*').forEach(n=>{
+      const doc=document.implementation.createHTMLDocument('')
+      doc.documentElement.innerHTML=data
+      doc.querySelectorAll('script,meta,link,base,iframe,object,embed,form,template,svg,math').forEach(n=>n.remove())
+      doc.querySelectorAll('*').forEach(n=>{
         for(const a of [...n.attributes])if(!['class','style','id','alt'].includes(a.name))n.removeAttribute(a.name)
       })
-      frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \u0027none\u0027; style-src \u0027unsafe-inline\u0027">'+template.innerHTML
+      frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \u0027none\u0027; style-src \u0027unsafe-inline\u0027">'+doc.documentElement.innerHTML
       el.replaceChildren(frame)
     }else showText(el,thumb?data.slice(0,400):data,type==='markdown')
     if(thumb){
       const title=document.createElement('span')
-      title.textContent=labelPath(rel);el.append(title)
+      title.textContent=labelPath(rel);el.setAttribute('aria-label','预览 '+labelPath(rel));el.title=rel
+      if(!el.querySelector('.documentPreview'))el.append(title)
     }
   }catch(e){if(el.token===token)el.textContent=e.message}finally{clearTimeout(busy);if(el.token===token){el.removeAttribute('aria-busy');LoopFX.play(el,'preview')}}
 }
@@ -130,7 +131,7 @@ function tree(files,choose=false){
 }
 function browse(id,rel=null){run(async()=>{
   const x=tasks[id]
-  modal(E(x.name),'<div id="browser">正在读取…</div>'+bottom(folderButton(x,true)+B('任务详情','detail('+id+')','outline')+B('复用','create('+id+')','outline')))
+  modal(E(x.name),'<div id="browser">正在读取…</div>'+bottom(folderButton(x,true)+B('任务详情','detail('+id+')','outline')+B('复用','reusePreview('+id+')','outline')))
   dlg.classList.add('wide');LoopFX.shared(dlg)
   const view=$('#browser'),files=await api('catalog',{folder:x.folder})
   if(!view.isConnected)return
@@ -141,8 +142,14 @@ function browse(id,rel=null){run(async()=>{
   else if(rel!==null)$('#assetView').textContent='文件已移除或暂不可用，请选择其他文件。'
   lucide.createIcons()
 })}
+function reusePreview(id){
+  const rel=$('#assetName')?.dataset.file
+  create(id)
+  if(rel)$('#reuseList').dataset.pick=rel
+}
 function selectAsset(i){
   const x=tasks[currentAsset],file=openedFiles[i]
+  $('#assetName').dataset.file=file.rel
   $('#assetName').innerHTML='<span class="title" title="'+E(file.rel)+'">'+E(file.rel)+'</span>'+B(x.feature===file.rel?'已设代表作':'设为代表作','feature('+i+')',x.feature===file.rel?'current':'outline','pin')
   document.querySelectorAll('.leaf').forEach(b=>b.classList.toggle('current',b.getAttribute('onclick')==='selectAsset('+i+')'))
   showAsset($('#assetView'),x,file);lucide.createIcons()

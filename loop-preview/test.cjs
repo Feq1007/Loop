@@ -31,8 +31,9 @@ if(process.argv.includes('--agy')){
  await p.getByText('用工具打开',{exact:true}).click()
  await p.fill('#toolQuery','agy CLI')
 
- await p.getByText('启动',{exact:true}).first().click()
- await p.click('.confirmBox .primary')
+ await p.locator('.toolRow .outline').first().click()
+ await p.click('#launchConfirm .primary')
+ await p.waitForSelector('#launchConfirm .primary',{state:'detached'})
  await p.waitForSelector('dialog',{state:'hidden'})
  console.log(await p.innerText('#toast'))
  await p.reload()
