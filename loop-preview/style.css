@@ -69,3 +69,13 @@ dialog.wide{width:1040px}
 #checks button,.agenda button{font-size:12px;margin-bottom:6px}
 .pending,.parts{max-height:115px;overflow:auto}
 @media(max-width:620px){.datePair{display:grid;grid-template-columns:100%}.quickLength{flex-wrap:wrap}.liveCal{grid-template-columns:42px repeat(var(--days),minmax(104px,1fr))}}
+dialog textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px solid #dddcd6;border-radius:9px;font:inherit;line-height:1.55}
+#toolRows{margin-top:12px;max-height:53vh;overflow:auto}
+.toolRow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:12px 4px}
+.toolText{min-width:0;flex:1}
+.toolText div{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#797d77;font-size:12px;margin-top:6px}
+#toolQuery{min-width:170px}
+#group{width:auto;max-width:205px}
+#tt{max-width:56%}
+@media(max-height:900px){aside button{padding-block:8px}aside small{margin-block:9px 4px}.brand{margin-bottom:14px}}
+@media(max-width:850px){.toolRow{flex-wrap:wrap}.toolText{flex-basis:75%}}

@@ -38,7 +38,7 @@ async function persist(msg){
   }finally{document.body.inert=false;pendingWrite=false}
 }
 function workspaceNav(){
-  mountClock();mountReminders()
+  mountClock();mountReminders();centerNav()
   $('aside hr').insertAdjacentHTML('beforebegin',B('文件动态 <b id="badge"></b>','showFeed()','','activity')+B('导入项目','imports()','','folder-input')+B('暂停与回收站','bin()','','archive'))
   $('header').insertAdjacentHTML('afterend','<div id="updates"></div>')
   $('header').insertAdjacentHTML('beforeend',B('更多','workspaceMenu()','compact-menu','menu'))
@@ -62,7 +62,17 @@ async function refreshActivity(){
     const next=await api('activity',{})
     updateThumbnails(activity,next)
     activity=next
-    if(!pendingWrite&&activity.revision!==rev())activity.warning='其他窗口更新了数据，请刷新'
+    if(!pendingWrite&&activity.revision>rev()){
+      if(dlg.open)activity.warning='其他窗口更新了数据，请先关闭弹窗以同步'
+      else{
+        const [state,fresh]=await Promise.all([api('state',{}),api('tools',{})])
+        if(!pendingWrite&&!dlg.open&&state.revision>rev()){
+          const focused=document.activeElement===$('#idea')
+          toolbox=fresh;adopt(state);render()
+          if(focused)$('#idea')?.focus()
+        }
+      }
+    }
     drawBadge()
     if($('#feed'))feedContent()
     if($('#snapshot'))$('#snapshot').innerHTML=summary(tasks[+$('#snapshot').dataset.id])
@@ -99,7 +109,7 @@ function taskDetail(x,status=''){
   modal(E(x.name),'<div class="flex">'+tag(x)+'<small>'+E(x.description||'')+'</small></div>'+
     (x.folder?'<pre>'+E(x.folder)+'</pre><div id="snapshot" data-id="'+id+'">'+summary(x)+'</div>':'')+
     (x.idea?'':timerPanel(x)+(Schedule.available(x)?scheduleSummary(x):''))+(x.folder?assetActions(x):'')+'<p id="launchStatus">'+E(status)+'</p>'+bottom(B('编辑','editTask('+id+')','outline','pencil')+
-    (x.idea?B('创建目录','create('+id+')','primary'):folderButton(x,true)+(x.folder?B('启动 agy','openFolder('+id+')','outline','terminal'):'')+
+    (x.idea?B('创建目录','create('+id+')','primary'):folderButton(x,true)+(x.folder?B('用工具打开','toolCenter('+id+')','outline','boxes'):'')+
     (x.done!=null?B('重新打开','changeTask('+id+',0)','outline')+B('复用','create('+id+')','outline'):x.paused?B('恢复任务','changeTask('+id+',0)','outline'):B('暂停','changeTask('+id+',1)','outline')+B('排期','plan('+id+')','outline')+B('完成归档','finish('+id+')','outline')))))
 }
 function changeTask(id,mode){
@@ -152,7 +162,7 @@ function confirmImport(){run(async()=>{
   await save('已导入 '+selected.length+' 个项目')
 })}
 function settings(){
-  modal('设置与备份','<label>新任务工作根目录</label>'+input('rootPath',localLoop.root).replace('maxlength="100"','maxlength="4096"')+'<p><small>旧项目保持原位置，缺失的根目录会自动创建。</small></p>'+B('保存目录','updateRoot()','outline')+'<hr><h3>本机备份</h3><small>每天首次修改前备份已有记录。包含任务、排期、工时和路径设置，不含项目文件与扫描历史。恢复前自动备份当前数据。</small><pre id="backupPath"></pre><div id="copies"></div>'+bottom(B('立即备份','copies(true)','primary','database')))
+  modal('设置与备份',B('目录与全局快捷键','integrationSettings()','outline','keyboard')+B('任务模板','templateCenter()','outline','folders')+'<label>新任务工作根目录</label>'+input('rootPath',localLoop.root).replace('maxlength="100"','maxlength="4096"')+'<p><small>旧项目保持原位置，缺失的根目录会自动创建。</small></p>'+B('保存目录','updateRoot()','outline')+'<hr><h3>本机备份</h3><small>每天首次修改前备份已有记录。包含任务、排期、工时和路径设置，不含项目文件与扫描历史。恢复前自动备份当前数据。</small><pre id="backupPath"></pre><div id="copies"></div>'+bottom(B('立即备份','copies(true)','primary','database')))
   copies(false)
 }
 function updateRoot(){run(async()=>{
@@ -181,7 +191,8 @@ async function boot(){
     const result=await api('save',{tasks,epoch,revision:0})
     adopt({...state,...result,tasks})
   }else adopt(state)
-  render();resumeCheck();await refreshActivity()
+  toolbox=await api('tools',{})
+  render();if(location.hash==='#capture')captureShortcut();else resumeCheck();await refreshActivity()
   setInterval(refreshActivity,4000)
   window.addEventListener('focus',refreshActivity)
 }

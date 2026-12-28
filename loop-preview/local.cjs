@@ -1,3 +1,4 @@
+const box=require('./toolbox.cjs')
 const assets=require('./assets.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -13,8 +14,7 @@ function slug(s){
   let name = Array.from(s.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'_')).slice(0,60).join('').replace(/[. ]+$/,'') || '新任务'
   return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)?'_'+name:name
 }
-function create(name,c,base=root){
-  const t=templates[c]
+function create(name,c,base=root,t=templates[c]){
   if(typeof name!=='string'||!name.trim()||name.length>100||!Number.isInteger(c)||!t)throw Error('目标或模板无效')
   fs.mkdirSync(base,{recursive:true})
   let folder
@@ -23,10 +23,10 @@ function create(name,c,base=root){
     try {fs.mkdirSync(folder);break} catch(e){if(e.code!=='EEXIST'||n===1000)throw e}
   }
   try {
-    for(const d of t.dirs)fs.mkdirSync(path.join(folder,d))
+    for(const d of t.dirs)fs.mkdirSync(path.join(folder,d),{recursive:true})
     const write=(file,lines)=>fs.writeFileSync(path.join(folder,file),lines.join('\n\n')+'\n',{flag:'wx'})
     write('目标.md',['# '+name,'类型：'+t.name+' · '+new Date().toLocaleDateString('zh-CN'),'## 工作说明','请先阅读 [任务指南]('+t.doc+')。','## 完成条件','- [ ] 核对目标与交付要求\n- [ ] 最终文件已整理到成果目录'])
-    write(t.doc,['# '+name+' · '+t.name,t.guide,...t.sections.map(s=>'## '+s+'\n\n- 待补充')])
+    write(t.doc,['# '+name+' · '+t.name,t.guide.replaceAll('{{目标}}',()=>name).replaceAll('{{日期}}',new Date().toLocaleDateString('zh-CN')),...t.sections.map(s=>'## '+s+'\n\n- 待补充')])
     return folder
   }catch(e){throw Error('初始化未完成，请检查 '+folder+' '+e.message)}
 }
@@ -55,6 +55,11 @@ function launch(folder){
 module.exports={create,launch,templates}
 if(require.main===module){
   const host='127.0.0.1',port=Number(process.env.LOOP_PORT||47832),origin='http://'+host+':'+port
+  const shortcut=require('./shortcut.cjs').shortcuts(()=>{
+    spawnSync('cmd.exe',['/d','/c','start','',origin+'/#capture'],{windowsHide:true})
+  })
+  const settings=()=>store.config().prefs||{custom:[],pins:[],templates:[],hotkey:process.env.LOOP_PORT?'':'Ctrl+Alt+L'}
+  const toolsState=()=>({prefs:settings(),hotkeyStatus:shortcut.status(),...box.inventory(settings())})
   function ready(){
     console.log('Loop '+origin+' · '+root)
     if(process.argv.includes('--open')){
@@ -68,9 +73,9 @@ if(require.main===module){
     res.setHeader('X-Content-Type-Options','nosniff')
     if(req.headers.host!==host+':'+port)return res.writeHead(403).end()
     const file=req.url==='/'?'index.html':req.url.slice(1)
-    if(req.method==='GET'&&['index.html','app.js','icons.js','style.css','workspace.js','assets.js','time.js','timer.js','schedule.js','planner.js'].includes(file)){
+    if(req.method==='GET'&&['index.html','app.js','icons.js','style.css','workspace.js','assets.js','time.js','timer.js','schedule.js','planner.js','extensions.js'].includes(file)){
       let body=fs.readFileSync(path.join(__dirname,file),'utf8')
-      if(file==='index.html')body=body.replace('</body>','<script src="time.js"></script><script src="timer.js"></script><script src="assets.js"></script><script src="schedule.js"></script><script src="planner.js"></script><script src="workspace.js"></script></body>').replace('<script','<script>window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1})+';'+slug.toString()+'</script><script')
+      if(file==='index.html')body=body.replace('</body>','<script src="time.js"></script><script src="timer.js"></script><script src="assets.js"></script><script src="schedule.js"></script><script src="planner.js"></script><script src="extensions.js"></script><script src="workspace.js"></script></body>').replace('<script','<script>window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1,extensions:1})+';'+slug.toString()+'</script><script')
       return res.writeHead(200,{'Content-Type':({'html':'text/html','js':'text/javascript','css':'text/css'})[file.split('.').pop()]+'; charset=utf-8'}).end(body)
     }
     if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return res.writeHead(403).end()
@@ -80,6 +85,27 @@ if(require.main===module){
       for await(const chunk of req){data+=chunk;if(data.length>8388608)throw Error('请求过长')}
       const b=JSON.parse(data),{name,c,folder}=b
       res.setHeader('Content-Type','application/json')
+      if(file==='tools')return res.end(JSON.stringify(toolsState()))
+      if(file==='preferences'){
+        store.check(b.revision)
+        const previous=settings(),prefs=box.checkPrefs(b.prefs)
+        if(previous.hotkey!==prefs.hotkey||b.retry)await shortcut.set(prefs.hotkey)
+        try{
+          const result=store.preferences(prefs,b.revision)
+          return res.end(JSON.stringify({...toolsState(),revision:result.revision}))
+        }catch(e){await shortcut.set(previous.hotkey);throw e}
+      }
+      if(file==='tool'){
+        const tool=box.inventory(settings()).items.find(t=>t.id===b.id)
+        if(folder)store.linked(folder)
+        if(!b.showFolder&&tool?.program!==b.program)throw Error('程序入口已更改，请刷新确认')
+        return res.end(JSON.stringify(await box.startTool(tool,folder,b.showFolder)))
+      }
+      const make=()=>{
+        const template=b.templateId?settings().templates.find(t=>t.id===b.templateId):templates[c]
+        if(!template)throw Error('模板已改变，请刷新')
+        return create(name,c,store.config().root,template)
+      }
       if(file==='catalog'||file==='preview'){
         store.linked(folder)
         if(file==='preview')return assets.preview(folder,b.rel,res)
@@ -88,12 +114,12 @@ if(require.main===module){
       if(file==='create'&&b.files?.length){
         store.check(b.revision)
         store.linked(b.source)
-        const dest=assets.copySelected(b.source,b.files,()=>create(name,c,store.config().root))
+        const dest=assets.copySelected(b.source,b.files,make)
         return res.end(JSON.stringify({folder:dest}))
       }
       if(!['explore','create','open'].includes(file))return res.end(JSON.stringify(store.handle(file,b)))
       if(file==='create')store.check(b.revision)
-      res.end(JSON.stringify(file==='explore'?await explore(folder):file==='create'?{folder:create(name,c,store.config().root)}:{pid:launch(folder)}))
+      res.end(JSON.stringify(file==='explore'?await explore(folder):file==='create'?{folder:make()}:{pid:launch(folder)}))
     }catch(e){res.writeHead(400).end(JSON.stringify({error:e.message}))}
   })
   server.once('error',async err=>{
@@ -101,7 +127,7 @@ if(require.main===module){
     try{
       const response=await fetch(origin+'/',{redirect:'error',signal:AbortSignal.timeout(3000)})
       const html=await response.text()
-      if(response.ok && html.includes('window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1})+';')){
+      if(response.ok && html.includes('window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1,extensions:1})+';')){
         console.log('Loop 已在运行，复用本地服务。')
         return ready()
       }
@@ -110,6 +136,7 @@ if(require.main===module){
     process.exitCode=1
   })
   server.listen(port,host,()=>{store=require('./store.cjs').openStore(root)
+    shortcut.set(settings().hotkey).catch(shortcut.failed)
     const checkDue=()=>store.notify().catch(e=>console.warn(e.message))
     checkDue()
     setInterval(checkDue,15000)

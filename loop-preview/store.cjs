@@ -34,6 +34,12 @@ function openStore(initial){
   function check(rev){
     if(config().revision!==rev)throw Error('其他页面已更新，请刷新后重试')
   }
+  function preferences(prefs,revision){
+    check(revision)
+    const next={...config(),prefs,revision:revision+1}
+    db.prepare('UPDATE config SET body=? WHERE id=1').run(JSON.stringify(next))
+    return next
+  }
   function write(state,rev){
     check(rev)
     const {tasks,epoch}=state, root=directory(state.root)
@@ -63,7 +69,7 @@ function openStore(initial){
     const day=new Date().toISOString().slice(0,10)
     const previous=config()
     if(rev>0&&previous.backupDay!==day)backup()
-    const next={root,revision:rev+1,epoch,backupDay:rev>0?day:null}
+    const next={prefs:previous.prefs,root,revision:rev+1,epoch,backupDay:rev>0?day:null}
     db.exec('BEGIN IMMEDIATE')
     try{
       check(rev)
@@ -127,6 +133,6 @@ function openStore(initial){
   }
   sync()
   const notify=require('./reminders.cjs').notifier(db)
-  return {handle,check,linked,config,notify:()=>notify(read().tasks),close(){watch.close();db.close()}}
+  return {handle,check,linked,config,preferences,notify:()=>notify(read().tasks),close(){watch.close();db.close()}}
 }
 module.exports={openStore}
