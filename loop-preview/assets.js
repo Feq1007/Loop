@@ -3,6 +3,7 @@ const starButton=x=>B(x.favorite?'已收藏':'收藏','event.stopPropagation();f
 function assetActions(x){
   return '<div class="flex">'+B('浏览文件','browse('+x.id+')','outline','files')+starButton(x)+
     B('编辑标签','editTask('+x.id+')','mut','tag')+'</div><small>'+E((x.tags||[]).map(t=>'#'+t).join(' '))+'</small>'+
+    (x.feature?'<div class="flex"><small class="title featuredFile" title="'+E(x.feature)+'">代表作 · '+E(labelPath(x.feature))+'</small>'+B('取消代表作','setFeature(tasks['+x.id+'],null)','mut','pin-off')+'</div>':'')+
     (x.sourceId!=null?'<p>来自 '+E(x.source)+'</p>':'')
 }
 async function favorite(id){
@@ -15,12 +16,12 @@ function gallery(){
     B('只看收藏','starred=!starred;render()',starred?'current':'outline','star')+
     '<input placeholder="搜索名称、标签、代表作…" value="'+E(q)+'" oninput="q=this.value;redrawGallery()"></div><div id="results">'+realCards(filtered())+'</div>'
 }
-function filtered(){return done().filter(x=>(filter<0||filter===x.c)&&(!starred||x.favorite)&&match(x,q))}
+function filtered(){return resultsList().filter(x=>(filter<0||filter===x.c)&&(!starred||x.favorite)&&match(x,q))}
 function redrawGallery(){$('#results').innerHTML=realCards(filtered());lucide.createIcons()}
 function realCards(list){
   if(!list.length)return empty
   return '<div class="cards">'+list.map(x=>'<article class="card"><button class="assetCover" data-cover="'+x.id+'" onclick="browse('+x.id+')">正在读取…</button><div class="info">'+
-    '<div class="flex"><button class="title" onclick="detail('+x.id+')">'+E(x.name)+'</button>'+starButton(x)+'</div><div class="flex">'+tag(x)+'<small>'+fmt(x.done)+' · '+(elapsed(x)?duration(elapsed(x)):'未记录')+'</small>'+folderButton(x)+B('复用','create('+x.id+')','push','copy')+'</div><small>'+E((x.tags||[]).map(t=>'#'+t).join(' '))+'</small></div></article>').join('')+'</div>'
+    '<div class="flex"><button class="title" onclick="detail('+x.id+')">'+E(x.name)+'</button>'+starButton(x)+'</div><div class="flex">'+tag(x)+'<small>'+(x.done!=null?fmt(x.done):x.paused?'已暂停':'进行中')+' · '+(elapsed(x)?duration(elapsed(x)):'未记录')+'</small>'+folderButton(x)+B('复用','create('+x.id+')','push','copy')+'</div>'+(x.feature?'<small class="featuredFile" title="'+E(x.feature)+'">代表作 · '+E(labelPath(x.feature))+'</small>':'')+'<small>'+E((x.tags||[]).map(t=>'#'+t).join(' '))+'</small></div></article>').join('')+'</div>'
 }
 function best(x,files){
   if(x.feature){const chosen=files.find(f=>f.rel===x.feature);if(chosen)return chosen}
@@ -46,6 +47,7 @@ const observer=new IntersectionObserver(entries=>{
     const x=tasks[+el.dataset.cover]
     api('catalog',{folder:x.folder}).then(files=>{
       if(!el.isConnected)return
+      if(x.feature&&!files.some(f=>f.rel===x.feature)){el.textContent='代表作已移除或不可用 · 点击重新选择';return}
       const item=best(x,files)
       if(item)return showAsset(el,x,item,true)
       el.textContent='暂无可展示文件'
@@ -126,7 +128,7 @@ function tree(files,choose=false){
   const renderNode=n=>[...n.dirs].map(([dir,sub])=>'<details open><summary>'+E(dir)+'</summary>'+renderNode(sub)+'</details>').join('')+n.items.join('')
   return renderNode(top)||empty
 }
-function browse(id){run(async()=>{
+function browse(id,rel=null){run(async()=>{
   const x=tasks[id]
   modal(E(x.name),'<div id="browser">正在读取…</div>'+bottom(folderButton(x,true)+B('任务详情','detail('+id+')','outline')+B('复用','create('+id+')','outline')))
   dlg.classList.add('wide');LoopFX.shared(dlg)
@@ -134,7 +136,9 @@ function browse(id){run(async()=>{
   if(!view.isConnected)return
   currentAsset=id;openedFiles=files
   view.innerHTML='<div class="fileTree">'+tree(files)+'</div><section><div class="flex" id="assetName"></div><div id="assetView"></div></section>'
-  if(files.length)selectAsset(files.indexOf(best(x,files)))
+  const index=rel===null?files.indexOf(best(x,files)):files.findIndex(f=>f.rel===rel)
+  if(index>=0)selectAsset(index)
+  else if(rel!==null)$('#assetView').textContent='文件已移除或暂不可用，请选择其他文件。'
   lucide.createIcons()
 })}
 function selectAsset(i){
@@ -145,13 +149,24 @@ function selectAsset(i){
 }
 async function feature(i){
   const x=tasks[currentAsset]
-  x.feature=x.feature===openedFiles[i].rel?null:openedFiles[i].rel
-  await save(x.feature?'已设为代表作':'已恢复自动选取')
+  return setFeature(x,x.feature===openedFiles[i].rel?null:openedFiles[i].rel)
+}
+async function setFeature(x,rel){
+  x.feature=rel
+  x.featureAt=rel?Date.now():null
+  await save(rel?'已加入成果库 · '+cats[x.c]:x.done!=null?'已恢复自动选取':'已取消代表作，任务状态未变')
 }
 function reuseOptions(x){
   $('#dir').insertAdjacentHTML('afterend','<label id="fileCount">勾选复用文件 · 默认仅建目录</label><div id="reuseList" class="fileTree">正在读取…</div><small>保留相对路径，同名模板文件移入新目录的「原项目资料」。</small>')
   const el=$('#reuseList')
-  api('catalog',{folder:x.folder}).then(files=>el.innerHTML=tree(files,true)).catch(e=>el.textContent=e.message)
+  api('catalog',{folder:x.folder}).then(files=>{
+    el.innerHTML=tree(files,true)
+    if(el.dataset.pick){
+      const input=[...el.querySelectorAll('input')].find(b=>b.value===el.dataset.pick)
+      if(input){input.checked=true;countFiles()}
+      else if(el.isConnected)toast('所选文件已不可用，请重新选择')
+    }
+  }).catch(e=>el.textContent=e.message)
 }
 function countFiles(){$('#fileCount').textContent='已选 '+document.querySelectorAll('#reuseList input:checked').length+' 个文件'}
 function selectedFiles(id){

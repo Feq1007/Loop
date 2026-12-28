@@ -80,3 +80,14 @@ dialog textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px
 @media(max-height:900px){aside button{padding-block:8px}aside small{margin-block:9px 4px}.brand{margin-bottom:14px}}
 @media(max-width:850px){.toolRow{flex-wrap:wrap}.toolText{flex-basis:75%}}
 @media(min-width:1600px){main .cards{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}}
+.featuredFile{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:8px;color:#377665}
+.feedProject{border-bottom:1px solid var(--line);padding:10px 0}
+.feedProject summary,.feedFile{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.feedProject summary{cursor:pointer;padding:6px 0}
+.feedProject summary::before{content:'›';font-size:20px}
+.feedProject[open] summary::before{transform:rotate(90deg)}
+.feedProject .title{flex:1;min-width:100px;overflow-wrap:anywhere;white-space:normal}
+.feedProject .bar{margin:12px 0}
+.feedFile{padding:10px;background:#f8f8f5;border-radius:9px;margin-top:6px}
+.feedFile button{padding:6px 8px}
+@media(max-width:620px){.feedFile .title{flex-basis:100%}}

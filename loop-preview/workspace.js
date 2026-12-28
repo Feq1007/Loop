@@ -94,6 +94,7 @@ function showFeed(){
 }
 function rescan(){run(async()=>{await api('rescan',{});$('#feed').innerHTML='正在核对文件…';setTimeout(refreshActivity,600)})}
 function feedContent(){
+  const expanded=new Set([...document.querySelectorAll('#feed details[open]')].map(el=>el.dataset.id))
   $('#feed').dataset.content=JSON.stringify(activity)
   localStorage.setItem('loop-seen',String(Object.values(activity.items).reduce((max,m)=>Math.max(max,m.history?.[0]?.seen||0),0)))
   drawBadge()
@@ -102,11 +103,28 @@ function feedContent(){
   $('#feed').innerHTML=(activity.warning?'<p class="warn">'+E(activity.warning)+'</p>':'')+
     (activity.found.length?B('发现 '+activity.found.length+' 个未关联目录 · 选择导入','imports(true)','current'):'')+
     (list.sort((a,b)=>rank(b)-rank(a)).map(x=>{
-      const m=activity.items[x.folder],h=m?.history?.[0]
-      return '<div class="row" onclick="detail('+x.id+')"><div class="title">'+E(x.name)+'<br><small>'+E(m?.error|| (h?h.type+' · '+h.file:m?.recent?.[0]?.file||'暂无变化'))+'</small></div>'+(h?'<small>'+stamp(h.seen)+'</small>':'')+folderButton(x)+'</div>'
+      const m=activity.items[x.folder],id=x.id
+      const changes=[...new Map([...(m?.history||[]),...(m?.recent||[])].reverse().map(a=>[a.file,a])).values()].sort((a,b)=>(b.seen||b.time)-(a.seen||a.time))
+      const top=changes[0]
+      const title=m?.error||(top?(top.type||'最近')+' · '+top.file:'暂无变化')
+      return '<details class="feedProject" data-id="'+id+'" '+(expanded.has(String(id))?'open':'')+'><summary><span class="title">'+E(x.name)+'<br><small>'+E(title)+'</small></span><small>'+(top?stamp(top.seen||top.time):'')+'</small></summary>'+
+        '<div class="bar">'+B('任务详情','detail('+id+')','outline')+(m?.error?B('重新关联','editTask('+id+')','outline'):folderButton(x,true)+B('浏览文件','browse('+id+')','outline')+(x.done==null&&!x.paused?B('完成归档','finish('+id+')','outline'):''))+'</div>'+
+        (m?.error?'':changes.map(a=>'<div class="feedFile" data-file="'+E(a.file)+'"><span class="title" title="'+E(a.file)+'">'+E(a.file)+'<br><small>'+(a.type||'最近')+' · '+stamp(a.seen||a.time)+'</small></span>'+
+          (a.type==='移除'?'<small>文件已移除</small>':B('预览','feedFile(this,0)','outline')+B(x.feature===a.file?'取消代表作':'设为代表作','feedFile(this,1)',x.feature===a.file?'current':'mut')+B('复用','feedFile(this,2)','mut'))+'</div>').join(''))+'</details>'
     }).join('')||empty)
   lucide.createIcons()
 }
+function feedFile(button,action){run(async()=>{
+  const id=+button.closest('details').dataset.id,x=tasks[id],rel=button.closest('[data-file]').dataset.file
+  if(action===0)return browse(id,rel)
+  if(action===1&&x.feature===rel)return setFeature(x,null)
+  const files=await api('catalog',{folder:x.folder})
+  if(!button.isConnected||tasks[id]!==x)return
+  if(!files.some(f=>f.rel===rel))throw Error('文件已移除或不可用，请重新扫描')
+  if(action===1)return setFeature(x,rel)
+  create(id)
+  $('#reuseList').dataset.pick=rel
+})}
 function deleteButton(x){
   return B(x.idea?'删除灵感':'删除项目','trashProject('+x.id+')','mut push','trash-2')
 }
