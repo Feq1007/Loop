@@ -110,6 +110,10 @@ dialog textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px
 .latestIdea .convert{flex-direction:row-reverse;font-size:13px;padding:0 9px;min-height:38px}
 .latestIdea .convert .lucide{width:15px}
 .latestIdea+.grid{margin-top:12px}
+.failedIdeas{margin-top:12px;color:#a53715;font-size:14px}
+.failedIdeas .flex{padding:6px 12px;border-radius:10px;background:#fff3e9}
+.failedIdeas .title{color:#292c27;white-space:normal;overflow-wrap:anywhere}
+.failedIdeas button{min-height:40px}
 .ideaList{margin-top:20px}
 .ideaList .row>svg{color:#ae481d;flex:none}
 .ideaList .title{white-space:normal;overflow-wrap:anywhere}

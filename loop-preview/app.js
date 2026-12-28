@@ -12,7 +12,7 @@ let shift=epoch-Number(localStorage.getItem(key+'-day')||epoch)
 for(let x of tasks){x.d-=shift;if(x.done!=null)x.done-=shift}
 function toast(s){LoopFX.notify(s)}
 async function save(msg,redraw=render){
-  if(window.localLoop?.sqlite)return persist(msg,redraw)
+  if(window.localLoop?.sqlite)return persist(msg)
   try{
     localStorage.setItem(key,JSON.stringify(tasks))
     localStorage.setItem(key+'-day',epoch)
@@ -76,28 +76,35 @@ function inbox(){
     rows(list):'<div class="empty">保存的灵感会出现在这里</div>')+'</section>'
 }
 let savingIdea=false
+const ideaQueue=[],failedIdeas=[]
 function mountCapture(focus){
   const field=$('#idea')
   if(!field)return
   const form=field.form,button=form.querySelector('button')
   let composing=false
   field.value=homeDraft
-  const update=()=>{button.disabled=savingIdea||!field.value.trim()}
+  const update=()=>{button.disabled=!field.value.trim()}
   field.oninput=update
   field.oncompositionstart=()=>{composing=true}
   field.oncompositionend=()=>{composing=false;update()}
   field.onkeydown=e=>{
     if(e.key!=='Enter'||e.isComposing||e.keyCode===229||composing)return
     e.preventDefault()
-    if(e.repeat||savingIdea||e.altKey||e.shiftKey)return
-    if(e.ctrlKey)return newTaskFromDraft()
+    if(e.repeat||e.altKey||e.shiftKey)return
+    if(e.ctrlKey){if(!savingIdea)newTaskFromDraft();return}
     if(!button.disabled)form.requestSubmit()
   }
   form.onsubmit=e=>{
     e.preventDefault()
-    if(!composing)capture(field)
+    if(composing||!field.value.trim())return
+    const draft=field.value
+    field.value=homeDraft=''
+    update()
+    field.focus({preventScroll:true})
+    queueIdea(draft)
   }
   update()
+  showFailedIdeas()
   if(focus&&!document.querySelector('dialog[open]'))field.focus({preventScroll:true})
 }
 function showSavedIdea(item){
@@ -115,22 +122,52 @@ function showSavedIdea(item){
   lucide.createIcons()
   LoopFX.play(list?.firstElementChild||$('.latestIdea'),'list')
 }
-async function capture(field){
-  const name=field.value.trim()
-  if(!name||savingIdea)return
+function showFailedIdeas(){
+  $('.failedIdeas')?.remove()
+  if(!failedIdeas.length)return
+  const rows=failedIdeas.map((text,i)=>'<div class="flex"><span>未保存</span><span class="title">'+
+    E(text)+'</span>'+B('重试','retryIdea('+i+')','outline')+'</div>')
+  $('.hero').insertAdjacentHTML('afterend','<section class="failedIdeas" role="alert">'+rows.join('')+'</section>')
+  LoopFX.play($('.failedIdeas'),'error')
+}
+function retryIdea(i){
+  const [text]=failedIdeas.splice(i,1)
+  showFailedIdeas()
+  $('#idea').focus({preventScroll:true})
+  queueIdea(text)
+}
+async function saveIdea(name){
+  if(window.localLoop?.sqlite)return persistIdea(name)
   const item={id:tasks.length,name,idea:true,c:null,tool:'',t:null,d:0,len:60,done:null}
-  savingIdea=true
-  field.form.querySelector('button').disabled=true
   tasks.push(item)
+  if(await save('已保存到灵感箱',()=>showSavedIdea(item)))return true
+  tasks.pop()
+  return false
+}
+async function queueIdea(text){
+  // Keep the field responsive while the previous line is being saved.
+  ideaQueue.push(text)
+  if(savingIdea)return
+  savingIdea=true
+  const hint=$('#idea').placeholder
+  const delay=setTimeout(()=>{if($('#idea'))$('#idea').placeholder='保存中，可以继续写…'},250)
   try{
-    if(await save('已保存到灵感箱',()=>showSavedIdea(item))){
-      if(field.value.trim()===name)field.value=''
-      homeDraft=field.value
-    }else if(tasks.at(-1)===item)tasks.pop()
+    while(ideaQueue.length){
+      const draft=ideaQueue.shift()
+      if(await saveIdea(draft.trim()))continue
+      const field=$('#idea')
+      if(!field.value&&!ideaQueue.length){
+        field.value=draft
+        field.dispatchEvent(new Event('input'))
+      }else{
+        failedIdeas.push(draft)
+        showFailedIdeas()
+      }
+    }
   }finally{
+    clearTimeout(delay)
+    if($('#idea'))$('#idea').placeholder=hint
     savingIdea=false
-    field.form.querySelector('button').disabled=!field.value.trim()
-    field.focus({preventScroll:true})
   }
 }
 function newTaskFromDraft(){
@@ -180,12 +217,18 @@ $('#ok').innerHTML=B('移回待排','schedule('+[id,d,'null',l]+')','outline')+(
 function suggest(id,t){$('#tm').value=t;check(id)}
 function schedule(id,d,t,len){if(window.localLoop?.timer)tasks[id].estimate??=tasks[id].len;Object.assign(tasks[id],{d,t,len});save('排期已更新')}
 function about(){if(window.localLoop?.sqlite)return settings();if(window.localLoop)return modal("Loop 本地版","任务目录："+E(localLoop.root)+"<p>任务索引存在当前浏览器。复用只继承模板，不复制文件。</p>");modal('Loop · 交互原型','<p>示例数据与新增记录保存在当前浏览器中。示例封面按分类生成。</p><p>目录创建、文件复用和外部工具启动仅作演示。周排期检查 08:00 至 22:00 内的 Loop 任务。</p><p>Ctrl + K 搜索，Enter 记灵感，Ctrl + Enter 进入创建预览。</p>')}
-document.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!document.querySelector('dialog[open]'))search()}}
+document.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!savingIdea&&!document.querySelector('dialog[open]'))search()}}
 if(!window.localLoop?.sqlite)render()
 
 
 async function api(action,data){
-  let res;try{res=await fetch('/'+action,{signal:AbortSignal.timeout(16000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})}catch{throw Error('未收到本地服务响应。请检查 Start-Loop.cmd 是否运行，核对目录后再重试。')}
+  let res
+  try{
+    res=await fetch('/'+action,{signal:AbortSignal.timeout(16000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  }catch{
+    if(action==='capture')throw Error('请检查 Start-Loop.cmd 是否运行，重试前先核对灵感箱。')
+    throw Error('未收到本地服务响应。请检查 Start-Loop.cmd 是否运行，核对目录后再重试。')
+  }
   const result=await res.json()
   if(!res.ok)throw Error(result.error)
   return result

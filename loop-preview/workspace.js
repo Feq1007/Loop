@@ -20,7 +20,38 @@ function adopt(state){
   for(const x of tasks){x.d+=state.epoch-epoch;if(x.done!=null)x.done+=state.epoch-epoch;migrateTime(x,epoch)}
   lastSaved=structuredClone(tasks)
 }
-async function persist(msg,redraw){
+async function persistIdea(name){
+  if(pendingWrite)return false
+  pendingWrite=true
+  const locked=document.querySelectorAll('aside,main > :not(.hero)')
+  for(const el of locked)el.inert=true
+  let result
+  try{
+    if(localLoop.capture!==2)throw Error('请关闭旧服务并重新运行 Start-Loop.cmd')
+    result=await api('capture',{name,epoch,revision:rev()})
+  }catch(e){
+    errorBox(Error('未确认保存，输入已保留 · '+e.message))
+    return false
+  }finally{
+    for(const el of locked)el.inert=false
+    pendingWrite=false
+  }
+  if(result.state){
+    // A second window wrote first. Reconcile the complete list, keeping the next draft.
+    adopt(result.state)
+    if(result.state.prefs)toolbox.prefs=result.state.prefs
+    render()
+  }else{
+    localLoop.revision=result.revision
+    const item={...result.item,d:0}
+    tasks.push(item)
+    lastSaved.push(structuredClone(item))
+    showSavedIdea(item)
+  }
+  toast('已保存到灵感箱')
+  return true
+}
+async function persist(msg){
   if(pendingWrite)return false
   pendingWrite=true
   document.body.inert=true
@@ -29,13 +60,12 @@ async function persist(msg,redraw){
     const result=await api('save',{tasks,epoch,revision:rev()})
     localLoop.revision=result.revision
     lastSaved=structuredClone(tasks)
-    dlg.close();redraw();toast(msg)
+    dlg.close();render();toast(msg)
     refreshActivity()
     return true
   }catch(e){
     tasks=structuredClone(lastSaved)
-    errorBox(Error(savingIdea?'灵感未保存，输入已保留 · '+e.message:
-      '未保存 · '+e.message+'。如已建目录，可在文件动态中导入。'))
+    errorBox(Error('未保存 · '+e.message+'。如已建目录，可在文件动态中导入。'))
     return false
   }finally{document.body.inert=false;pendingWrite=false}
 }

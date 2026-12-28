@@ -69,6 +69,31 @@ function openStore(initial){
     db.prepare('UPDATE config SET body=? WHERE id=1').run(JSON.stringify(next))
     return next
   }
+  function dailyBackup(previous){
+    if(!previous.revision)return null
+    const day=new Date().toISOString().slice(0,10)
+    if(previous.backupDay!==day)backup()
+    return day
+  }
+  function capture({name,epoch,revision}){
+    if(typeof name!=='string'||!name.trim()||name.trim().length>90||
+      !Number.isSafeInteger(epoch)||!Number.isSafeInteger(revision))throw Error('灵感内容或日期无效')
+    // Allocate the id against the latest state, including writes from other capture windows.
+    db.exec('BEGIN IMMEDIATE')
+    try{
+      const next=config(),stale=next.revision!==revision
+      const {id}=db.prepare('SELECT COALESCE(MAX(id),-1)+1 AS id FROM tasks').get()
+      next.backupDay=dailyBackup(next)
+      next.revision++
+      if(!id)next.epoch=epoch
+      const item={id,name:name.trim(),idea:true,c:null,tool:'',t:null,d:epoch-next.epoch,len:60,done:null}
+      db.prepare('INSERT INTO tasks VALUES(?,?)').run(id,JSON.stringify(item))
+      db.prepare('UPDATE config SET body=? WHERE id=1').run(JSON.stringify(next))
+      const result=stale?{state:read()}:{item,revision:next.revision}
+      db.exec('COMMIT')
+      return result
+    }catch(e){db.exec('ROLLBACK');throw e}
+  }
   function write(state,rev){
     check(rev)
     const {tasks,epoch}=state, root=directory(state.root)
@@ -97,10 +122,8 @@ function openStore(initial){
         paths.add(key)
       }
     }
-    const day=new Date().toISOString().slice(0,10)
     const previous=config()
-    if(rev>0&&previous.backupDay!==day)backup()
-    const next={categories:names,prefs:previous.prefs,root,revision:rev+1,epoch,backupDay:rev>0?day:null}
+    const next={categories:names,prefs:previous.prefs,root,revision:rev+1,epoch,backupDay:dailyBackup(previous)}
     db.exec('BEGIN IMMEDIATE')
     try{
       check(rev)
@@ -126,6 +149,7 @@ function openStore(initial){
   function handle(action,b){
     switch(action){
       case 'state':return read()
+      case 'capture':return capture(b)
       case 'save':return write({...b,root:config().root},b.revision)
       case 'root':{
         check(b.revision)

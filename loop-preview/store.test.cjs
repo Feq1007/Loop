@@ -50,6 +50,22 @@ async function run(){
   await until(x=>x.error)
   assert.deepEqual(new Set(call('activity').found),new Set([folder+'2',nested]))
   assert.equal(call('state').tasks.length,1)
-  console.log('PASS SQLite, revisions, backup/restore, live and offline changes, missing folder')
+  const old=call('state'),base={epoch:old.epoch+1,revision:old.revision}
+  for(const name of ['  ',null,'长'.repeat(91)]){
+    assert.throws(()=>call('capture',{...base,name}),/灵感内容或日期无效/)
+  }
+  assert.deepEqual(call('state'),old)
+  const {item,revision}=call('capture',{...base,name:'  临时灵感  ',folder,c:0})
+  assert.equal(item.name,'临时灵感')
+  assert.ok(item.idea&&item.c===null&&!item.folder&&item.d===1)
+  assert.equal(revision,old.revision+1)
+  const updated=call('capture',{...base,name:'另一个窗口'}).state
+  assert.deepEqual(updated.tasks[0],old.tasks[0])
+  assert.deepEqual(updated.tasks.slice(1).map(x=>x.id),[1,2])
+  assert.throws(()=>call('save',old),/其他页面已更新/)
+  const copy=call('backup').files[0]
+  const cleared=call('save',{...updated,tasks:[]})
+  assert.deepEqual(call('restore',{file:copy,revision:cleared.revision}).tasks,updated.tasks)
+  console.log('PASS SQLite, append-only capture, revisions, backup/restore, live and offline changes, missing folder')
 }
 run().finally(()=>db?.close())
