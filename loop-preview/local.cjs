@@ -29,8 +29,20 @@ function create(name,c){
     return folder
   }catch(e){throw Error('初始化未完成，请检查 '+folder+' '+e.message)}
 }
+function validate(folder){
+  if(typeof folder!=='string'||path.resolve(folder)!==folder||path.dirname(folder)!==root||!fs.existsSync(folder)||fs.lstatSync(folder).isSymbolicLink()||!fs.statSync(folder).isDirectory()||!fs.existsSync(path.join(folder,'目标.md')))throw Error('找不到 Loop 任务目录')
+}
+
+function explore(folder){
+  validate(folder)
+  return new Promise((resolve,reject)=>{
+    const child=require('node:child_process').spawn(path.join(process.env.SystemRoot,'explorer.exe'),[folder],{stdio:'ignore'})
+    child.once('error',()=>reject(Error('无法启动文件资源管理器')))
+    child.once('spawn',()=>{ child.unref(); resolve({opened:true}) })
+  })
+}
 function launch(folder){
-  if(typeof folder!=='string'||path.dirname(path.resolve(folder))!==root||fs.lstatSync(folder).isSymbolicLink()||!fs.statSync(folder).isDirectory()||!fs.existsSync(path.join(folder,'目标.md')))throw Error('找不到 Loop 任务目录')
+  validate(folder)
   const r=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
     "$ErrorActionPreference='Stop'; $exe=(Get-Command agy.exe -CommandType Application).Source; $p=Start-Process -FilePath $exe -WorkingDirectory $env:LOOP_TASK_DIR -PassThru; if($p.WaitForExit(850)){throw 'agy exited'}; $p.Id"],
     {env:{...process.env,LOOP_TASK_DIR:folder},windowsHide:true,encoding:'utf8',timeout:12000})
@@ -54,16 +66,16 @@ if(require.main===module){
     const file=req.url==='/'?'index.html':req.url.slice(1)
     if(req.method==='GET'&&['index.html','app.js','icons.js','style.css'].includes(file)){
       let body=fs.readFileSync(path.join(__dirname,file),'utf8')
-      if(file==='index.html')body=body.replace('<script','<script>window.localLoop='+JSON.stringify({root,templates})+';'+slug.toString()+'</script><script')
+      if(file==='index.html')body=body.replace('<script','<script>window.localLoop='+JSON.stringify({root,templates,explorer:true})+';'+slug.toString()+'</script><script')
       return res.writeHead(200,{'Content-Type':({'html':'text/html','js':'text/javascript','css':'text/css'})[file.split('.').pop()]+'; charset=utf-8'}).end(body)
     }
-    if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json'||!['/create','/open'].includes(req.url))return res.writeHead(403).end()
+    if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json'||!['/create','/open','/explore'].includes(req.url))return res.writeHead(403).end()
     try{
       let data=''
       req.setEncoding('utf8')
       for await(const chunk of req){data+=chunk;if(data.length>4096)throw Error('请求过长')}
       const {name,c,folder}=JSON.parse(data)
-      res.end(JSON.stringify(file==='create'?{folder:create(name,c)}:{pid:launch(folder)}))
+      res.end(JSON.stringify(file==='explore'?await explore(folder):file==='create'?{folder:create(name,c)}:{pid:launch(folder)}))
     }catch(e){res.writeHead(400).end(JSON.stringify({error:e.message}))}
   })
   server.once('error',async err=>{
@@ -71,7 +83,7 @@ if(require.main===module){
     try{
       const response=await fetch(origin+'/',{redirect:'error',signal:AbortSignal.timeout(3000)})
       const html=await response.text()
-      if(response.ok && html.includes('window.localLoop='+JSON.stringify({root,templates})+';')){
+      if(response.ok && html.includes('window.localLoop='+JSON.stringify({root,templates,explorer:true})+';')){
         console.log('Loop 已在运行，复用本地服务。')
         return ready()
       }

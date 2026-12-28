@@ -24,6 +24,7 @@ if(process.argv.includes('--agy')){
  await p.fill('#idea','启动验证 中文')
  await p.click('.hero .primary')
  await p.click('dialog .primary')
+ await p.getByText('启动 agy',{exact:true}).click()
  await p.waitForFunction(()=>document.querySelector('#launchStatus')?.textContent.includes('正在')===false)
  console.log(await p.innerText('dialog'))
  await p.reload()
