@@ -64,13 +64,21 @@ server.stdout.once('data',async()=>{
     await p.waitForSelector('dialog[open]')
     await shot('detail')
     await p.keyboard.press('Escape')
-    for(const width of [1024,768,390,320]){
+    for(const width of [3440,2560,1920,1024,768,390,320]){
       await p.setViewportSize({width,height:800})
       for(let i=0;i<5;i++){
         await p.locator('aside button').nth(i).click()
         await p.waitForTimeout(550)
         const excess=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
         assert.ok(excess<=1,'overflow '+width+' page '+i+' by '+excess)
+        if(width>=1920){
+          const gutters=await p.evaluate(()=>{
+            const rect=document.querySelector('main>header').getBoundingClientRect()
+            return [rect.left-document.querySelector('aside').getBoundingClientRect().right,document.documentElement.clientWidth-rect.right]
+          })
+          assert.ok(Math.abs(gutters[0]-gutters[1])<=1&&gutters[1]<=65,'gutters '+width+' page '+i+' '+gutters)
+          if(width===2560&&i===0)await shot('wide')
+        }
         if(width===390&&i===0)await shot('phone')
       }
     }
