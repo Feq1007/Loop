@@ -15,9 +15,9 @@ function existing(p){
   return fs.realpathSync.native(full)
 }
 const {categories}=require('./paths.js')
-function projects(root,known){
+function projects(root,known,groups){
   return children(root).flatMap(p=>{
-    if(!categories.includes(path.basename(p))||known.has(p.toLowerCase())||fs.existsSync(path.join(p,'目标.md')))return [p]
+    if(!groups.includes(path.basename(p))||known.has(p.toLowerCase())||fs.existsSync(path.join(p,'目标.md')))return [p]
     return children(p)
   })
 }
@@ -41,6 +41,28 @@ function openStore(initial){
   function check(rev){
     if(config().revision!==rev)throw Error('其他页面已更新，请刷新后重试')
   }
+  const groups=()=>config().categories||categories
+  function addCategory(raw,revision,prefs){
+    check(revision)
+    const name=typeof raw==='string'?raw.trim():''
+    if(!name||name.length>48||/^[.]|[.]$|[<>:"/\\|?*&\x00-\x1f]|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)|^node_modules$/i.test(name))throw Error('请输入有效的一级目录名，最多 48 个字符，不能包含路径或特殊符号')
+    const names=groups()
+    if(names.some(n=>n.toLowerCase()===name.toLowerCase()))throw Error('一级目录已存在')
+    const base=config().root,folder=path.join(base,name)
+    if(read().tasks.some(x=>x.folder?.toLowerCase()===folder.toLowerCase()))throw Error('已有项目使用该目录，请换一个名称')
+    fs.mkdirSync(base,{recursive:true})
+    try{fs.mkdirSync(folder)}catch(e){
+      if(e.code!=='EEXIST')throw e
+      if(!fs.lstatSync(folder).isDirectory()||fs.readdirSync(folder).length)throw Error('同名文件或非空目录已存在，请换一个名称')
+    }
+    const next={...config(),categories:[...names,name],revision:revision+1}
+    let templateName=name
+    for(let n=2;prefs.templates.some(t=>t.name===templateName);n++)templateName=name+' ('+n+')'
+    prefs.templates.push({name:templateName,id:randomUUID(),c:names.length,dirs:['参考资料','工作区','成果'],doc:'工作说明.md',guide:'目标：{{目标}}\n创建于 {{日期}}',sections:['完成条件'],tool:''})
+    next.prefs=prefs
+    db.prepare('UPDATE config SET body=? WHERE id=1').run(JSON.stringify(next))
+    return next
+  }
   function preferences(prefs,revision){
     check(revision)
     const next={...config(),prefs,revision:revision+1}
@@ -51,10 +73,10 @@ function openStore(initial){
     check(rev)
     const {tasks,epoch}=state, root=directory(state.root)
     if(!Array.isArray(tasks)||!Number.isInteger(epoch))throw Error('无效数据')
-    const paths=new Set()
+    const paths=new Set(),names=groups()
     let running=false
     for(const [i,x] of tasks.entries()){
-      if(x.id!==i||typeof x.name!=='string'||!Number.isInteger(x.c)||x.c<0||x.c>3||!Number.isInteger(x.len)||!Number.isInteger(x.d)||[x.done,x.t,x.actual].some(v=>v!=null&&!Number.isSafeInteger(v)))throw Error('任务格式有误')
+      if(x.id!==i||typeof x.name!=='string'||!Number.isInteger(x.c)||x.c<0||x.c>=names.length||!Number.isInteger(x.len)||!Number.isInteger(x.d)||[x.done,x.t,x.actual].some(v=>v!=null&&!Number.isSafeInteger(v)))throw Error('任务格式有误')
       if(x.due!=null&&(!Number.isSafeInteger(x.due)||Math.abs(x.due)>8640000000000000))throw Error('截止时间无效')
       if(x.lead!=null&&![0,5,15,30,60,1440].includes(x.lead))throw Error('提醒时间无效')
       if(x.slots!=null&&(!Array.isArray(x.slots)||x.slots.some((s,i)=>!Number.isSafeInteger(s.a)||!Number.isSafeInteger(s.b)||s.a>=s.b||s.b-s.a>44640||(i&&s.a<x.slots[i-1].b))))throw Error('无效或重叠的任务时段')
@@ -76,7 +98,7 @@ function openStore(initial){
     const day=new Date().toISOString().slice(0,10)
     const previous=config()
     if(rev>0&&previous.backupDay!==day)backup()
-    const next={prefs:previous.prefs,root,revision:rev+1,epoch,backupDay:rev>0?day:null}
+    const next={categories:names,prefs:previous.prefs,root,revision:rev+1,epoch,backupDay:rev>0?day:null}
     db.exec('BEGIN IMMEDIATE')
     try{
       check(rev)
@@ -110,7 +132,7 @@ function openStore(initial){
         return write({...read(),root:existing(root)},b.revision)
       }
       case 'list':return {folders:directory(b.folder).toLowerCase()===config().root.toLowerCase()
-        ?projects(b.folder,new Set(read().tasks.map(x=>x.folder?.toLowerCase()))):children(b.folder)}
+        ?projects(b.folder,new Set(read().tasks.map(x=>x.folder?.toLowerCase())),groups()):children(b.folder)}
       case 'resolve':return {folder:existing(b.folder)}
       case 'backup':backup();return {files:list(),backups}
       case 'backups':return {files:list(),backups}
@@ -132,7 +154,7 @@ function openStore(initial){
         const {root,tasks}=read()
         const known=new Set(tasks.map(x=>x.folder?.toLowerCase()))
         let found=[],warning=''
-        try{found=projects(root,known).filter(x=>!known.has(x.toLowerCase()))}catch{if(fs.existsSync(root)||tasks.some(x=>x.folder))warning='工作根目录不可访问'}
+        try{found=projects(root,known,groups()).filter(x=>!known.has(x.toLowerCase()))}catch{if(fs.existsSync(root)||tasks.some(x=>x.folder))warning='工作根目录不可访问'}
         return {found,warning,items:watch.status(),revision:config().revision}
       }
       case 'rescan':watch.refresh();return {}
@@ -141,6 +163,6 @@ function openStore(initial){
   }
   sync()
   const notify=require('./reminders.cjs').notifier(db)
-  return {handle,check,linked,isProject:p=>read().tasks.some(x=>x.folder?.toLowerCase()===p.toLowerCase()),config,preferences,notify:()=>notify(read().tasks),close(){watch.close();db.close()}}
+  return {handle,check,linked,groups,addCategory,isProject:p=>read().tasks.some(x=>x.folder?.toLowerCase()===p.toLowerCase()),config,preferences,notify:()=>notify(read().tasks),close(){watch.close();db.close()}}
 }
 module.exports={openStore}

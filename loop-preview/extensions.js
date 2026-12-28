@@ -101,7 +101,7 @@ function useTemplate(i){create();$('#cc').value=i;preview();$('#name').focus()}
 function templateEdit(i=-1,copy=false){
   const t=presets()[i]||{name:'',c:0,dirs:['参考资料','工作区','成果'],doc:'工作说明.md',guide:'目标：{{目标}}\n创建于 {{日期}}',sections:['完成条件']}
   modal(i<0||copy?'新建模板':'编辑模板',
-    '<label>模板名称与统计分类</label><div class="flex">'+input('tplName',t.name+(copy?' · 副本':''))+'<select id="tplCat">'+options(cats,t.c)+'</select></div>'+
+    '<label>模板名称与默认一级目录</label><div class="flex">'+input('tplName',t.name+(copy?' · 副本':''))+'<select id="tplCat">'+options(cats,t.c)+'</select></div>'+
     '<label>初始化目录 · 每行一个，支持 素材/图片</label><textarea rows="4" id="tplDirs">'+E(t.dirs.join('\n'))+'</textarea>'+
     '<label>说明文档 · 另生成目标.md</label>'+input('tplDoc',t.doc)+
     '<label>文档正文 · 可用 {{目标}} 和 {{日期}}</label><textarea rows="4" id="tplGuide">'+E(t.guide)+'</textarea>'+
@@ -155,3 +155,60 @@ function captureShortcut(){
   }
 }
 window.addEventListener('hashchange',captureShortcut)
+
+function syncCategories(names=LoopPaths.categories){
+  cats.splice(0,cats.length,...names)
+  while(colors.length<cats.length)colors.push('hsl('+Math.round(colors.length*137.5%360)+' 43% 40%)')
+}
+function mountCategory(x){
+  const t=presets()[+$('#cc').value]
+  $('#dir').insertAdjacentHTML('beforebegin','<label for="taskCategory">一级目录</label><div class="flex"><select id="taskCategory" style="flex:1;min-width:0">'+options(cats,x?.c??t.c)+'</select>'+B('新增一级目录','newCategory()','outline','folder-plus')+'</div>')
+  const select=$('#taskCategory')
+  select.onchange=()=>{select.dataset.manual='1';preview()}
+  select.dataset.index=$('#cc').value
+}
+function taskCategory(t){
+  const select=$('#taskCategory')
+  if(!select)return t.c
+  if(select.dataset.index!==$('#cc').value){
+    if(!select.dataset.manual)select.value=t.c
+    select.dataset.index=$('#cc').value
+  }
+  return +select.value
+}
+function newCategory(){
+  const box=document.createElement('dialog')
+  box.className='confirmBox'
+  box.innerHTML='<h2>新增一级目录</h2><form><label for="groupName">目录名称</label><input id="groupName" required maxlength="48" placeholder="例如 视频制作" autofocus><p><small></small></p><p class="warn" role="alert" hidden></p><div class="actions"><button type="button" class="outline">取消</button><button class="primary">创建一级目录</button></div></form>'
+  const field=box.querySelector('input'),submit=box.querySelector('.primary'),error=box.querySelector('.warn')
+  field.oninput=()=>{box.querySelector('small').textContent=localLoop.root+String.fromCharCode(92)+field.value.trim();error.hidden=true}
+  field.oninput()
+  box.querySelector('.outline').onclick=()=>box.close()
+  box.onclose=()=>box.remove()
+  box.onsubmit=async e=>{
+    e.preventDefault()
+    if(submit.disabled)return
+    submit.disabled=true
+    try{
+      const result=await api('category',{name:field.value.trim(),revision:rev()})
+      localLoop.revision=result.revision
+      toolbox.prefs=result.prefs
+      syncCategories(result.categories)
+      box.close()
+      const select=$('#taskCategory'),index=cats.length-1
+      if(dlg.open&&select){
+        const i=$('#cc').value
+        $('#cc').innerHTML=presetOptions(+i)
+        select.innerHTML=options(cats,index)
+        select.onchange()
+      }else if(dlg.open)dlg.close()
+      render()
+      if(!dlg.open&&$('#cat')){
+        const i=presets().findIndex(t=>t.c===index)
+        if(i>=0)$('#cat').value=i
+      }
+      toast('已创建一级目录 · '+cats[index])
+    }catch(e){error.textContent=e.message;error.hidden=false;submit.disabled=false;LoopFX.play(error,'error')}
+  }
+  document.body.append(box);box.showModal();LoopFX.play(box,'dialog')
+}

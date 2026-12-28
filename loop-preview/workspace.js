@@ -13,6 +13,7 @@ async function run(action){
   try{await action()}catch(e){errorBox(e)}
 }
 function adopt(state){
+  syncCategories(state.categories)
   localLoop.root=state.root
   localLoop.revision=state.revision
   tasks=state.tasks
@@ -38,6 +39,7 @@ async function persist(msg){
   }finally{document.body.inert=false;pendingWrite=false}
 }
 function workspaceNav(){
+  $('aside hr').insertAdjacentHTML('afterend',B('新增一级目录','newCategory()','mut','folder-plus'))
   mountClock();mountReminders();centerNav()
   $('aside hr').insertAdjacentHTML('beforebegin',B('文件动态 <b id="badge"></b>','showFeed()','','activity')+B('导入项目','imports()','','folder-input')+B('暂停与回收站','bin()','','archive'))
   $('header').insertAdjacentHTML('afterend','<div id="updates"></div>')
@@ -45,7 +47,7 @@ function workspaceNav(){
   drawBadge()
 }
 function workspaceMenu(){
-  modal('工作空间','<div class="bar">'+B('动效图谱','LoopFX.lab()','outline')+B('工具中心','toolCenter()','outline')+B('任务模板','templateCenter()','outline')+B('文件动态','showFeed()','outline')+B('导入项目','imports()','outline')+B('暂停与回收站','bin()','outline')+B('设置与备份','settings()','outline')+'</div>')
+  modal('工作空间','<div class="bar">'+B('新增一级目录','newCategory()','outline')+B('动效图谱','LoopFX.lab()','outline')+B('工具中心','toolCenter()','outline')+B('任务模板','templateCenter()','outline')+B('文件动态','showFeed()','outline')+B('导入项目','imports()','outline')+B('暂停与回收站','bin()','outline')+B('设置与备份','settings()','outline')+'</div>')
 }
 function drawBadge(){
   if(!$('#badge'))return

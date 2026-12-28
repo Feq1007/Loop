@@ -12,9 +12,10 @@ const templates = [
 ].map(([name,dirs,doc,guide,sections])=>({name,dirs,doc,guide,sections}))
 const LoopPaths=require('./paths.js')
 function create(name,c,base=root,t=templates[c]){
-  if(typeof name!=='string'||!name.trim()||name.length>100||!Number.isInteger(c)||!LoopPaths.categories[c]||!t||(t.c!=null&&t.c!==c))throw Error('目标或模板无效')
+  const groups=store?.groups()||LoopPaths.categories
+  if(typeof name!=='string'||!name.trim()||name.length>100||!Number.isInteger(c)||!groups[c]||!t)throw Error('目标或模板无效')
   fs.mkdirSync(base,{recursive:true})
-  const group=path.join(base,LoopPaths.categories[c])
+  const group=path.join(base,groups[c])
   try{fs.mkdirSync(group)}catch(e){if(e.code!=='EEXIST')throw e}
   if(!fs.lstatSync(group).isDirectory()||fs.existsSync(path.join(group,'目标.md'))||store?.config().root===base&&store.isProject(group))throw Error('分类目录已被项目或链接占用，请检查 '+group)
   const stem=LoopPaths.folder(name)
@@ -76,7 +77,7 @@ if(require.main===module){
     const file=req.url==='/'?'index.html':req.url.slice(1)
     if(req.method==='GET'&&['index.html','paths.js','motion.css','motion.js','app.js','icons.js','style.css','workspace.js','assets.js','time.js','timer.js','schedule.js','planner.js','extensions.js'].includes(file)){
       let body=fs.readFileSync(path.join(__dirname,file),'utf8')
-      if(file==='index.html')body=body.replace('</body>','<script src="time.js"></script><script src="timer.js"></script><script src="assets.js"></script><script src="schedule.js"></script><script src="planner.js"></script><script src="extensions.js"></script><script src="workspace.js"></script></body>').replace('<script','<script>window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1,extensions:1,motion:1,paths:1})+';</script><script')
+      if(file==='index.html')body=body.replace('</body>','<script src="time.js"></script><script src="timer.js"></script><script src="assets.js"></script><script src="schedule.js"></script><script src="planner.js"></script><script src="extensions.js"></script><script src="workspace.js"></script></body>').replace('<script','<script>window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1,extensions:1,motion:1,paths:2})+';</script><script')
       return res.writeHead(200,{'Content-Type':({'html':'text/html','js':'text/javascript','css':'text/css'})[file.split('.').pop()]+'; charset=utf-8'}).end(body)
     }
     if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return res.writeHead(403).end()
@@ -87,9 +88,13 @@ if(require.main===module){
       const b=JSON.parse(data),{name,c,folder}=b
       res.setHeader('Content-Type','application/json')
       if(file==='tools')return res.end(JSON.stringify(toolsState()))
+      if(file==='category'){
+        const {categories,revision}=store.addCategory(name,b.revision,settings())
+        return res.end(JSON.stringify({categories,revision,prefs:settings()}))
+      }
       if(file==='preferences'){
         store.check(b.revision)
-        const previous=settings(),prefs=box.checkPrefs(b.prefs)
+        const previous=settings(),prefs=box.checkPrefs(b.prefs,store.groups().length)
         if(previous.hotkey!==prefs.hotkey||b.retry)await shortcut.set(prefs.hotkey)
         try{
           const result=store.preferences(prefs,b.revision)
@@ -103,8 +108,8 @@ if(require.main===module){
         return res.end(JSON.stringify(await box.startTool(tool,folder,b.showFolder)))
       }
       const make=()=>{
-        const template=b.templateId?settings().templates.find(t=>t.id===b.templateId):templates[c]
-        if(!template)throw Error('模板已改变，请刷新')
+        const template=b.templateId?settings().templates.find(t=>t.id===b.templateId):templates[b.builtin??c]
+        if(!template||(!b.templateId&&!Number.isInteger(b.builtin??c)))throw Error('模板已改变，请刷新')
         return create(name,c,store.config().root,template)
       }
       if(file==='catalog'||file==='preview'){
@@ -128,7 +133,7 @@ if(require.main===module){
     try{
       const response=await fetch(origin+'/',{redirect:'error',signal:AbortSignal.timeout(3000)})
       const html=await response.text()
-      if(response.ok && html.includes('window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1,extensions:1,motion:1,paths:1})+';')){
+      if(response.ok && html.includes('window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1,extensions:1,motion:1,paths:2})+';')){
         console.log('Loop 已在运行，复用本地服务。')
         return ready()
       }

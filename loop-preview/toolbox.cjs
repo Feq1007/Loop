@@ -52,14 +52,14 @@ function inventory(prefs={}){
   }
   return {center:dir,items,groups:{...catalog.groups,custom:'自定义',other:'其他'},errors}
 }
-function checkPrefs(p){
+function checkPrefs(p,count=4){
   if(!p||!Array.isArray(p.custom)||!Array.isArray(p.templates)||!Array.isArray(p.pins))throw Error('无效配置')
   if(p.center&&(!/^[a-z]:[\\/]/i.test(p.center)||!exists(p.center,true)))throw Error('工具中心路径不可用')
   for(const x of p.custom){
     if(!x.name?.trim()||!['folder','cwd','app'].includes(x.mode)||!exe(x.program))throw Error('请填写有效的本机 .exe 程序路径')
   }
   for(const t of p.templates){
-    if(!t.name?.trim()||!Number.isInteger(t.c)||t.c<0||t.c>3||!Array.isArray(t.dirs)||!t.dirs.length||!Array.isArray(t.sections)||typeof t.guide!=='string')throw Error('模板缺少名称、分类或目录')
+    if(!t.name?.trim()||!Number.isInteger(t.c)||t.c<0||t.c>=count||!Array.isArray(t.dirs)||!t.dirs.length||!Array.isArray(t.sections)||typeof t.guide!=='string')throw Error('模板缺少名称、分类或目录')
     if(!/\.md$/i.test(t.doc)||/[\\/]/.test(t.doc)||t.doc.toLowerCase()==='目标.md')throw Error('请使用独立的 Markdown 文件名')
     for(const s of [...t.dirs,t.doc]){
       if(s.length>180||s.split(/[\\/]/).some(v=>!v||/[<>:"|?*\x00-\x1f]|[. ]$/.test(v)||/^(con|prn|nul|aux|com\d|lpt\d)(\.|$)/i.test(v)))throw Error('无效目录或文件名：'+s)
