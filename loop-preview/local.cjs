@@ -1,0 +1,62 @@
+const fs = require('node:fs')
+const path = require('node:path')
+const {spawnSync} = require('node:child_process')
+const root = path.resolve(process.env.LOOP_ROOT || path.join(require('node:os').homedir(), 'Loop'))
+const templates = [
+  ['开发',['src','tests','docs','成果'],'AGENTS.md','先阅读目标.md，确认需求边界和运行环境。代码放入 src，自动化测试放入 tests，在 docs 记录启动步骤。提交前运行测试并记录结果。',['用户场景','技术约束','验收用例','运行与测试命令']],
+  ['设计',['参考','源文件','导出','成果'],'设计简报.md','整理参考图并注明来源。在源文件中保留可编辑版本，导出目录按尺寸存放预览，确认后将最终版本放入成果。',['受众与使用场景','尺寸与平台','配色与字体','交付格式']],
+  ['内容',['选题','脚本','素材','剪辑','成果'],'创作大纲.md','明确读者与发布平台，在脚本目录写初稿，核对素材授权和事实。将审核通过的成稿放入成果。',['核心观点','开场与结构','素材清单与授权','发布前检查']],
+  ['调研',['来源','原始数据','分析','成果'],'调研计划.md','在来源中记录链接、作者和访问日期。保留原始数据，分析时区分事实和推断，在成果报告中注明证据与局限。',['关键问题','样本与方法','证据与反例','结论和不确定性']]
+].map(([name,dirs,doc,guide,sections])=>({name,dirs,doc,guide,sections}))
+function slug(s){
+  let name = Array.from(s.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'_')).slice(0,60).join('').replace(/[. ]+$/,'') || '新任务'
+  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)?'_'+name:name
+}
+function create(name,c){
+  const t=templates[c]
+  if(typeof name!=='string'||!name.trim()||name.length>100||!Number.isInteger(c)||!t)throw Error('目标或模板无效')
+  fs.mkdirSync(root,{recursive:true})
+  let folder
+  for(let n=1;n<=1000;n++){
+    folder=path.join(root,slug(name)+(n===1?'':' ('+n+')'))
+    try {fs.mkdirSync(folder);break} catch(e){if(e.code!=='EEXIST'||n===1000)throw e}
+  }
+  try {
+    for(const d of t.dirs)fs.mkdirSync(path.join(folder,d))
+    const write=(file,lines)=>fs.writeFileSync(path.join(folder,file),lines.join('\n\n')+'\n',{flag:'wx'})
+    write('目标.md',['# '+name,'类型：'+t.name+' · '+new Date().toLocaleDateString('zh-CN'),'## 工作说明','请先阅读 [任务指南]('+t.doc+')。','## 完成条件','- [ ] 核对目标与交付要求\n- [ ] 最终文件已整理到成果目录'])
+    write(t.doc,['# '+name+' · '+t.name,t.guide,...t.sections.map(s=>'## '+s+'\n\n- 待补充')])
+    return folder
+  }catch(e){throw Error('初始化未完成，请检查 '+folder+' '+e.message)}
+}
+function launch(folder){
+  if(typeof folder!=='string'||path.dirname(path.resolve(folder))!==root||fs.lstatSync(folder).isSymbolicLink()||!fs.statSync(folder).isDirectory()||!fs.existsSync(path.join(folder,'目标.md')))throw Error('找不到 Loop 任务目录')
+  const r=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+    "$ErrorActionPreference='Stop'; $exe=(Get-Command agy.exe -CommandType Application).Source; $p=Start-Process -FilePath $exe -WorkingDirectory $env:LOOP_TASK_DIR -PassThru; if($p.WaitForExit(850)){throw 'agy exited'}; $p.Id"],
+    {env:{...process.env,LOOP_TASK_DIR:folder},windowsHide:true,encoding:'utf8',timeout:12000})
+  if(r.status!==0)throw Error('agy 启动失败，请检查安装、PATH 和终端设置。可在任务详情中重试。')
+  return Number(r.stdout.trim())
+}
+module.exports={create,launch,templates}
+if(require.main===module){
+  const host='127.0.0.1',port=47832,origin='http://'+host+':'+port
+  require('node:http').createServer(async(req,res)=>{
+    res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
+    res.setHeader('Cache-Control','no-store')
+    if(req.headers.host!==host+':'+port)return res.writeHead(403).end()
+    const file=req.url==='/'?'index.html':req.url.slice(1)
+    if(req.method==='GET'&&['index.html','app.js','icons.js','style.css'].includes(file)){
+      let body=fs.readFileSync(path.join(__dirname,file),'utf8')
+      if(file==='index.html')body=body.replace('<script','<script>window.localLoop='+JSON.stringify({root,templates})+';'+slug.toString()+'</script><script')
+      return res.writeHead(200,{'Content-Type':({'html':'text/html','js':'text/javascript','css':'text/css'})[file.split('.').pop()]+'; charset=utf-8'}).end(body)
+    }
+    if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json'||!['/create','/open'].includes(req.url))return res.writeHead(403).end()
+    try{
+      let data=''
+      req.setEncoding('utf8')
+      for await(const chunk of req){data+=chunk;if(data.length>4096)throw Error('请求过长')}
+      const {name,c,folder}=JSON.parse(data)
+      res.end(JSON.stringify(file==='create'?{folder:create(name,c)}:{pid:launch(folder)}))
+    }catch(e){res.writeHead(400).end(JSON.stringify({error:e.message}))}
+  }).listen(port,host,()=>console.log('Loop '+origin+' · '+root))
+}

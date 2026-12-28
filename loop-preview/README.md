@@ -7,3 +7,11 @@
 [产品方案](../docs/Loop-2.0-PRD.md) · [手机预览](phone.png) · [排期](week.png) · [成果库](library.png) · [统计](stats.png)
 
 ![首页](home.png)
+
+## Windows 本地版
+
+安装 Node.js 22 和 agy CLI，确认 agy.exe 在 PATH 中。双击仓库根目录的 Start-Loop.cmd，保留服务窗口。也可以运行 node loop-preview/local.cjs 后访问 http://127.0.0.1:47832/ 。
+
+默认在用户主目录下的 Loop 中建任务，启动前可设置环境变量 LOOP_ROOT。开发、设计、内容、调研分别生成 AGENTS.md、设计简报.md、创作大纲.md、调研计划.md，以及目标.md 和对应目录。启动 agy 使用新目录作为工作目录，不自动发送指令。任务索引仅保存在当前浏览器，清空站点数据不会删除磁盘文件。
+
+运行 node loop-preview/test.cjs 检查模板。附加 --agy 时需要 Playwright 和 Chrome，会在临时目录实际启动 agy。
