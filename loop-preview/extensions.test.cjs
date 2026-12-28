@@ -60,9 +60,11 @@ async function test(){
     await click('建目录')
     assert.equal(await p.inputValue('#tt'),'sample')
     await p.selectOption('#tt','')
+    const preview=(await p.innerText('#dir')).split('\n')[0]
     await click('创建目录')
     await p.waitForSelector('#launchStatus')
-    const dir=path.join(work,'录制新功能')
+    const dir=path.join(work,'内容',require('./paths.js').folder('录制新功能'))
+    assert.equal(preview,dir)
     assert.ok(fs.statSync(path.join(dir,'素材','配音')).isDirectory())
     assert.match(fs.readFileSync(path.join(dir,'视频脚本.md'),'utf8'),/制作 录制新功能 于 \d+/)
     await click('用工具打开')

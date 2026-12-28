@@ -14,6 +14,13 @@ function existing(p){
   if(!fs.lstatSync(full).isDirectory())throw Error('请选择真实目录，不能使用链接')
   return fs.realpathSync.native(full)
 }
+const {categories}=require('./paths.js')
+function projects(root,known){
+  return children(root).flatMap(p=>{
+    if(!categories.includes(path.basename(p))||known.has(p.toLowerCase())||fs.existsSync(path.join(p,'目标.md')))return [p]
+    return children(p)
+  })
+}
 function children(p){
   return fs.readdirSync(existing(p),{withFileTypes:true}).filter(d=>d.isDirectory()&&!d.name.startsWith('.')&&d.name!=='node_modules').map(d=>path.join(p,d.name))
 }
@@ -102,7 +109,8 @@ function openStore(initial){
         fs.mkdirSync(root,{recursive:true})
         return write({...read(),root:existing(root)},b.revision)
       }
-      case 'list':return {folders:children(b.folder)}
+      case 'list':return {folders:directory(b.folder).toLowerCase()===config().root.toLowerCase()
+        ?projects(b.folder,new Set(read().tasks.map(x=>x.folder?.toLowerCase()))):children(b.folder)}
       case 'resolve':return {folder:existing(b.folder)}
       case 'backup':backup();return {files:list(),backups}
       case 'backups':return {files:list(),backups}
@@ -124,7 +132,7 @@ function openStore(initial){
         const {root,tasks}=read()
         const known=new Set(tasks.map(x=>x.folder?.toLowerCase()))
         let found=[],warning=''
-        try{found=children(root).filter(x=>!known.has(x.toLowerCase()))}catch{if(fs.existsSync(root)||tasks.some(x=>x.folder))warning='工作根目录不可访问'}
+        try{found=projects(root,known).filter(x=>!known.has(x.toLowerCase()))}catch{if(fs.existsSync(root)||tasks.some(x=>x.folder))warning='工作根目录不可访问'}
         return {found,warning,items:watch.status(),revision:config().revision}
       }
       case 'rescan':watch.refresh();return {}
@@ -133,6 +141,6 @@ function openStore(initial){
   }
   sync()
   const notify=require('./reminders.cjs').notifier(db)
-  return {handle,check,linked,config,preferences,notify:()=>notify(read().tasks),close(){watch.close();db.close()}}
+  return {handle,check,linked,isProject:p=>read().tasks.some(x=>x.folder?.toLowerCase()===p.toLowerCase()),config,preferences,notify:()=>notify(read().tasks),close(){watch.close();db.close()}}
 }
 module.exports={openStore}

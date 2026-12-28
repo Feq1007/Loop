@@ -16,6 +16,11 @@ async function run(){
   fs.writeFileSync(file,'a')
   db=openStore(root)
   assert.deepEqual(call('activity').found,[folder])
+  const nested=path.join(root,'开发','2026-01-02_外部项目')
+  fs.mkdirSync(nested,{recursive:true})
+  for(const found of [call('activity').found,call('list',{folder:root}).folders]){
+    assert.ok(found.includes(nested)&&!found.includes(path.dirname(nested)))
+  }
   const state={tasks:[{id:0,name:'测试',c:0,folder,d:0,len:60}],epoch:20000,revision:0}
   call('save',state)
   assert.throws(()=>call('save',state))
@@ -39,7 +44,7 @@ async function run(){
   fs.renameSync(folder,folder+'2')
   call('rescan')
   await until(x=>x.error)
-  assert.deepEqual(call('activity').found,[folder+'2'])
+  assert.deepEqual(new Set(call('activity').found),new Set([folder+'2',nested]))
   assert.equal(call('state').tasks.length,1)
   console.log('PASS SQLite, revisions, backup/restore, live and offline changes, missing folder')
 }

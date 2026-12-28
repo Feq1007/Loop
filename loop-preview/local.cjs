@@ -10,16 +10,17 @@ const templates = [
   ['内容',['选题','脚本','素材','剪辑','成果'],'创作大纲.md','明确读者与发布平台，在脚本目录写初稿，核对素材授权和事实。将审核通过的成稿放入成果。',['核心观点','开场与结构','素材清单与授权','发布前检查']],
   ['调研',['来源','原始数据','分析','成果'],'调研计划.md','在来源中记录链接、作者和访问日期。保留原始数据，分析时区分事实和推断，在成果报告中注明证据与局限。',['关键问题','样本与方法','证据与反例','结论和不确定性']]
 ].map(([name,dirs,doc,guide,sections])=>({name,dirs,doc,guide,sections}))
-function slug(s){
-  let name = Array.from(s.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'_')).slice(0,60).join('').replace(/[. ]+$/,'') || '新任务'
-  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)?'_'+name:name
-}
+const LoopPaths=require('./paths.js')
 function create(name,c,base=root,t=templates[c]){
-  if(typeof name!=='string'||!name.trim()||name.length>100||!Number.isInteger(c)||!t)throw Error('目标或模板无效')
+  if(typeof name!=='string'||!name.trim()||name.length>100||!Number.isInteger(c)||!LoopPaths.categories[c]||!t||(t.c!=null&&t.c!==c))throw Error('目标或模板无效')
   fs.mkdirSync(base,{recursive:true})
+  const group=path.join(base,LoopPaths.categories[c])
+  try{fs.mkdirSync(group)}catch(e){if(e.code!=='EEXIST')throw e}
+  if(!fs.lstatSync(group).isDirectory()||fs.existsSync(path.join(group,'目标.md'))||store?.config().root===base&&store.isProject(group))throw Error('分类目录已被项目或链接占用，请检查 '+group)
+  const stem=LoopPaths.folder(name)
   let folder
   for(let n=1;n<=1000;n++){
-    folder=path.join(base,slug(name)+(n===1?'':' ('+n+')'))
+    folder=path.join(group,stem+(n===1?'':' ('+n+')'))
     try {fs.mkdirSync(folder);break} catch(e){if(e.code!=='EEXIST'||n===1000)throw e}
   }
   try {
@@ -33,7 +34,7 @@ function create(name,c,base=root,t=templates[c]){
 let store
 function validate(folder){
   if(store)return store.linked(folder)
-  if(typeof folder!=='string'||path.resolve(folder)!==folder||path.dirname(folder)!==root||!fs.existsSync(folder)||fs.lstatSync(folder).isSymbolicLink()||!fs.statSync(folder).isDirectory()||!fs.existsSync(path.join(folder,'目标.md')))throw Error('找不到 Loop 任务目录')
+  if(typeof folder!=='string'||path.resolve(folder)!==folder||(path.dirname(folder)!==root&&!(path.dirname(path.dirname(folder))===root&&LoopPaths.categories.includes(path.basename(path.dirname(folder)))))||!fs.existsSync(folder)||fs.lstatSync(folder).isSymbolicLink()||!fs.statSync(folder).isDirectory()||!fs.existsSync(path.join(folder,'目标.md')))throw Error('找不到 Loop 任务目录')
 }
 
 function explore(folder){
@@ -73,9 +74,9 @@ if(require.main===module){
     res.setHeader('X-Content-Type-Options','nosniff')
     if(req.headers.host!==host+':'+port)return res.writeHead(403).end()
     const file=req.url==='/'?'index.html':req.url.slice(1)
-    if(req.method==='GET'&&['index.html','motion.css','motion.js','app.js','icons.js','style.css','workspace.js','assets.js','time.js','timer.js','schedule.js','planner.js','extensions.js'].includes(file)){
+    if(req.method==='GET'&&['index.html','paths.js','motion.css','motion.js','app.js','icons.js','style.css','workspace.js','assets.js','time.js','timer.js','schedule.js','planner.js','extensions.js'].includes(file)){
       let body=fs.readFileSync(path.join(__dirname,file),'utf8')
-      if(file==='index.html')body=body.replace('</body>','<script src="time.js"></script><script src="timer.js"></script><script src="assets.js"></script><script src="schedule.js"></script><script src="planner.js"></script><script src="extensions.js"></script><script src="workspace.js"></script></body>').replace('<script','<script>window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1,extensions:1,motion:1})+';'+slug.toString()+'</script><script')
+      if(file==='index.html')body=body.replace('</body>','<script src="time.js"></script><script src="timer.js"></script><script src="assets.js"></script><script src="schedule.js"></script><script src="planner.js"></script><script src="extensions.js"></script><script src="workspace.js"></script></body>').replace('<script','<script>window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1,extensions:1,motion:1,paths:1})+';</script><script')
       return res.writeHead(200,{'Content-Type':({'html':'text/html','js':'text/javascript','css':'text/css'})[file.split('.').pop()]+'; charset=utf-8'}).end(body)
     }
     if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return res.writeHead(403).end()
@@ -127,7 +128,7 @@ if(require.main===module){
     try{
       const response=await fetch(origin+'/',{redirect:'error',signal:AbortSignal.timeout(3000)})
       const html=await response.text()
-      if(response.ok && html.includes('window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1,extensions:1,motion:1})+';')){
+      if(response.ok && html.includes('window.localLoop='+JSON.stringify({templates,explorer:true,sqlite:1,assets:1,timer:1,planner:1,extensions:1,motion:1,paths:1})+';')){
         console.log('Loop 已在运行，复用本地服务。')
         return ready()
       }
