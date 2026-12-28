@@ -2,6 +2,8 @@ import {
   AddTaskDependencyInputSchema,
   AdoptExploreOptionInputSchema,
   AdoptExploreOptionResponseSchema,
+  ArchiveFileToHubAssetsInputSchema,
+  ArchiveFileToHubAssetsResponseSchema,
   CalendarWindowResponseSchema,
   CommitScheduleInputSchema,
   CompleteTaskClosureInputSchema,
@@ -11,14 +13,27 @@ import {
   CoreHealthSchema,
   CorrectMemoryInputSchema,
   CreateGoalInputSchema,
+  CreateHubToolInputSchema,
+  CreateWorkspaceByRuleInputSchema,
+  CreateWorkspaceByRuleResponseSchema,
   CrystallizeGoalFromExploreInputSchema,
   CrystallizeGoalResponseSchema,
   DetectedLauncherListResponseSchema,
   ExploreWorkspaceListResponseSchema,
+  HubAssetBrowseResponseSchema,
+  HubAssetItemResponseSchema,
+  HubAssetTextPreviewResponseSchema,
+  HubSkillsListResponseSchema,
+  HubToolItemResponseSchema,
+  HubToolsListResponseSchema,
   LaunchWorkspaceInputSchema,
   LaunchWorkspaceResponseSchema,
+  MarkdownContentResponseSchema,
+  OpenPathResponseSchema,
   PrepareExploreWorkspaceInputSchema,
+  UpdateHubAssetMetaInputSchema,
   UpdateWorkspaceLauncherPrefsInputSchema,
+  WorkspaceCategoryRuleListResponseSchema,
   WorkspaceLauncherPrefsResponseSchema,
   CreateIdeaTaskInputSchema,
   CreateManualMemoryInputSchema,
@@ -136,8 +151,12 @@ import {
 import type {
   AddTaskDependencyInput,
   AdoptExploreOptionInput,
+  ArchiveFileToHubAssetsInput,
   CommitScheduleInput,
   CompleteTaskClosureInput,
+  CreateHubToolInput,
+  CreateWorkspaceByRuleInput,
+  UpdateHubAssetMetaInput,
   ConfirmIdeaInput,
   ConfirmMemoryInput,
   CorrectMemoryInput,
@@ -929,4 +948,108 @@ export const api = {
       method: 'POST',
       body: LaunchWorkspaceInputSchema.parse(input),
     }),
+
+  listWorkspaceCategoryRules: () =>
+    requestData('/api/v1/workspaces/rules', (raw) =>
+      WorkspaceCategoryRuleListResponseSchema.parse(raw)
+    ),
+
+  createWorkspaceByRule: (input: CreateWorkspaceByRuleInput) =>
+    requestData('/api/v1/workspaces/create-by-rule', (raw) =>
+      CreateWorkspaceByRuleResponseSchema.parse(raw),
+      {
+        method: 'POST',
+        body: CreateWorkspaceByRuleInputSchema.parse(input),
+      }
+    ),
+
+  listHubTools: () =>
+    requestData('/api/v1/resources/tools', (raw) => HubToolsListResponseSchema.parse(raw)),
+
+  createHubTool: (input: CreateHubToolInput) =>
+    requestData('/api/v1/resources/tools', (raw) => HubToolItemResponseSchema.parse(raw), {
+      method: 'POST',
+      body: CreateHubToolInputSchema.parse(input),
+    }),
+
+  getHubToolReadme: (id: string) =>
+    requestData(`/api/v1/resources/tools/${encodeURIComponent(id)}/readme`, (raw) =>
+      MarkdownContentResponseSchema.parse(raw)
+    ),
+
+  openHubToolDir: (id?: string) =>
+    requestData(
+      id ? `/api/v1/resources/tools/${encodeURIComponent(id)}/open` : '/api/v1/resources/tools/open',
+      (raw) => OpenPathResponseSchema.parse(raw),
+      { method: 'POST', body: {} }
+    ),
+
+  browseHubAssets: (params: {
+    path?: string;
+    mode?: 'tree' | 'flat';
+    type?: string;
+    q?: string;
+    favoriteOnly?: boolean;
+    limit?: number;
+  } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.path) qs.set('path', params.path);
+    if (params.mode) qs.set('mode', params.mode);
+    if (params.type && params.type !== 'all') qs.set('type', params.type);
+    if (params.q) qs.set('q', params.q);
+    if (params.favoriteOnly) qs.set('favoriteOnly', '1');
+    if (params.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.size > 0 ? `?${qs.toString()}` : '';
+    return requestData(`/api/v1/resources/assets/browse${suffix}`, (raw) =>
+      HubAssetBrowseResponseSchema.parse(raw)
+    );
+  },
+
+  getHubAssetTextPreview: (relPath: string) =>
+    requestData(
+      `/api/v1/resources/assets/text-preview?relPath=${encodeURIComponent(relPath)}`,
+      (raw) => HubAssetTextPreviewResponseSchema.parse(raw)
+    ),
+
+  buildHubAssetStreamUrl: (relPath: string) =>
+    `/api/v1/resources/assets/stream?relPath=${encodeURIComponent(relPath)}`,
+
+  updateHubAssetMeta: (input: UpdateHubAssetMetaInput) =>
+    requestData('/api/v1/resources/assets/meta', (raw) => HubAssetItemResponseSchema.parse(raw), {
+      method: 'PATCH',
+      body: UpdateHubAssetMetaInputSchema.parse(input),
+    }),
+
+  archiveFileToHubAssets: (input: ArchiveFileToHubAssetsInput) =>
+    requestData(
+      '/api/v1/resources/assets/archive-file',
+      (raw) => ArchiveFileToHubAssetsResponseSchema.parse(raw),
+      {
+        method: 'POST',
+        body: ArchiveFileToHubAssetsInputSchema.parse(input),
+      }
+    ),
+
+  openHubAssetDir: (relPath?: string) =>
+    requestData('/api/v1/resources/assets/open', (raw) => OpenPathResponseSchema.parse(raw), {
+      method: 'POST',
+      body: relPath ? { relPath } : {},
+    }),
+
+  listHubSkills: () =>
+    requestData('/api/v1/resources/skills', (raw) => HubSkillsListResponseSchema.parse(raw)),
+
+  getHubSkillReadme: (name: string) =>
+    requestData(`/api/v1/resources/skills/${encodeURIComponent(name)}/readme`, (raw) =>
+      MarkdownContentResponseSchema.parse(raw)
+    ),
+
+  openHubSkillDir: (name?: string) =>
+    requestData(
+      name
+        ? `/api/v1/resources/skills/${encodeURIComponent(name)}/open`
+        : '/api/v1/resources/skills/open',
+      (raw) => OpenPathResponseSchema.parse(raw),
+      { method: 'POST', body: {} }
+    ),
 };

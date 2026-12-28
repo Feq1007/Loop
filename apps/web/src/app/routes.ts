@@ -6,6 +6,7 @@ export const HUB_ROUTES = [
   'execute',
   'review',
   'memory',
+  'resources',
   'system',
   'motion',
 ] as const;
@@ -83,6 +84,13 @@ export const HUB_ROUTE_META: Record<HubRoute, HubRouteMeta> = {
     pageTitle: '记忆沉淀',
     description: '确认值得留下的经验，并让它在需要时被检索。',
     hue: 'var(--c-memory)',
+  },
+  resources: {
+    index: null,
+    label: '资源中心',
+    pageTitle: '资源复用中心',
+    description: '统一管理与预览素材中心（11）、工具中心（10）与技能中心（12），支持任务产出归档复用。',
+    hue: 'var(--c-plan)',
   },
   system: {
     index: null,

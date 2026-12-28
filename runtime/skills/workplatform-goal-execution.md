@@ -25,6 +25,8 @@ description: 在目标专属目录中持续推进任务、沉淀产物、上报�
 ## 第 3 步：与工作台状态保持同步
 - 取得阶段性进展时，调用 `workbench.tasks.update_progress` 上报进度与关键结论。
 - 产出关键文件时，调用 `workbench.artifacts.register` 或在完成闭环时登记证据。
+- 若产出了值得长期复用的脚本、模板、素材或文档，调用 `workbench.resources.archive_file` 直接归档至 `11_素材中心` 对应分类（如 `07_自创素材`、`06_开源项目与代码模板`），方便后续在「资源中心」预览与复用。
+- 若需要为新方向按标准 9 分类规则建立子目录，可调用 `workbench.workspaces.create_by_rule`。
 - 某项任务完成并核验后，调用 `workbench.tasks.complete_closure`（若 MCP 设为「全量走审批提案」模式，则提醒用户切回网页批准）。
 - 对话中若发现用户新的偏好、习惯或原则雷区，调用 `workbench.memory.propose_candidate` 提交候选记忆（严禁假装已自动生效，待用户在「06 记忆沉淀」确认）。
 

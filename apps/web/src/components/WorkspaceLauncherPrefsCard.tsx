@@ -26,6 +26,7 @@ export function WorkspaceLauncherPrefsCard() {
   });
 
   const [workspaceRoot, setWorkspaceRoot] = useState('');
+  const [resourceHubRoot, setResourceHubRoot] = useState('');
   const [defaultLauncher, setDefaultLauncher] = useState<LauncherAppId>('agy_terminal');
   const [mcpWriteMode, setMcpWriteMode] = useState<McpWriteMode>('interactive_direct');
   const [saving, setSaving] = useState(false);
@@ -34,6 +35,7 @@ export function WorkspaceLauncherPrefsCard() {
   useEffect(() => {
     if (!prefsQuery.data) return;
     setWorkspaceRoot(prefsQuery.data.workspaceRoot ?? '');
+    setResourceHubRoot(prefsQuery.data.resourceHubRoot ?? '');
     setDefaultLauncher(prefsQuery.data.defaultLauncher);
     setMcpWriteMode(prefsQuery.data.mcpWriteMode);
   }, [prefsQuery.data]);
@@ -46,16 +48,20 @@ export function WorkspaceLauncherPrefsCard() {
     try {
       const updated = await api.updateLauncherPrefs({
         workspaceRoot: workspaceRoot.trim() || null,
+        resourceHubRoot: resourceHubRoot.trim() || null,
         defaultLauncher,
         mcpWriteMode,
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['launcher-prefs'] }),
         queryClient.invalidateQueries({ queryKey: ['explore-workspaces'] }),
+        queryClient.invalidateQueries({ queryKey: ['hub-assets'] }),
+        queryClient.invalidateQueries({ queryKey: ['hub-tools'] }),
+        queryClient.invalidateQueries({ queryKey: ['hub-skills'] }),
       ]);
       pushToast({
         title: '启动器与目录规则已保存',
-        body: `当前根目录：${updated.effectiveWorkspaceRoot}`,
+        body: `工作区：${updated.effectiveWorkspaceRoot} · 资源中心：${updated.effectiveResourceHubRoot}`,
         tone: 'ok',
       });
     } catch (err) {
@@ -111,7 +117,24 @@ export function WorkspaceLauncherPrefsCard() {
         </div>
         <p className="wl-prefs__hint">
           当前生效根目录：<code>{prefsQuery.data?.effectiveWorkspaceRoot || '读取中…'}</code>
-          （探索临时目录在 <code>_explore_tmp/</code>，目标专属目录在 <code>goals/</code>）
+          （规则目录在 <code>01_idea记录</code> ～ <code>09_其他</code>，探索临时目录在 <code>_explore_tmp/</code>，目标专属目录在 <code>goals/</code>）
+        </p>
+      </div>
+
+      <div className="loop-field">
+        <span className="loop-field__label">资源中心根目录（10_工具目录 / 11_素材中心 / 12_技能中心，留空跟随工作区根目录）</span>
+        <div className="wl-prefs__root">
+          <input
+            type="text"
+            className="exl-input"
+            value={resourceHubRoot}
+            onChange={(e) => setResourceHubRoot(e.target.value)}
+            placeholder={prefsQuery.data?.effectiveResourceHubRoot || '例如：D:\\1.workplatform'}
+            aria-label="资源中心根目录"
+          />
+        </div>
+        <p className="wl-prefs__hint">
+          当前资源中心生效目录：<code>{prefsQuery.data?.effectiveResourceHubRoot || '读取中…'}</code>
         </p>
       </div>
 

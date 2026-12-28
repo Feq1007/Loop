@@ -13,6 +13,7 @@ import {
 import {
   crystallizeGoalFromExplore,
   detectInstalledLaunchers,
+  getEffectiveResourceHubRoot,
   getEffectiveWorkspaceRoot,
   getWorkspaceLauncherPrefs,
   launchWorkspace,
@@ -27,6 +28,7 @@ export function registerWorkspaceLauncherRoutes(app: FastifyInstance) {
       data: {
         ...getWorkspaceLauncherPrefs(),
         effectiveWorkspaceRoot: getEffectiveWorkspaceRoot(),
+        effectiveResourceHubRoot: getEffectiveResourceHubRoot(),
       },
     });
   });

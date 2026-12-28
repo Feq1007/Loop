@@ -253,6 +253,11 @@ export function Sidebar({ onNavigate, inert = false }: SidebarProps) {
               />
             ))}
             <div className="loop-nav__label">
+              <span>资源与复用</span>
+              <span className="loop-nav__label-line" aria-hidden="true" />
+            </div>
+            <NavItem route="resources" onNavigate={onNavigate} />
+            <div className="loop-nav__label">
               <span>专业工坊</span>
               <span className="loop-nav__label-line" aria-hidden="true" />
             </div>

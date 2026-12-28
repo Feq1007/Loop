@@ -8,6 +8,7 @@ import { registerSessionParseRoutes } from './sessions-parse.js';
 import { registerSystemRoutes } from './system.js';
 import { registerTaskRoutes } from './tasks.js';
 import { registerWorkspaceLauncherRoutes } from './workspace-launcher.js';
+import { registerResourceHubRoutes } from './resource-hub.js';
 import { registerSpaFallbackRoute, registerWebHostingRoutes } from './web-hosting.js';
 
 /**
@@ -23,6 +24,7 @@ export async function registerRoutes(app: FastifyInstance) {
   registerSessionParseRoutes(app);
   registerTaskRoutes(app);
   registerWorkspaceLauncherRoutes(app);
+  registerResourceHubRoutes(app);
   registerRuntimeOrchestratorRoutes(app);
   registerMcpRoutes(app);
   registerSpaFallbackRoute(app);

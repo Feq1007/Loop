@@ -16,6 +16,7 @@ export const McpWriteModeSchema = z.enum(['interactive_direct', 'proposal_gate']
 export const WorkspaceLauncherPrefsSchema = z
   .object({
     workspaceRoot: z.string().nullable(),
+    resourceHubRoot: z.string().nullable().optional(),
     defaultLauncher: LauncherAppIdSchema,
     mcpWriteMode: McpWriteModeSchema,
   })
@@ -171,6 +172,7 @@ export type CrystallizeGoalResult = z.infer<typeof CrystallizeGoalResultSchema>;
 export const WorkspaceLauncherPrefsResponseSchema = ApiDataSchema(
   WorkspaceLauncherPrefsSchema.extend({
     effectiveWorkspaceRoot: z.string(),
+    effectiveResourceHubRoot: z.string(),
   }).strict()
 );
 export const DetectedLauncherListResponseSchema = ApiDataSchema(z.array(DetectedLauncherSchema));

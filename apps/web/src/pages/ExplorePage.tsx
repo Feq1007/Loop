@@ -6,6 +6,7 @@ import {
   Copy,
   ExternalLink,
   FolderOpen,
+  FolderPlus,
   Play,
   Plus,
   RefreshCw,
@@ -13,9 +14,9 @@ import {
   Sparkles,
   Target,
 } from 'lucide-react';
-import type { LauncherAppId } from '@workplatform/shared';
+import type { ExploreWorkspaceItem, LauncherAppId } from '@workplatform/shared';
 import { api } from '../api/client';
-import { SelectMenu } from '../design-system';
+import { Dialog, SelectMenu } from '../design-system';
 import { errorMessage, formatDateTime } from '../lib/format';
 import { copyTextToClipboard } from '../lib/export-download';
 import { useUiStore } from '../stores/ui-store';
@@ -39,6 +40,26 @@ export function ExplorePage() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [copiedCmd, setCopiedCmd] = useState(false);
 
+  // Rule-based 1-click workspace creation
+  const [ruleCategoryDir, setRuleCategoryDir] = useState('05_开发计划');
+  const [ruleTitle, setRuleTitle] = useState('');
+  const [ruleParentDir, setRuleParentDir] = useState('');
+  const [ruleNote, setRuleNote] = useState('');
+  const [ruleCreateGoal, setRuleCreateGoal] = useState(true);
+  const [ruleAutoLaunch, setRuleAutoLaunch] = useState(true);
+  const [creatingRuleWs, setCreatingRuleWs] = useState(false);
+
+  // Convert existing flash idea to rule-based directory
+  const [promoteIdea, setPromoteIdea] = useState<ExploreWorkspaceItem | null>(null);
+  const [promoteCatDir, setPromoteCatDir] = useState('05_开发计划');
+  const [promoteParentDir, setPromoteParentDir] = useState('');
+  const [promoteAutoLaunch, setPromoteAutoLaunch] = useState(true);
+
+  const rulesQuery = useQuery({
+    queryKey: ['workspace-category-rules'],
+    queryFn: api.listWorkspaceCategoryRules,
+    staleTime: 60_000,
+  });
   const appsQuery = useQuery({
     queryKey: ['launcher-apps'],
     queryFn: api.listLauncherApps,
@@ -61,6 +82,11 @@ export function ExplorePage() {
   });
 
   const apps = appsQuery.data ?? [];
+  const rules = rulesQuery.data ?? [];
+  const activeRule = useMemo(
+    () => rules.find((r) => r.dir === ruleCategoryDir) ?? rules[0] ?? null,
+    [rules, ruleCategoryDir]
+  );
   const selectedLauncher: LauncherAppId =
     launcherOverride ?? prefsQuery.data?.defaultLauncher ?? 'agy_terminal';
   const ideas = workspacesQuery.data ?? [];
@@ -115,6 +141,70 @@ export function ExplorePage() {
       pushToast({ title: '记录闪念失败', body: errorMessage(err), tone: 'err' });
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleCreateRuleWorkspace = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const title = ruleTitle.trim();
+    if (!title || creatingRuleWs) return;
+    setCreatingRuleWs(true);
+    try {
+      const res = await api.createWorkspaceByRule({
+        categoryDir: ruleCategoryDir,
+        title,
+        parentDir: ruleParentDir.trim() || undefined,
+        goalNote: ruleNote.trim() || undefined,
+        createGoal: ruleCreateGoal,
+        launcher: selectedLauncher,
+        autoLaunch: ruleAutoLaunch,
+      });
+      setRuleTitle('');
+      setRuleParentDir('');
+      setRuleNote('');
+      await invalidateAll();
+      pushToast({
+        title: res.launched ? `已建目录并拉起 ${res.launcher}` : '已按规则创建工作目录',
+        body: `${res.displayCode} · ${res.relativePath}`,
+        tone: 'ok',
+        durationMs: 6000,
+      });
+    } catch (err) {
+      pushToast({ title: '按规则创建目录失败', body: errorMessage(err), tone: 'err' });
+    } finally {
+      setCreatingRuleWs(false);
+    }
+  };
+
+  const handlePromoteIdeaByRule = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!promoteIdea || creatingRuleWs) return;
+    setCreatingRuleWs(true);
+    try {
+      const res = await api.createWorkspaceByRule({
+        categoryDir: promoteCatDir,
+        title: promoteIdea.title,
+        parentDir: promoteParentDir.trim() || undefined,
+        goalNote: promoteIdea.goalNote ?? undefined,
+        tags: promoteIdea.tags.length > 0 ? promoteIdea.tags : undefined,
+        ideaTaskId: promoteIdea.ideaTaskId,
+        createGoal: promoteCatDir !== '01_idea记录',
+        launcher: selectedLauncher,
+        autoLaunch: promoteAutoLaunch,
+      });
+      setPromoteIdea(null);
+      setPromoteParentDir('');
+      await invalidateAll();
+      pushToast({
+        title: res.launched ? `已转规则目录并拉起 ${res.launcher}` : '闪念已按规则转为工作目录',
+        body: `${res.displayCode} · ${res.relativePath}`,
+        tone: 'ok',
+        durationMs: 6000,
+      });
+    } catch (err) {
+      pushToast({ title: '转化失败', body: errorMessage(err), tone: 'err' });
+    } finally {
+      setCreatingRuleWs(false);
     }
   };
 
@@ -285,6 +375,94 @@ export function ExplorePage() {
         </button>
       </form>
 
+      <form className="exl-rule-box" onSubmit={(e) => void handleCreateRuleWorkspace(e)}>
+        <div className="exl-rule-box__row">
+          <div style={{ minWidth: 190 }}>
+            <SelectMenu
+              variant="field"
+              ariaLabel="选择规则分类目录"
+              value={ruleCategoryDir}
+              onChange={(val) => setRuleCategoryDir(val)}
+              options={
+                rules.length > 0
+                  ? rules.map((r) => ({
+                      value: r.dir,
+                      label: `${r.dir} (${r.prefix})`,
+                      description: r.subfolders.join(' / '),
+                    }))
+                  : [{ value: '05_开发计划', label: '05_开发计划 (DEV)' }]
+              }
+            />
+          </div>
+          <input
+            type="text"
+            className="exl-input exl-quick-bar__title"
+            value={ruleTitle}
+            onChange={(e) => setRuleTitle(e.target.value)}
+            placeholder="按规则一键创建工作目录（如：字幕提取工具 / 某选题视频）…"
+            aria-label="规则工作目录标题"
+            maxLength={160}
+          />
+          <input
+            type="text"
+            className="exl-input"
+            style={{ width: 170 }}
+            value={ruleParentDir}
+            onChange={(e) => setRuleParentDir(e.target.value)}
+            placeholder="可选：合集/父目录"
+            aria-label="可选合集目录"
+          />
+          <button
+            type="submit"
+            className="loop-btn loop-btn--primary"
+            disabled={creatingRuleWs || !ruleTitle.trim()}
+          >
+            <FolderPlus size={14} aria-hidden="true" />
+            {creatingRuleWs ? '创建中…' : '一键按规则建目录'}
+          </button>
+        </div>
+        <div className="exl-rule-box__row">
+          <input
+            type="text"
+            className="exl-input"
+            style={{ flex: '1 1 260px' }}
+            value={ruleNote}
+            onChange={(e) => setRuleNote(e.target.value)}
+            placeholder="可选：目标说明（自动写入目录 README.md 与 CONTEXT.md）"
+            aria-label="工作目录目标说明"
+          />
+          <label className="exl-rule-check">
+            <input
+              type="checkbox"
+              checked={ruleCreateGoal}
+              onChange={(e) => setRuleCreateGoal(e.target.checked)}
+            />
+            同步建立目标
+          </label>
+          <label className="exl-rule-check">
+            <input
+              type="checkbox"
+              checked={ruleAutoLaunch}
+              onChange={(e) => setRuleAutoLaunch(e.target.checked)}
+            />
+            建完直接用当前 App 打开
+          </label>
+        </div>
+        {activeRule ? (
+          <div className="exl-rule-box__preview">
+            <span>规则模板：</span>
+            <code>
+              {activeRule.dir}/{ruleParentDir.trim() ? `${ruleParentDir.trim()}/` : ''}
+              {activeRule.prefix}-YYYYMM-NN_{ruleTitle.trim() || '标题'}
+            </code>
+            <span>子目录：</span>
+            {activeRule.subfolders.map((sub) => (
+              <code key={sub}>{sub}</code>
+            ))}
+          </div>
+        ) : null}
+      </form>
+
       <div className="exl-toolbar">
         <div className="exl-tags" role="group" aria-label="按标签筛选闪念">
           <button
@@ -378,6 +556,15 @@ export function ExplorePage() {
                     打开目录
                   </button>
                 ) : null}
+                <button
+                  type="button"
+                  className="loop-btn loop-btn--ghost loop-btn--sm"
+                  disabled={Boolean(busyKey)}
+                  onClick={() => setPromoteIdea(item)}
+                >
+                  <FolderPlus size={13} aria-hidden="true" />
+                  按规则建目录
+                </button>
                 <button
                   type="button"
                   className="loop-btn loop-btn--primary loop-btn--sm"
@@ -476,6 +663,70 @@ export function ExplorePage() {
           </div>
         )}
       </section>
+
+      <Dialog
+        open={Boolean(promoteIdea)}
+        onClose={() => setPromoteIdea(null)}
+        size="md"
+        title="从闪念按规则生成目标目录"
+        description={promoteIdea ? `${promoteIdea.displayCode} · ${promoteIdea.title}` : undefined}
+      >
+        {promoteIdea ? (
+          <form className="exl-rule-box" style={{ border: 0, padding: 0 }} onSubmit={(e) => void handlePromoteIdeaByRule(e)}>
+            <div className="loop-field">
+              <span className="loop-field__label">归入分类规则</span>
+              <SelectMenu
+                variant="field"
+                ariaLabel="选择闪念转化分类"
+                value={promoteCatDir}
+                onChange={(v) => setPromoteCatDir(v)}
+                options={rules
+                  .filter((r) => r.dir !== '01_idea记录')
+                  .map((r) => ({
+                    value: r.dir,
+                    label: `${r.dir} (${r.prefix})`,
+                    description: r.subfolders.join(' / '),
+                  }))}
+              />
+            </div>
+            <div className="loop-field">
+              <span className="loop-field__label">可选：父目录 / 合集名</span>
+              <input
+                type="text"
+                className="exl-input"
+                value={promoteParentDir}
+                onChange={(e) => setPromoteParentDir(e.target.value)}
+                placeholder="留空则直接建在分类根目录下"
+              />
+            </div>
+            <label className="exl-rule-check">
+              <input
+                type="checkbox"
+                checked={promoteAutoLaunch}
+                onChange={(e) => setPromoteAutoLaunch(e.target.checked)}
+              />
+              生成目录后立即用当前 AI App 打开（并迁移已有探索资料）
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+              <button
+                type="button"
+                className="loop-btn loop-btn--ghost loop-btn--sm"
+                onClick={() => setPromoteIdea(null)}
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                className="loop-btn loop-btn--primary loop-btn--sm"
+                disabled={creatingRuleWs}
+              >
+                <FolderPlus size={13} aria-hidden="true" />
+                {creatingRuleWs ? '生成中…' : '确认生成目录'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </Dialog>
     </section>
   );
 }

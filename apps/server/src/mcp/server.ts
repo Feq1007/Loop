@@ -43,6 +43,13 @@ import {
   getGoalWorkspaceInfo,
   listExploreWorkspaces,
 } from '../domain/workspace-launcher-service.js';
+import {
+  archiveFileToHubAssets,
+  browseHubAssets,
+  createWorkspaceByRule,
+  listHubSkills,
+  listHubTools,
+} from '../domain/resource-hub-service.js';
 import { aggregateActionReview } from '../domain/review-service.js';
 import {
   prepareDevSandbox,
@@ -604,6 +611,69 @@ const TOOLS: McpToolDef[] = [
       idempotencyKey: z.string().min(1),
     }),
     handler: (i) => executeApprovedDevMerge(i),
+  },
+  {
+    name: 'workbench.workspaces.create_by_rule',
+    description: '按 9 分类标准规则创建工作目录（自动递增编号、创建标准子目录、写入 README/CONTEXT/.mcp.json 并建立任务与可选目标）',
+    riskLevel: 'R1',
+    requiresIdempotency: true,
+    schema: z.object({
+      categoryDir: z.string().min(1),
+      title: z.string().min(1),
+      parentDir: z.string().optional(),
+      goalNote: z.string().optional(),
+      tags: z.array(z.string()).optional(),
+      referenceUrl: z.string().optional(),
+      ideaTaskId: z.string().optional(),
+      createGoal: z.boolean().optional(),
+      autoLaunch: z.boolean().optional(),
+      idempotencyKey: z.string().min(1),
+    }),
+    handler: (i) => createWorkspaceByRule({ ...i, autoLaunch: i.autoLaunch ?? false }),
+  },
+  {
+    name: 'workbench.resources.list_tools',
+    description: '列出 10_工具目录 及本机软件清单中的可用工具与 MCP 配置',
+    riskLevel: 'R0',
+    schema: z.object({}),
+    handler: () => listHubTools(),
+  },
+  {
+    name: 'workbench.resources.list_skills',
+    description: '列出 12_技能中心 统一 Skill 库索引与场景分布',
+    riskLevel: 'R0',
+    schema: z.object({}),
+    handler: () => listHubSkills(),
+  },
+  {
+    name: 'workbench.resources.browse_assets',
+    description: '浏览或搜索 11_素材中心 的本地素材文件与目录（支持树形/平铺与媒体类型筛选）',
+    riskLevel: 'R0',
+    schema: z.object({
+      path: z.string().optional(),
+      mode: z.enum(['tree', 'flat']).optional(),
+      type: z.string().optional(),
+      q: z.string().optional(),
+      favoriteOnly: z.boolean().optional(),
+      limit: z.number().int().positive().max(1000).optional(),
+    }),
+    handler: (i) => browseHubAssets(i),
+  },
+  {
+    name: 'workbench.resources.archive_file',
+    description: '将工作区或任务目录内的可复用产出文件归档至 11_素材中心 指定分类，并写入元数据与检索索引',
+    riskLevel: 'R1',
+    requiresIdempotency: true,
+    schema: z.object({
+      sourcePath: z.string().min(1),
+      assetCategoryDir: z.string().min(1),
+      title: z.string().optional(),
+      tags: z.array(z.string()).optional(),
+      note: z.string().optional(),
+      sourceTaskId: z.string().optional(),
+      idempotencyKey: z.string().min(1),
+    }),
+    handler: (i) => archiveFileToHubAssets(i),
   },
 ];
 

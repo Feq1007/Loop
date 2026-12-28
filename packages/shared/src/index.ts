@@ -24,6 +24,7 @@ export * from './contracts/dev.js';
 export * from './contracts/sentinel.js';
 export * from './contracts/brief.js';
 export * from './contracts/workspace-launcher.js';
+export * from './contracts/resource-hub.js';
 export * from './contracts/knowledge.js';
 export * from './contracts/ideas.js';
 export * from './contracts/migration.js';

@@ -96,6 +96,7 @@
 | REQ-20261225-11 | [查看](REQ-20261225-11-loop-ux-friction-cleanup/README.md) | 优化切片 D：保留 Loop 美感，消除日常高频摩擦与默认视觉噪声 | 已完成（克制动效默认/精简侧栏/内联快添与一键闭环 + 门禁全绿） | 2026-12-25 |
 | REQ-20261225-12 | [查看](REQ-20261225-12-external-skill-launcher-and-goal-workspaces/README.md) | 切片 1：标准探索/目标 Skill、目标专属目录、AI Coding APP 一键启动器与交互式 MCP | 已完成（Skill/目标专属目录/启动器/交互式 MCP 双模式 + 门禁全绿） | 2026-12-25 |
 | REQ-20261225-13 | [查看](REQ-20261225-13-web-launcher-workbench-and-chat-removal/README.md) | 切片 2：Web 去聊天化重构（闪念探索启动台、目标目录直达与审批面板） | 已完成（去聊天化/探索启动台/目标目录直达/双模式设置 + 门禁全绿） | 2026-12-25 |
+| REQ-20261228-01 | [查看](REQ-20261228-01-resource-hub-and-rule-workspaces/README.md) | 资源复用中心（工具 / 素材预览 / 技能）与规则驱动一键工作目录生成 | 已完成（素材预览+归档 / 工具 / 技能中心 + 9 分类规则目录 + MCP + 门禁全绿） | 2026-12-28 |
 
 更早的 `REQ-20261216-01`～`REQ-20261216-04` 未补迁，全文仍在 [`docs/需求文档.md`](../需求文档.md)。
 

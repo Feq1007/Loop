@@ -58,6 +58,7 @@ const SCAFFOLD_SKIP_NAMES = new Set([
 
 export const DEFAULT_WORKSPACE_LAUNCHER_PREFS: WorkspaceLauncherPrefs = {
   workspaceRoot: null,
+  resourceHubRoot: null,
   defaultLauncher: 'agy_terminal',
   mcpWriteMode: 'interactive_direct',
 };
@@ -91,13 +92,19 @@ export function getWorkspaceLauncherPrefs(): WorkspaceLauncherPrefs {
 
 export function updateWorkspaceLauncherPrefs(
   input: UpdateWorkspaceLauncherPrefsInput
-): WorkspaceLauncherPrefs & { effectiveWorkspaceRoot: string } {
+): WorkspaceLauncherPrefs & { effectiveWorkspaceRoot: string; effectiveResourceHubRoot: string } {
   const current = getWorkspaceLauncherPrefs();
   const rawRoot =
     input.workspaceRoot === undefined
       ? current.workspaceRoot
       : input.workspaceRoot && input.workspaceRoot.trim()
         ? input.workspaceRoot.trim()
+        : null;
+  const rawHubRoot =
+    input.resourceHubRoot === undefined
+      ? (current.resourceHubRoot ?? null)
+      : input.resourceHubRoot && input.resourceHubRoot.trim()
+        ? input.resourceHubRoot.trim()
         : null;
 
   if (rawRoot) {
@@ -106,11 +113,18 @@ export function updateWorkspaceLauncherPrefs(
     }
     fs.mkdirSync(path.resolve(rawRoot), { recursive: true });
   }
+  if (rawHubRoot) {
+    if (rawHubRoot.includes('\0') || !path.isAbsolute(rawHubRoot)) {
+      throw new Error('INVALID_RESOURCE_HUB_ROOT: 必须是有效的绝对路径');
+    }
+    fs.mkdirSync(path.resolve(rawHubRoot), { recursive: true });
+  }
 
   const next = WorkspaceLauncherPrefsSchema.parse({
     ...current,
     ...input,
     workspaceRoot: rawRoot ? path.resolve(rawRoot) : null,
+    resourceHubRoot: rawHubRoot ? path.resolve(rawHubRoot) : null,
   });
 
   const ts = nowIso();
@@ -142,12 +156,25 @@ export function updateWorkspaceLauncherPrefs(
       })
       .run();
   }
-  return { ...next, effectiveWorkspaceRoot: getEffectiveWorkspaceRoot() };
+  return {
+    ...next,
+    effectiveWorkspaceRoot: getEffectiveWorkspaceRoot(),
+    effectiveResourceHubRoot: getEffectiveResourceHubRoot(),
+  };
 }
 
 export function getEffectiveWorkspaceRoot(): string {
   const prefs = getWorkspaceLauncherPrefs();
   const root = prefs.workspaceRoot ? path.resolve(prefs.workspaceRoot) : path.resolve(config.vaultRoot);
+  fs.mkdirSync(root, { recursive: true });
+  return root;
+}
+
+export function getEffectiveResourceHubRoot(): string {
+  const prefs = getWorkspaceLauncherPrefs();
+  const root = prefs.resourceHubRoot
+    ? path.resolve(prefs.resourceHubRoot)
+    : getEffectiveWorkspaceRoot();
   fs.mkdirSync(root, { recursive: true });
   return root;
 }
@@ -320,7 +347,7 @@ function sanitizePromptForTerminal(prompt: string): string {
   return prompt.replace(/;/g, '，').replace(/\r?\n/g, ' ').trim();
 }
 
-function buildLauncherCommand(
+export function buildLauncherCommand(
   launcher: LauncherAppId,
   dirPath: string,
   prompt: string,
@@ -389,7 +416,7 @@ function buildLauncherCommand(
   return { executable: explorerExe, args: [dirPath], preview: `${explorerExe} "${dirPath}"` };
 }
 
-function invokeExternalLauncher(
+export function invokeExternalLauncher(
   launcher: LauncherAppId,
   dirPath: string,
   prompt: string,
@@ -441,7 +468,7 @@ function readSkillMarkdown(skillId: 'workplatform-explore-to-goal' | 'workplatfo
   return `# ${skillId}\n\n请先读取当前目录上下文文档并调用 WorkPlatform MCP 接口保持同步。`;
 }
 
-function writeWorkspaceMcpJson(dirPath: string) {
+export function writeWorkspaceMcpJson(dirPath: string) {
   const bridgePath = path.join(REPO_ROOT, 'apps', 'server', 'src', 'mcp', 'stdio-bridge.mjs');
   const mcpConfig = {
     mcpServers: {
@@ -473,7 +500,7 @@ function listFilesRecursive(dirPath: string, baseDir = dirPath, limit = 60): str
   return out;
 }
 
-function copyUserExploreMaterials(srcDir: string, destMaterialsDir: string): string[] {
+export function copyUserExploreMaterials(srcDir: string, destMaterialsDir: string): string[] {
   const migrated: string[] = [];
   if (!fs.existsSync(srcDir)) return migrated;
   fs.mkdirSync(destMaterialsDir, { recursive: true });
@@ -1045,8 +1072,16 @@ export function launchWorkspace(input: LaunchWorkspaceInput): LaunchWorkspaceRes
 
   const task = db.select().from(tasks).where(eq(tasks.id, input.targetId)).get();
   if (!task) throw new Error(`TASK_NOT_FOUND: ${input.targetId}`);
-  projectTaskToVault(task.id);
-  const taskDir = path.resolve(config.vaultRoot, task.vaultPath);
+  const customTaskDir =
+    typeof task.metaJson?.workspaceDir === 'string' && task.metaJson.workspaceDir.trim()
+      ? path.resolve(task.metaJson.workspaceDir.trim())
+      : null;
+  const taskDir = customTaskDir && fs.existsSync(customTaskDir)
+    ? customTaskDir
+    : path.resolve(config.vaultRoot, task.vaultPath);
+  if (!customTaskDir) {
+    projectTaskToVault(task.id);
+  }
   const root = getEffectiveWorkspaceRoot();
   const launchPrompt = `请阅读当前目录下的 CONTEXT.md，协助我完成任务 ${task.displayCode}《${task.title}》，并通过 WorkPlatform MCP 上报进展或闭环。`;
   const execRes = invokeExternalLauncher(launcher, taskDir, launchPrompt, input.newSession ?? true);

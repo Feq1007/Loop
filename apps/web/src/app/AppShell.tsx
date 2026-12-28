@@ -35,6 +35,7 @@ import { ExecutePage } from '../pages/ExecutePage';
 import { GoalsPage } from '../pages/GoalsPage';
 import { MemoryPage } from '../pages/MemoryPage';
 import { MotionAtlasPage } from '../pages/MotionAtlasPage';
+import { ResourceHubPage } from '../pages/ResourceHubPage';
 import { ReviewPage } from '../pages/ReviewPage';
 import { SchedulePage } from '../pages/SchedulePage';
 import { TodayPage } from '../pages/TodayPage';
@@ -55,6 +56,7 @@ const FULL_PAGE_ROUTES = new Set([
   'execute',
   'review',
   'memory',
+  'resources',
   'motion',
 ]);
 
@@ -77,6 +79,8 @@ function renderPage(location: AppLocation) {
       return <ReviewPage />;
     case 'memory':
       return <MemoryPage />;
+    case 'resources':
+      return <ResourceHubPage />;
     case 'motion':
       return <MotionAtlasPage />;
     case 'system':
